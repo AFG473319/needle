@@ -9,6 +9,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Needle</RootNamespace>
     <AssemblyName>Needle</AssemblyName>
+    <ApplicationIcon>Needle.ico</ApplicationIcon>
     <Version>1.0.0</Version>
     <Title>Needle</Title>
     <Description>Offline native Windows music player</Description>
