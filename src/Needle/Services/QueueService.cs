@@ -1,0 +1,266 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Needle.Models;
+
+namespace Needle.Services
+{
+    public sealed class QueueService
+    {
+        private readonly List<Track> _items = new List<Track>();
+        private readonly List<int> _shuffleOrder = new List<int>();
+        private readonly Random _random = new Random();
+        private int _currentIndex = -1;
+        private int _shuffleCursor = -1;
+        private bool _isShuffle;
+        private RepeatMode _repeatMode = RepeatMode.Off;
+
+        public IReadOnlyList<Track> Items => _items;
+        public int CurrentIndex => _currentIndex;
+        public Track? CurrentTrack => (_currentIndex >= 0 && _currentIndex < _items.Count) ? _items[_currentIndex] : null;
+        public RepeatMode RepeatMode
+        {
+            get => _repeatMode;
+            set => _repeatMode = value;
+        }
+
+        public bool IsShuffle
+        {
+            get => _isShuffle;
+            set
+            {
+                if (_isShuffle == value) return;
+                _isShuffle = value;
+                RebuildShuffleOrder();
+            }
+        }
+
+        public void SetQueue(IEnumerable<Track> tracks, int startIndex = 0)
+        {
+            _items.Clear();
+            _items.AddRange(tracks);
+            _currentIndex = _items.Count == 0 ? -1 : Math.Clamp(startIndex, 0, _items.Count - 1);
+            RebuildShuffleOrder();
+        }
+
+        public void Clear()
+        {
+            _items.Clear();
+            _shuffleOrder.Clear();
+            _currentIndex = -1;
+            _shuffleCursor = -1;
+        }
+
+        public void AddToEnd(Track track)
+        {
+            _items.Add(track);
+            if (_currentIndex < 0)
+                _currentIndex = 0;
+            RebuildShuffleOrder(keepCursorAtCurrent: true);
+        }
+
+        public void PlayNext(Track track)
+        {
+            if (_items.Count == 0 || _currentIndex < 0)
+            {
+                AddToEnd(track);
+                return;
+            }
+
+            var insertAt = Math.Min(_currentIndex + 1, _items.Count);
+            _items.Insert(insertAt, track);
+            RebuildShuffleOrder(keepCursorAtCurrent: true);
+
+            if (_isShuffle && _shuffleCursor >= 0)
+            {
+                _shuffleOrder.Remove(insertAt);
+                var nextPos = Math.Min(_shuffleCursor + 1, _shuffleOrder.Count);
+                _shuffleOrder.Insert(nextPos, insertAt);
+            }
+        }
+
+        public bool RemoveAt(int index)
+        {
+            if (index < 0 || index >= _items.Count) return false;
+            bool removedCurrent = index == _currentIndex;
+            _items.RemoveAt(index);
+
+            if (_items.Count == 0)
+            {
+                _currentIndex = -1;
+                _shuffleOrder.Clear();
+                _shuffleCursor = -1;
+                return removedCurrent;
+            }
+
+            if (index < _currentIndex)
+                _currentIndex--;
+            else if (_currentIndex >= _items.Count)
+                _currentIndex = _items.Count - 1;
+
+            RebuildShuffleOrder(keepCursorAtCurrent: true);
+            return removedCurrent;
+        }
+
+        public void MoveItem(int oldIndex, int newIndex)
+        {
+            if (oldIndex < 0 || oldIndex >= _items.Count) return;
+            if (newIndex < 0 || newIndex >= _items.Count || oldIndex == newIndex) return;
+
+            var item = _items[oldIndex];
+            _items.RemoveAt(oldIndex);
+            _items.Insert(newIndex, item);
+
+            if (_currentIndex == oldIndex)
+                _currentIndex = newIndex;
+            else if (oldIndex < _currentIndex && newIndex >= _currentIndex)
+                _currentIndex--;
+            else if (oldIndex > _currentIndex && newIndex <= _currentIndex)
+                _currentIndex++;
+
+            RebuildShuffleOrder(keepCursorAtCurrent: true);
+        }
+
+        public Track? SelectIndex(int index)
+        {
+            if (index < 0 || index >= _items.Count) return null;
+            _currentIndex = index;
+            if (_isShuffle)
+            {
+                var found = _shuffleOrder.IndexOf(index);
+                if (found >= 0) _shuffleCursor = found;
+                else RebuildShuffleOrder(keepCursorAtCurrent: true);
+            }
+            return _items[_currentIndex];
+        }
+
+        public Track? Next(bool isAutoAdvance)
+        {
+            if (_items.Count == 0) return null;
+
+            if (isAutoAdvance && _repeatMode == RepeatMode.One && _currentIndex >= 0)
+                return _items[_currentIndex];
+
+            if (_isShuffle)
+            {
+                EnsureShuffleValid();
+                if (_shuffleCursor + 1 < _shuffleOrder.Count)
+                {
+                    _shuffleCursor++;
+                    _currentIndex = _shuffleOrder[_shuffleCursor];
+                    return _items[_currentIndex];
+                }
+
+                if (_repeatMode == RepeatMode.All || !isAutoAdvance)
+                {
+                    var last = _currentIndex;
+                    RebuildShuffleOrder(keepCursorAtCurrent: false);
+                    if (_shuffleOrder.Count > 1 && _shuffleOrder[0] == last)
+                    {
+                        var swapWith = _random.Next(1, _shuffleOrder.Count);
+                        (_shuffleOrder[0], _shuffleOrder[swapWith]) = (_shuffleOrder[swapWith], _shuffleOrder[0]);
+                    }
+                    _shuffleCursor = 0;
+                    _currentIndex = _shuffleOrder[0];
+                    return _items[_currentIndex];
+                }
+
+                return null;
+            }
+
+            if (_currentIndex + 1 < _items.Count)
+            {
+                _currentIndex++;
+                return _items[_currentIndex];
+            }
+
+            if (_repeatMode == RepeatMode.All || (!isAutoAdvance && _repeatMode != RepeatMode.Off))
+            {
+                _currentIndex = 0;
+                return _items[_currentIndex];
+            }
+
+            return null;
+        }
+
+        public Track? Previous()
+        {
+            if (_items.Count == 0) return null;
+
+            if (_isShuffle)
+            {
+                EnsureShuffleValid();
+                if (_shuffleCursor > 0)
+                {
+                    _shuffleCursor--;
+                    _currentIndex = _shuffleOrder[_shuffleCursor];
+                    return _items[_currentIndex];
+                }
+                if (_repeatMode == RepeatMode.All)
+                {
+                    _shuffleCursor = _shuffleOrder.Count - 1;
+                    _currentIndex = _shuffleOrder[_shuffleCursor];
+                    return _items[_currentIndex];
+                }
+                return _items[_currentIndex];
+            }
+
+            if (_currentIndex > 0)
+            {
+                _currentIndex--;
+                return _items[_currentIndex];
+            }
+
+            if (_repeatMode == RepeatMode.All)
+            {
+                _currentIndex = _items.Count - 1;
+                return _items[_currentIndex];
+            }
+
+            return _items[0];
+        }
+
+        public IReadOnlyList<string> GetTrackPaths() => _items.Select(t => t.FilePath).ToList();
+
+        private void RebuildShuffleOrder(bool keepCursorAtCurrent = true)
+        {
+            _shuffleOrder.Clear();
+            if (_items.Count == 0)
+            {
+                _shuffleCursor = -1;
+                return;
+            }
+
+            for (int i = 0; i < _items.Count; i++)
+                _shuffleOrder.Add(i);
+
+            // Fisher-Yates shuffle
+            for (int i = _shuffleOrder.Count - 1; i > 0; i--)
+            {
+                int j = _random.Next(i + 1);
+                (_shuffleOrder[i], _shuffleOrder[j]) = (_shuffleOrder[j], _shuffleOrder[i]);
+            }
+
+            if (keepCursorAtCurrent && _currentIndex >= 0 && _currentIndex < _items.Count)
+            {
+                var pos = _shuffleOrder.IndexOf(_currentIndex);
+                if (pos > 0)
+                {
+                    _shuffleOrder.RemoveAt(pos);
+                    _shuffleOrder.Insert(0, _currentIndex);
+                }
+                _shuffleCursor = 0;
+            }
+            else
+            {
+                _shuffleCursor = -1;
+            }
+        }
+
+        private void EnsureShuffleValid()
+        {
+            if (_shuffleOrder.Count != _items.Count)
+                RebuildShuffleOrder(keepCursorAtCurrent: true);
+        }
+    }
+}
