@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows.Media.Imaging;
 
 namespace Needle.Models
@@ -12,6 +14,23 @@ namespace Needle.Models
         public List<Track> Tracks { get; set; } = new List<Track>();
         public int TrackCount => Tracks.Count;
         public string TrackCountText => TrackCount == 1 ? "1 track" : $"{TrackCount} tracks";
+        public string TotalDurationText => DurationFormat.FormatLongDuration(Tracks.Sum(t => t.DurationSeconds));
+        public DateTime LatestAddedUtc => Tracks.Count == 0 ? DateTime.MinValue : Tracks.Max(t => t.DateAddedUtc);
+    }
+
+    /// <summary>"3 min", "48 min", "1 hr 12 min" for a list's running time.</summary>
+    public static class DurationFormat
+    {
+        public static string FormatLongDuration(double seconds)
+        {
+            if (double.IsNaN(seconds) || seconds <= 0)
+                return "0 min";
+
+            var total = TimeSpan.FromSeconds(seconds);
+            if (total.TotalHours >= 1)
+                return total.Minutes > 0 ? $"{(int)total.TotalHours} hr {total.Minutes} min" : $"{(int)total.TotalHours} hr";
+            return $"{Math.Max(1, (int)total.TotalMinutes)} min";
+        }
     }
 
     public class ArtistGroup

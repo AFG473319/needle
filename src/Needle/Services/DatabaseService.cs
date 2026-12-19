@@ -335,6 +335,29 @@ ORDER BY played_at_utc ASC;";
             return list;
         }
 
+        /// <summary>File paths ordered by how recently each one was played, newest first.</summary>
+        public List<string> GetRecentlyPlayedPaths(int limit)
+        {
+            var paths = new List<string>();
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = @"
+SELECT track_path, MAX(played_at_utc) AS last_played
+FROM play_history
+GROUP BY track_path
+ORDER BY last_played DESC
+LIMIT $limit;";
+                cmd.Parameters.AddWithValue("$limit", limit);
+
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                    paths.Add(reader.GetString(0));
+            }
+            return paths;
+        }
+
         public List<int> GetAvailableHistoryYears()
         {
             var years = new SortedSet<int> { DateTime.Now.Year };

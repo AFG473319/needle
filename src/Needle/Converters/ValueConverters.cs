@@ -1,4 +1,6 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Data;
@@ -28,6 +30,41 @@ namespace Needle.Converters
             bool invert = string.Equals(parameter as string, "invert", StringComparison.OrdinalIgnoreCase);
             if (invert) isNull = !isNull;
             return isNull ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+            => Binding.DoNothing;
+    }
+
+    /// <summary>Visible when a count or collection is not empty; ConverterParameter=invert flips it.</summary>
+    public class CountToVisibilityConverter : IValueConverter
+    {
+        public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+        {
+            int count = value switch
+            {
+                int i => i,
+                long l => (int)l,
+                ICollection collection => collection.Count,
+                _ => 0
+            };
+            bool visible = count > 0;
+            bool invert = string.Equals(parameter as string, "invert", StringComparison.OrdinalIgnoreCase);
+            if (invert) visible = !visible;
+            return visible ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+            => Binding.DoNothing;
+    }
+
+    /// <summary>Visible when the value's text equals ConverterParameter.</summary>
+    public class TextEqualsToVisibilityConverter : IValueConverter
+    {
+        public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+        {
+            bool equal = string.Equals(value?.ToString(), parameter?.ToString(), StringComparison.OrdinalIgnoreCase);
+            return equal ? Visibility.Visible : Visibility.Collapsed;
         }
 
         public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
@@ -68,26 +105,6 @@ namespace Needle.Converters
             => Binding.DoNothing;
     }
 
-    public class RepeatModeGlyphConverter : IValueConverter
-    {
-        public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
-        {
-            if (value is RepeatMode mode)
-            {
-                return mode switch
-                {
-                    RepeatMode.All => "\uE8EE",
-                    RepeatMode.One => "\uE8ED",
-                    _ => "\uE8EE"
-                };
-            }
-            return "\uE8EE";
-        }
-
-        public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
-            => Binding.DoNothing;
-    }
-
     public class RepeatModeTooltipConverter : IValueConverter
     {
         public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
@@ -96,12 +113,12 @@ namespace Needle.Converters
             {
                 return mode switch
                 {
-                    RepeatMode.All => "Repeat: All (R)",
-                    RepeatMode.One => "Repeat: One (R)",
-                    _ => "Repeat: Off (R)"
+                    RepeatMode.All => "Repeat all (R)",
+                    RepeatMode.One => "Repeat one (R)",
+                    _ => "Repeat off (R)"
                 };
             }
-            return "Repeat: Off (R)";
+            return "Repeat off (R)";
         }
 
         public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
@@ -124,5 +141,91 @@ namespace Needle.Converters
 
         public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
             => Array.Empty<object>();
+    }
+
+    /// <summary>One-based position in a list, for the number column of a track row.</summary>
+    public class RowNumberConverter : IValueConverter
+    {
+        public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+            => value is int index ? (index + 1).ToString(culture) : string.Empty;
+
+        public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+            => Binding.DoNothing;
+    }
+
+    /// <summary>
+    /// Fits as many tiles as possible into an available width. ConverterParameter is
+    /// "minimum tile width;outer gap", e.g. "170;20".
+    /// </summary>
+    public class TileWidthConverter : IValueConverter
+    {
+        public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+        {
+            double min = 170, gap = 20;
+            var parts = (parameter as string)?.Split(';');
+            if (parts is { Length: 2 })
+            {
+                double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out min);
+                double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out gap);
+            }
+
+            if (value is not double width || double.IsNaN(width) || width <= 0)
+                return min;
+
+            var columns = Math.Max(1, (int)Math.Floor((width + gap) / (min + gap)));
+            return Math.Max(min, (width - gap * (columns - 1)) / columns);
+        }
+
+        public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+            => Binding.DoNothing;
+    }
+
+    /// <summary>Up to two initials for an artist or album name, used where no picture exists.</summary>
+    public class InitialsConverter : IValueConverter
+    {
+        public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+        {
+            var text = (value as string)?.Trim();
+            if (string.IsNullOrEmpty(text))
+                return "·";
+
+            var words = text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            var taken = new List<string>(2);
+            foreach (var word in words)
+            {
+                if (taken.Count == 0 && word.Length <= 3 && word.EndsWith(",", StringComparison.Ordinal))
+                    continue; // "The," / "A," prefixes such as "Beatles, The"
+                var c = word[0];
+                if (char.IsLetterOrDigit(c))
+                    taken.Add(c.ToString().ToUpperInvariant());
+                if (taken.Count == 2)
+                    break;
+            }
+
+            return taken.Count == 0 ? "·" : string.Concat(taken);
+        }
+
+        public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+            => Binding.DoNothing;
+    }
+
+    /// <summary>"3 plays", "1 play": a count followed by a noun that agrees with it.</summary>
+    public class CountTextConverter : IValueConverter
+    {
+        public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+        {
+            var count = value switch
+            {
+                int i => i,
+                long l => (int)l,
+                double d => (int)d,
+                _ => 0
+            };
+            var noun = parameter as string ?? "item";
+            return $"{count} {noun}{(count == 1 ? string.Empty : "s")}";
+        }
+
+        public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+            => Binding.DoNothing;
     }
 }

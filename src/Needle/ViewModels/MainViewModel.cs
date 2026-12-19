@@ -26,17 +26,19 @@ namespace Needle.ViewModels
         private readonly ListeningHistoryService _history;
         private readonly WrappedService _wrappedService;
         private readonly DispatcherTimer _uiTimer;
+        private readonly DispatcherTimer _volumeSaveTimer;
 
         private readonly List<Track> _allTracks = new List<Track>();
         private AppSettings _settings;
 
-        private NavPage _currentPage = NavPage.AllTracks;
+        private NavPage _currentPage = NavPage.Home;
+        private NavPage _pageBeforeNowPlaying = NavPage.Home;
+        private bool _isQueueOpen;
         private string _searchQuery = string.Empty;
         private SortField _sortField = SortField.Title;
         private bool _sortAscending = true;
         private string _statusMessage = string.Empty;
         private bool _isScanning;
-        private bool _showFirstRunBanner;
 
         private Track? _currentTrack;
         private BitmapImage? _currentArtwork;
@@ -80,6 +82,11 @@ namespace Needle.ViewModels
         public ObservableCollection<Track> QueueTracks { get; } = new ObservableCollection<Track>();
         public ObservableCollection<LyricLine> Lyrics { get; } = new ObservableCollection<LyricLine>();
         public ObservableCollection<int> AvailableYears { get; } = new ObservableCollection<int>();
+        public ObservableCollection<ShelfItem> RecentlyPlayed { get; } = new ObservableCollection<ShelfItem>();
+        public ObservableCollection<ShelfItem> RecentlyAdded { get; } = new ObservableCollection<ShelfItem>();
+
+        /// <summary>Always four slots; used for the 2x2 cover mosaic of a playlist.</summary>
+        public BitmapImage?[] PlaylistCovers { get; } = new BitmapImage?[4];
 
         public string[] MonthNames { get; } =
         {
@@ -87,7 +94,28 @@ namespace Needle.ViewModels
             "July", "August", "September", "October", "November", "December"
         };
 
-        public Array SortFields { get; } = Enum.GetValues(typeof(SortField));
+        public sealed record SortChoice(string Label, SortField Field);
+
+        public IReadOnlyList<SortChoice> SortChoices { get; } = new[]
+        {
+            new SortChoice("Title", SortField.Title),
+            new SortChoice("Artist", SortField.Artist),
+            new SortChoice("Album", SortField.Album),
+            new SortChoice("Length", SortField.Duration),
+            new SortChoice("Recently added", SortField.DateAdded),
+            new SortChoice("Most played", SortField.PlayCount)
+        };
+
+        public SortChoice SelectedSortChoice
+        {
+            get => SortChoices.First(c => c.Field == SortField);
+            set
+            {
+                if (value != null && value.Field != SortField)
+                    SortField = value.Field;
+                OnPropertyChanged();
+            }
+        }
 
         public SleepTimerOption[] SleepTimerOptions { get; } =
         {
@@ -140,6 +168,12 @@ namespace Needle.ViewModels
         public RelayCommand ToggleCurrentFavoriteCommand { get; }
         public RelayCommand<Track?> PlayQueueTrackCommand { get; }
         public RelayCommand ExitAppCommand { get; }
+        public RelayCommand GoBackCommand { get; }
+        public RelayCommand ToggleQueueCommand { get; }
+        public RelayCommand<LyricLine?> SeekToLyricCommand { get; }
+        public RelayCommand<Playlist?> OpenPlaylistCommand { get; }
+        public RelayCommand<string?> OpenArtistNamedCommand { get; }
+        public RelayCommand<ShelfItem?> OpenShelfItemCommand { get; }
 
         #endregion
 
@@ -195,17 +229,26 @@ namespace Needle.ViewModels
             ClearQueueCommand = new RelayCommand(ClearQueue);
             PlayAllDisplayedCommand = new RelayCommand(() => PlayList(DisplayedTracks.ToList(), 0, shuffle: false));
             ShufflePlayDisplayedCommand = new RelayCommand(() => PlayList(DisplayedTracks.ToList(), 0, shuffle: true));
-            OpenAlbumCommand = new RelayCommand<AlbumGroup?>(g => { SelectedAlbum = g; RefreshDisplayedTracks(); });
-            PlayAlbumCommand = new RelayCommand<AlbumGroup?>(g => { if (g != null) PlayList(g.Tracks, 0, shuffle: false); });
-            OpenArtistCommand = new RelayCommand<ArtistGroup?>(g => { SelectedArtist = g; RefreshDisplayedTracks(); });
-            OpenFolderCommand = new RelayCommand<FolderGroup?>(g => { SelectedFolder = g; RefreshDisplayedTracks(); });
-            ClearGroupSelectionCommand = new RelayCommand(() =>
+            OpenAlbumCommand = new RelayCommand<AlbumGroup?>(g =>
             {
-                SelectedAlbum = null;
-                SelectedArtist = null;
-                SelectedFolder = null;
+                SelectedAlbum = g;
+                CurrentPage = NavPage.Albums;
                 RefreshDisplayedTracks();
             });
+            PlayAlbumCommand = new RelayCommand<AlbumGroup?>(g => { if (g != null) PlayList(g.Tracks, 0, shuffle: false); });
+            OpenArtistCommand = new RelayCommand<ArtistGroup?>(g =>
+            {
+                SelectedArtist = g;
+                CurrentPage = NavPage.Artists;
+                RefreshDisplayedTracks();
+            });
+            OpenFolderCommand = new RelayCommand<FolderGroup?>(g =>
+            {
+                SelectedFolder = g;
+                CurrentPage = NavPage.Folders;
+                RefreshDisplayedTracks();
+            });
+            ClearGroupSelectionCommand = new RelayCommand(GoBackFromGroup);
             CreatePlaylistCommand = new RelayCommand(CreatePlaylist);
             RenamePlaylistCommand = new RelayCommand<Playlist?>(RenamePlaylist);
             DeletePlaylistCommand = new RelayCommand<Playlist?>(DeletePlaylist);
@@ -220,14 +263,61 @@ namespace Needle.ViewModels
             MovePlaylistTrackDownCommand = new RelayCommand<Track?>(t => MoveSelectedPlaylistTrack(t, +1));
             SetSleepTimerCommand = new RelayCommand<SleepTimerOption>(SetSleepTimer);
             ExportWrappedPngCommand = new RelayCommand(ExportWrappedPng);
-            ToggleNowPlayingCommand = new RelayCommand(() =>
-            {
-                CurrentPage = CurrentPage == NavPage.NowPlaying ? NavPage.AllTracks : NavPage.NowPlaying;
-            });
+            ToggleNowPlayingCommand = new RelayCommand(ToggleNowPlaying);
             ClearSearchCommand = new RelayCommand(() => SearchQuery = string.Empty);
             ToggleCurrentFavoriteCommand = new RelayCommand(() => ToggleFavorite(CurrentTrack));
             PlayQueueTrackCommand = new RelayCommand<Track?>(PlayFromQueue);
             ExitAppCommand = new RelayCommand(() => RequestPromptExit?.Invoke(this, EventArgs.Empty));
+            GoBackCommand = new RelayCommand(GoBack);
+            ToggleQueueCommand = new RelayCommand(() => IsQueueOpen = !IsQueueOpen);
+            SeekToLyricCommand = new RelayCommand<LyricLine?>(line =>
+            {
+                if (line != null && _player.HasLoadedTrack)
+                {
+                    SeekTo(line.Timestamp.TotalSeconds);
+                    if (!IsPlaying)
+                        Play();
+                }
+            });
+            OpenPlaylistCommand = new RelayCommand<Playlist?>(p =>
+            {
+                if (p == null) return;
+                SelectedPlaylist = p;
+                CurrentPage = NavPage.Playlists;
+            });
+            OpenArtistNamedCommand = new RelayCommand<string?>(name =>
+            {
+                if (string.IsNullOrWhiteSpace(name)) return;
+                var key = name.Trim();
+                var group = Artists.FirstOrDefault(a => a.Artist.Equals(key, StringComparison.OrdinalIgnoreCase))
+                    ?? new ArtistGroup { Artist = key, Tracks = _allTracks.Where(t => t.Artist.Equals(key, StringComparison.OrdinalIgnoreCase)).ToList() };
+                OpenArtistCommand.Execute(group);
+            });
+            OpenShelfItemCommand = new RelayCommand<ShelfItem?>(item =>
+            {
+                if (item == null)
+                    return;
+
+                // A card that remembers a track resumes it; an album card opens the album.
+                if (item.Track != null)
+                {
+                    var neighbours = RecentlyPlayed.Where(s => s.Track != null).Select(s => s.Track!).ToList();
+                    var index = neighbours.FindIndex(t => t.Id == item.Track.Id);
+                    if (index >= 0)
+                        PlayList(neighbours, index, shuffle: false);
+                }
+                else if (item.Album != null)
+                {
+                    OpenAlbumCommand.Execute(item.Album);
+                }
+            });
+
+            _volumeSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
+            _volumeSaveTimer.Tick += (_, _) =>
+            {
+                _volumeSaveTimer.Stop();
+                _db.SaveSettings(_settings);
+            };
 
             _uiTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
             _uiTimer.Tick += OnUiTimerTick;
@@ -245,10 +335,13 @@ namespace Needle.ViewModels
             {
                 if (SetProperty(ref _currentPage, value))
                 {
+                    if (value != NavPage.NowPlaying)
+                        _pageBeforeNowPlaying = value;
+
                     if (value == NavPage.Wrapped)
                         RefreshWrapped();
-                    else if (value == NavPage.Playlists && SelectedPlaylist == null && Playlists.Count > 0)
-                        SelectedPlaylist = Playlists[0];
+                    else if (value == NavPage.Home)
+                        RefreshHome();
 
                     RefreshDisplayedTracks();
                 }
@@ -261,7 +354,10 @@ namespace Needle.ViewModels
             set
             {
                 if (SetProperty(ref _searchQuery, value))
+                {
+                    OnPropertyChanged(nameof(IsSearching));
                     RefreshDisplayedTracks();
+                }
             }
         }
 
@@ -288,13 +384,10 @@ namespace Needle.ViewModels
                 {
                     _settings.SortAscending = value;
                     _db.SaveSettings(_settings);
-                    OnPropertyChanged(nameof(SortDirectionGlyph));
                     RefreshDisplayedTracks();
                 }
             }
         }
-
-        public string SortDirectionGlyph => SortAscending ? "\uE74A" : "\uE74B";
 
         public string StatusMessage
         {
@@ -305,13 +398,11 @@ namespace Needle.ViewModels
         public bool IsScanning
         {
             get => _isScanning;
-            set => SetProperty(ref _isScanning, value);
-        }
-
-        public bool ShowFirstRunBanner
-        {
-            get => _showFirstRunBanner;
-            set => SetProperty(ref _showFirstRunBanner, value);
+            set
+            {
+                if (SetProperty(ref _isScanning, value))
+                    UpdatePageState();
+            }
         }
 
         public string? MusicFolder
@@ -324,6 +415,7 @@ namespace Needle.ViewModels
                     _settings.MusicFolder = value;
                     _db.SaveSettings(_settings);
                     OnPropertyChanged();
+                    UpdatePageState();
                 }
             }
         }
@@ -404,14 +496,9 @@ namespace Needle.ViewModels
             private set
             {
                 if (SetProperty(ref _isPlaying, value))
-                {
-                    OnPropertyChanged(nameof(PlayPauseGlyph));
                     PlaybackVisualStateChanged?.Invoke(this, EventArgs.Empty);
-                }
             }
         }
-
-        public string PlayPauseGlyph => IsPlaying ? "\uE769" : "\uE768";
 
         public double PositionSeconds
         {
@@ -454,12 +541,11 @@ namespace Needle.ViewModels
                         _isMuted = false;
                         _player.IsMuted = false;
                         OnPropertyChanged(nameof(IsMuted));
-                        OnPropertyChanged(nameof(VolumeGlyph));
                     }
                     _settings.Volume = clamped;
                     _settings.IsMuted = _isMuted;
-                    _db.SaveSettings(_settings);
-                    OnPropertyChanged(nameof(VolumeGlyph));
+                    ScheduleVolumeSave();
+                    OnPropertyChanged(nameof(VolumeKind));
                 }
             }
         }
@@ -473,21 +559,20 @@ namespace Needle.ViewModels
                 {
                     _player.IsMuted = value;
                     _settings.IsMuted = value;
-                    _db.SaveSettings(_settings);
-                    OnPropertyChanged(nameof(VolumeGlyph));
+                    ScheduleVolumeSave();
+                    OnPropertyChanged(nameof(VolumeKind));
                     PlaybackVisualStateChanged?.Invoke(this, EventArgs.Empty);
                 }
             }
         }
 
-        public string VolumeGlyph
+        /// <summary>"Mute", "Low" or "High": names the volume glyph shown in the player bar.</summary>
+        public string VolumeKind
         {
             get
             {
-                if (IsMuted || Volume <= 0.001) return "\uE74F";
-                if (Volume < 0.35) return "\uE993";
-                if (Volume < 0.7) return "\uE994";
-                return "\uE767";
+                if (IsMuted || Volume <= 0.001) return "Mute";
+                return Volume < 0.45 ? "Low" : "High";
             }
         }
 
@@ -515,17 +600,9 @@ namespace Needle.ViewModels
                     _queue.RepeatMode = value;
                     _settings.RepeatMode = value;
                     _db.SaveSettings(_settings);
-                    OnPropertyChanged(nameof(RepeatLabel));
                 }
             }
         }
-
-        public string RepeatLabel => RepeatMode switch
-        {
-            RepeatMode.All => "All",
-            RepeatMode.One => "1",
-            _ => "Off"
-        };
 
         public SleepTimerOption SleepTimerOption
         {
@@ -577,7 +654,10 @@ namespace Needle.ViewModels
             set
             {
                 if (SetProperty(ref _selectedPlaylist, value))
+                {
                     RefreshSelectedPlaylistTracks();
+                    UpdatePageState();
+                }
             }
         }
 
@@ -640,24 +720,176 @@ namespace Needle.ViewModels
         }
 
         public int LibraryTrackCount => _allTracks.Count;
+        public int LibraryAlbumCount => Albums.Count;
+        public int LibraryArtistCount => Artists.Count;
 
-        public string PageTitle => CurrentPage switch
+        public bool HasMusicFolder => !string.IsNullOrWhiteSpace(MusicFolder) && Directory.Exists(MusicFolder);
+        public bool IsLibraryEmpty => _allTracks.Count == 0;
+        public bool IsSearching => !string.IsNullOrWhiteSpace(SearchQuery);
+        public bool HasQueueItems => QueueTracks.Count > 0;
+        public bool HasRecentlyPlayed => RecentlyPlayed.Count > 0;
+        public bool HasRecentlyAdded => RecentlyAdded.Count > 0;
+        public bool HasPlaylistArtwork => PlaylistCovers.Any(c => c != null);
+
+        public bool IsQueueOpen
         {
-            NavPage.AllTracks => "Library",
-            NavPage.Albums => SelectedAlbum != null ? SelectedAlbum.Album : "Albums",
-            NavPage.Artists => SelectedArtist != null ? SelectedArtist.Artist : "Artists",
-            NavPage.Folders => SelectedFolder != null ? SelectedFolder.DisplayName : "Folders",
-            NavPage.Favorites => "Favorites",
-            NavPage.Playlists => SelectedPlaylist != null ? SelectedPlaylist.Name : "Playlists",
-            NavPage.Queue => "Up Next",
-            NavPage.Wrapped => "Wrapped",
-            NavPage.Settings => "Settings",
-            NavPage.NowPlaying => "Now Playing",
-            _ => "Library"
-        };
+            get => _isQueueOpen;
+            set => SetProperty(ref _isQueueOpen, value);
+        }
 
-        public string LibrarySummaryText =>
-            _allTracks.Count == 1 ? "1 track indexed" : $"{_allTracks.Count} tracks indexed";
+        public string Greeting
+        {
+            get
+            {
+                var hour = DateTime.Now.Hour;
+                if (hour < 5) return "Up late";
+                if (hour < 12) return "Good morning";
+                if (hour < 18) return "Good afternoon";
+                return "Good evening";
+            }
+        }
+
+        public string HomeSummary
+        {
+            get
+            {
+                if (_allTracks.Count == 0) return string.Empty;
+                return $"{CountText(_allTracks.Count, "track")} · {CountText(LibraryAlbumCount, "album")} · {CountText(LibraryArtistCount, "artist")}";
+            }
+        }
+
+        // The page header is derived from the current page, its selection and the search box.
+        public string PageTitle
+        {
+            get
+            {
+                if (IsSearching) return $"“{SearchQuery.Trim()}”";
+                switch (CurrentPage)
+                {
+                    case NavPage.Albums: return SelectedAlbum?.Album ?? "Albums";
+                    case NavPage.Artists: return SelectedArtist?.Artist ?? "Artists";
+                    case NavPage.Folders: return SelectedFolder?.DisplayName ?? "Folders";
+                    case NavPage.Favorites: return "Favorites";
+                    case NavPage.Playlists: return SelectedPlaylist?.Name ?? "Playlists";
+                    case NavPage.Queue: return "Up Next";
+                    case NavPage.Wrapped: return "Wrapped";
+                    case NavPage.Settings: return "Settings";
+                    case NavPage.NowPlaying: return "Now Playing";
+                    case NavPage.Home: return Greeting;
+                    default: return "Library";
+                }
+            }
+        }
+
+        public string PageEyebrow
+        {
+            get
+            {
+                if (IsSearching) return "Search results";
+                switch (CurrentPage)
+                {
+                    case NavPage.Albums when SelectedAlbum != null: return "Album";
+                    case NavPage.Artists when SelectedArtist != null: return "Artist";
+                    case NavPage.Folders when SelectedFolder != null: return "Folder";
+                    case NavPage.Favorites: return "Collection";
+                    case NavPage.Playlists when SelectedPlaylist != null: return "Playlist";
+                    case NavPage.AllTracks: return "Library";
+                    default: return string.Empty;
+                }
+            }
+        }
+
+        public string PageSubtitle
+        {
+            get
+            {
+                if (IsSearching) return CountText(DisplayedTracks.Count, "result");
+                switch (CurrentPage)
+                {
+                    case NavPage.Albums when SelectedAlbum != null:
+                        return $"{SelectedAlbum.TrackCountText} · {SelectedAlbum.TotalDurationText}";
+                    case NavPage.Artists when SelectedArtist != null:
+                        return SelectedArtist.SummaryText;
+                    case NavPage.Folders when SelectedFolder != null:
+                        return SelectedFolder.FolderPath;
+                    case NavPage.Favorites:
+                        return DisplayedTracks.Count == 0
+                            ? string.Empty
+                            : $"{CountText(DisplayedTracks.Count, "track")} · {DurationFormat.FormatLongDuration(DisplayedTracks.Sum(t => t.DurationSeconds))}";
+                    case NavPage.Playlists when SelectedPlaylist != null:
+                        return SelectedPlaylist.TrackCountText;
+                    case NavPage.AllTracks:
+                        return HomeSummary;
+                    default:
+                        return string.Empty;
+                }
+            }
+        }
+
+        /// <summary>Names the artwork tile shown beside a page title: cover, mosaic, initials, folder, heart, disc or search.</summary>
+        public string PageTile
+        {
+            get
+            {
+                if (IsSearching) return "search";
+                switch (CurrentPage)
+                {
+                    case NavPage.Albums when SelectedAlbum != null: return "cover";
+                    case NavPage.Artists when SelectedArtist != null: return "initials";
+                    case NavPage.Folders when SelectedFolder != null: return "folder";
+                    case NavPage.Favorites: return "heart";
+                    case NavPage.Playlists when SelectedPlaylist != null: return HasPlaylistArtwork ? "mosaic" : "playlist";
+                    case NavPage.AllTracks: return "disc";
+                    default: return "disc";
+                }
+            }
+        }
+
+        public BitmapImage? PageArtwork => PageTile == "cover" ? SelectedAlbum?.CoverImage : null;
+
+        /// <summary>The artist named on an album page, shown as a link to the artist.</summary>
+        public string PageArtist => IsAlbumPage ? SelectedAlbum?.Artist ?? string.Empty : string.Empty;
+
+        public bool CanGoBack => IsSearching || IsAlbumPage || IsArtistPage || IsFolderPage || IsPlaylistPage;
+        public bool ShowSortControls => IsSearching || IsLibraryPage || IsFavoritesPage;
+
+        public bool IsAlbumPage { get; private set; }
+        public bool IsArtistPage { get; private set; }
+        public bool IsFolderPage { get; private set; }
+        public bool IsPlaylistPage { get; private set; }
+        public bool IsFavoritesPage { get; private set; }
+        public bool IsLibraryPage { get; private set; }
+
+        public bool ShowListPage { get; private set; }
+        public bool ShowAlbumsGrid { get; private set; }
+        public bool ShowArtistsGrid { get; private set; }
+        public bool ShowFoldersGrid { get; private set; }
+        public bool ShowPlaylistsHome { get; private set; }
+        public bool ShowHome { get; private set; }
+        public bool ShowWrapped { get; private set; }
+        public bool ShowSettings { get; private set; }
+        public bool ShowNowPlaying { get; private set; }
+
+        /// <summary>No music folder chosen yet, or a chosen folder that holds no music.</summary>
+        public bool ShowWelcome { get; private set; }
+        public bool ShowLibraryEmpty { get; private set; }
+        public bool ShowSearchTools { get; private set; }
+        public bool ShowPageMore { get; private set; }
+
+        public string EmptyListTitle { get; private set; } = string.Empty;
+        public string EmptyListMessage { get; private set; } = string.Empty;
+
+        private static readonly string[] PageStateProperties =
+        {
+            nameof(PageTitle), nameof(PageEyebrow), nameof(PageSubtitle), nameof(PageTile), nameof(PageArtwork),
+            nameof(PageArtist), nameof(CanGoBack), nameof(IsSearching), nameof(ShowSortControls),
+            nameof(IsAlbumPage), nameof(IsArtistPage), nameof(IsFolderPage), nameof(IsPlaylistPage),
+            nameof(IsFavoritesPage), nameof(IsLibraryPage),
+            nameof(ShowListPage), nameof(ShowAlbumsGrid), nameof(ShowArtistsGrid), nameof(ShowFoldersGrid),
+            nameof(ShowPlaylistsHome), nameof(ShowHome), nameof(ShowWrapped), nameof(ShowSettings), nameof(ShowNowPlaying),
+            nameof(ShowWelcome), nameof(ShowLibraryEmpty), nameof(ShowSearchTools), nameof(ShowPageMore), nameof(HasMusicFolder), nameof(IsLibraryEmpty),
+            nameof(HomeSummary), nameof(EmptyListTitle), nameof(EmptyListMessage)
+        };
 
         #endregion
 
@@ -669,22 +901,12 @@ namespace Needle.ViewModels
             RefreshPlaylists();
             RestoreQueueState();
 
-            if (string.IsNullOrWhiteSpace(_settings.MusicFolder) || !Directory.Exists(_settings.MusicFolder))
-            {
-                ShowFirstRunBanner = true;
-                StatusMessage = "Choose a local music folder to get started.";
-            }
-            else
-            {
-                ShowFirstRunBanner = false;
+            if (HasMusicFolder)
                 _scanner.ConfigureWatcher(_settings.MusicFolder, _settings.WatchFolderChanges);
-                StatusMessage = _allTracks.Count > 0
-                    ? LibrarySummaryText
-                    : "Ready to scan your music folder.";
-            }
 
             RefreshWrappedYears();
             RefreshWrapped();
+            RefreshHome();
         }
 
         private void ReloadFromDatabase()
@@ -700,8 +922,7 @@ namespace Needle.ViewModels
 
             RebuildGroups();
             RefreshDisplayedTracks();
-            OnPropertyChanged(nameof(LibraryTrackCount));
-            OnPropertyChanged(nameof(LibrarySummaryText));
+            RefreshHome();
         }
 
         private void RebuildGroups()
@@ -771,7 +992,6 @@ namespace Needle.ViewModels
             if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.FolderName))
             {
                 MusicFolder = dialog.FolderName;
-                ShowFirstRunBanner = false;
                 _scanner.ConfigureWatcher(MusicFolder, WatchFolderChanges);
                 await RescanLibraryAsync();
             }
@@ -842,26 +1062,39 @@ namespace Needle.ViewModels
         private void RefreshDisplayedTracks()
         {
             IEnumerable<Track> source;
-            switch (CurrentPage)
+            var keepOrder = false;
+            if (IsSearching)
             {
-                case NavPage.Favorites:
-                    source = _allTracks.Where(t => t.IsFavorite);
-                    break;
-                case NavPage.Albums when SelectedAlbum != null:
-                    source = SelectedAlbum.Tracks;
-                    break;
-                case NavPage.Artists when SelectedArtist != null:
-                    source = SelectedArtist.Tracks;
-                    break;
-                case NavPage.Folders when SelectedFolder != null:
-                    source = SelectedFolder.Tracks;
-                    break;
-                default:
-                    source = _allTracks;
-                    break;
+                source = _allTracks;
+            }
+            else
+            {
+                switch (CurrentPage)
+                {
+                    case NavPage.Favorites:
+                        source = _allTracks.Where(t => t.IsFavorite);
+                        break;
+                    case NavPage.Albums when SelectedAlbum != null:
+                        source = SelectedAlbum.Tracks;
+                        keepOrder = true; // keep the running order of the album
+                        break;
+                    case NavPage.Artists when SelectedArtist != null:
+                        source = SelectedArtist.Tracks;
+                        break;
+                    case NavPage.Folders when SelectedFolder != null:
+                        source = SelectedFolder.Tracks;
+                        break;
+                    case NavPage.Playlists when SelectedPlaylist != null:
+                        source = PlaylistTracks;
+                        keepOrder = true; // keep the order chosen for the playlist
+                        break;
+                    default:
+                        source = _allTracks;
+                        break;
+                }
             }
 
-            if (!string.IsNullOrWhiteSpace(SearchQuery))
+            if (IsSearching)
             {
                 var q = SearchQuery.Trim();
                 source = source.Where(t =>
@@ -871,14 +1104,139 @@ namespace Needle.ViewModels
                     t.FileName.Contains(q, StringComparison.OrdinalIgnoreCase));
             }
 
-            source = ApplySort(source);
+            if (!keepOrder)
+                source = ApplySort(source);
 
             DisplayedTracks.Clear();
             foreach (var t in source)
                 DisplayedTracks.Add(t);
 
-            OnPropertyChanged(nameof(PageTitle));
+            UpdatePageState();
         }
+
+        /// <summary>Works out which page is showing and everything the header needs, then notifies the view.</summary>
+        private void UpdatePageState()
+        {
+            var searching = IsSearching;
+            IsAlbumPage = !searching && CurrentPage == NavPage.Albums && SelectedAlbum != null;
+            IsArtistPage = !searching && CurrentPage == NavPage.Artists && SelectedArtist != null;
+            IsFolderPage = !searching && CurrentPage == NavPage.Folders && SelectedFolder != null;
+            IsPlaylistPage = !searching && CurrentPage == NavPage.Playlists && SelectedPlaylist != null;
+            IsFavoritesPage = !searching && CurrentPage == NavPage.Favorites;
+            IsLibraryPage = !searching && CurrentPage == NavPage.AllTracks;
+
+            ShowListPage = searching || IsAlbumPage || IsArtistPage || IsFolderPage || IsPlaylistPage || IsFavoritesPage || IsLibraryPage;
+            ShowAlbumsGrid = !searching && CurrentPage == NavPage.Albums && SelectedAlbum == null;
+            ShowArtistsGrid = !searching && CurrentPage == NavPage.Artists && SelectedArtist == null;
+            ShowFoldersGrid = !searching && CurrentPage == NavPage.Folders && SelectedFolder == null;
+            ShowPlaylistsHome = !searching && CurrentPage == NavPage.Playlists && SelectedPlaylist == null;
+            ShowHome = !searching && CurrentPage == NavPage.Home;
+            ShowWrapped = !searching && CurrentPage == NavPage.Wrapped;
+            ShowSettings = !searching && CurrentPage == NavPage.Settings;
+            ShowNowPlaying = CurrentPage == NavPage.NowPlaying;
+
+            var browsing = ShowHome || ShowListPage || ShowAlbumsGrid || ShowArtistsGrid || ShowFoldersGrid || ShowPlaylistsHome;
+            ShowWelcome = browsing && !HasMusicFolder;
+            ShowLibraryEmpty = browsing && HasMusicFolder && IsLibraryEmpty && !IsScanning;
+            ShowSearchTools = !ShowWelcome && !ShowLibraryEmpty;
+            ShowPageMore = IsAlbumPage || IsArtistPage || IsFolderPage || IsPlaylistPage;
+
+            (EmptyListTitle, EmptyListMessage) = IsSearching
+                ? ("No matches", "Try another title, artist or album, or clear the search to go back.")
+                : IsFavoritesPage
+                    ? ("Nothing favorited yet", "Tap the heart on any track and it will be waiting for you here.")
+                    : IsPlaylistPage
+                        ? ("This playlist is empty", "Right-click any track and choose Add to playlist to start it.")
+                        : ("No tracks", string.Empty);
+
+            foreach (var name in PageStateProperties)
+                OnPropertyChanged(name);
+        }
+
+        private void GoBack()
+        {
+            if (IsSearching)
+            {
+                SearchQuery = string.Empty;
+                return;
+            }
+
+            GoBackFromGroup();
+        }
+
+        private void GoBackFromGroup()
+        {
+            SelectedAlbum = null;
+            SelectedArtist = null;
+            SelectedFolder = null;
+            RefreshDisplayedTracks();
+        }
+
+        private void ToggleNowPlaying()
+        {
+            if (CurrentPage == NavPage.NowPlaying)
+                CurrentPage = _pageBeforeNowPlaying;
+            else
+                CurrentPage = NavPage.NowPlaying;
+        }
+
+        private void RefreshHome()
+        {
+            // One card per album, so a run of tracks from the same record does not fill the whole shelf.
+            RecentlyPlayed.Clear();
+            var seenAlbums = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var path in _db.GetRecentlyPlayedPaths(24))
+            {
+                var track = _allTracks.FirstOrDefault(t => t.FilePath.Equals(path, StringComparison.OrdinalIgnoreCase));
+                if (track == null || !seenAlbums.Add($"{track.Artist}\0{track.Album}"))
+                    continue;
+
+                var album = Albums.FirstOrDefault(a => a.Album.Equals(track.Album, StringComparison.OrdinalIgnoreCase));
+                RecentlyPlayed.Add(new ShelfItem
+                {
+                    Title = track.Title,
+                    Subtitle = track.Artist,
+                    Artwork = _artwork.LoadImage(track.ArtworkPath, 300),
+                    Track = track,
+                    Album = album
+                });
+                if (RecentlyPlayed.Count == 8)
+                    break;
+            }
+
+            RecentlyAdded.Clear();
+            foreach (var album in Albums.OrderByDescending(a => a.LatestAddedUtc).ThenBy(a => a.Album, StringComparer.OrdinalIgnoreCase).Take(8))
+            {
+                RecentlyAdded.Add(new ShelfItem
+                {
+                    Title = album.Album,
+                    Subtitle = album.Artist,
+                    Artwork = album.CoverImage,
+                    Album = album
+                });
+            }
+
+            OnPropertyChanged(nameof(HasRecentlyPlayed));
+            OnPropertyChanged(nameof(HasRecentlyAdded));
+        }
+
+        private void UpdatePlaylistCovers()
+        {
+            Array.Clear(PlaylistCovers, 0, PlaylistCovers.Length);
+            var paths = (SelectedPlaylist == null ? Enumerable.Empty<Track>() : PlaylistTracks)
+                .Select(t => t.ArtworkPath)
+                .Where(p => !string.IsNullOrEmpty(p))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(PlaylistCovers.Length)
+                .ToList();
+
+            for (var i = 0; i < paths.Count; i++)
+                PlaylistCovers[i] = _artwork.LoadImage(paths[i], 200);
+
+            OnPropertyChanged(nameof(HasPlaylistArtwork));
+        }
+
+        private static string CountText(int count, string noun) => $"{count} {noun}{(count == 1 ? string.Empty : "s")}";
 
         private IEnumerable<Track> ApplySort(IEnumerable<Track> tracks)
         {
@@ -1103,22 +1461,71 @@ namespace Needle.ViewModels
 
         public void ToggleMute() => IsMuted = !IsMuted;
 
+        // Dragging the volume fires dozens of changes a second; write the setting once the drag settles.
+        private void ScheduleVolumeSave()
+        {
+            _volumeSaveTimer.Stop();
+            _volumeSaveTimer.Start();
+        }
+
         private void PlayNextTrack(Track? track)
         {
-            if (track == null) return;
-            _queue.PlayNext(track);
-            SyncQueueObservable();
-            SaveQueueState();
-            StatusMessage = $"Queued next: {track.Title}";
+            if (track != null)
+                PlayTracksNext(new[] { track });
         }
 
         private void AddTrackToQueue(Track? track)
         {
-            if (track == null) return;
-            _queue.AddToEnd(track);
+            if (track != null)
+                AddTracksToQueue(new[] { track });
+        }
+
+        /// <summary>Plays the given tracks as the new queue, starting at the anchor (or the first one).</summary>
+        public void PlayTracks(IReadOnlyList<Track> tracks, Track? anchor = null, bool shuffle = false)
+        {
+            var list = tracks.Where(t => t != null).ToList();
+            if (list.Count == 0) return;
+
+            var index = anchor != null ? list.FindIndex(t => t.Id == anchor.Id) : -1;
+            if (index < 0)
+                index = 0;
+
+            // A single track from the list on screen plays that list as its context;
+            // a multi-selection becomes the queue on its own.
+            if (list.Count == 1 && DisplayedTracks.Any(t => t.Id == list[0].Id))
+            {
+                PlayTrackFromContext(list[0]);
+                return;
+            }
+
+            PlayList(list, index, shuffle);
+        }
+
+        /// <summary>Queues the tracks right after the current one, keeping their order.</summary>
+        public void PlayTracksNext(IReadOnlyList<Track> tracks)
+        {
+            var list = tracks.Where(t => t != null).ToList();
+            if (list.Count == 0) return;
+
+            for (var i = list.Count - 1; i >= 0; i--)
+                _queue.PlayNext(list[i]);
+
             SyncQueueObservable();
             SaveQueueState();
-            StatusMessage = $"Added to queue: {track.Title}";
+            StatusMessage = list.Count == 1 ? $"Playing next: {list[0].Title}" : $"{list.Count} tracks playing next";
+        }
+
+        public void AddTracksToQueue(IReadOnlyList<Track> tracks)
+        {
+            var list = tracks.Where(t => t != null).ToList();
+            if (list.Count == 0) return;
+
+            foreach (var t in list)
+                _queue.AddToEnd(t);
+
+            SyncQueueObservable();
+            SaveQueueState();
+            StatusMessage = list.Count == 1 ? $"Added to queue: {list[0].Title}" : $"{list.Count} tracks added to queue";
         }
 
         private void RemoveTrackFromQueue(Track? track)
@@ -1190,6 +1597,7 @@ namespace Needle.ViewModels
             QueueTracks.Clear();
             foreach (var t in _queue.Items)
                 QueueTracks.Add(t);
+            OnPropertyChanged(nameof(HasQueueItems));
         }
 
         private void RestoreQueueState()
@@ -1234,10 +1642,23 @@ namespace Needle.ViewModels
 
         private void ToggleFavorite(Track? track)
         {
-            if (track == null) return;
-            track.IsFavorite = !track.IsFavorite;
-            _db.SetFavorite(track.Id, track.IsFavorite);
-            if (CurrentPage == NavPage.Favorites)
+            if (track != null)
+                SetTracksFavorite(new[] { track }, !track.IsFavorite);
+        }
+
+        public void SetTracksFavorite(IReadOnlyList<Track> tracks, bool favorite)
+        {
+            var changed = false;
+            foreach (var t in tracks)
+            {
+                if (t == null || t.IsFavorite == favorite)
+                    continue;
+                t.IsFavorite = favorite;
+                _db.SetFavorite(t.Id, favorite);
+                changed = true;
+            }
+
+            if (changed && CurrentPage == NavPage.Favorites)
                 RefreshDisplayedTracks();
         }
 
@@ -1257,15 +1678,20 @@ namespace Needle.ViewModels
         private void RefreshSelectedPlaylistTracks()
         {
             PlaylistTracks.Clear();
-            if (SelectedPlaylist == null) return;
-
-            var tracks = _db.GetPlaylistTracks(SelectedPlaylist.Id);
-            foreach (var t in tracks)
+            if (SelectedPlaylist != null)
             {
-                var live = _allTracks.FirstOrDefault(a => a.Id == t.Id);
-                PlaylistTracks.Add(live ?? t);
+                var tracks = _db.GetPlaylistTracks(SelectedPlaylist.Id);
+                foreach (var t in tracks)
+                {
+                    var live = _allTracks.FirstOrDefault(a => a.Id == t.Id);
+                    PlaylistTracks.Add(live ?? t);
+                }
+                SelectedPlaylist.TrackCount = PlaylistTracks.Count;
             }
-            SelectedPlaylist.TrackCount = PlaylistTracks.Count;
+
+            UpdatePlaylistCovers();
+            if (CurrentPage == NavPage.Playlists && !IsSearching)
+                RefreshDisplayedTracks();
         }
 
         private void CreatePlaylist()
@@ -1301,11 +1727,39 @@ namespace Needle.ViewModels
 
         public void AddTrackToPlaylist(Playlist playlist, Track track)
         {
-            _db.AddTrackToPlaylist(playlist.Id, track.Id);
+            AddTracksToPlaylist(playlist, new[] { track });
+        }
+
+        public void AddTracksToPlaylist(Playlist playlist, IReadOnlyList<Track> tracks)
+        {
+            var list = tracks.Where(t => t != null).ToList();
+            if (list.Count == 0) return;
+
+            foreach (var t in list)
+                _db.AddTrackToPlaylist(playlist.Id, t.Id);
+
             playlist.TrackCount = _db.GetPlaylistTracks(playlist.Id).Count;
             if (SelectedPlaylist?.Id == playlist.Id)
                 RefreshSelectedPlaylistTracks();
-            StatusMessage = $"Added \"{track.Title}\" to {playlist.Name}";
+
+            StatusMessage = list.Count == 1
+                ? $"Added “{list[0].Title}” to {playlist.Name}"
+                : $"{list.Count} tracks added to {playlist.Name}";
+        }
+
+        public void RemoveTracksFromSelectedPlaylist(IReadOnlyList<Track> tracks)
+        {
+            if (SelectedPlaylist == null) return;
+
+            var any = false;
+            foreach (var t in tracks.Where(t => t != null))
+            {
+                _db.RemoveTrackFromPlaylist(SelectedPlaylist.Id, t.Id);
+                any = true;
+            }
+
+            if (any)
+                RefreshSelectedPlaylistTracks();
         }
 
         private void RemoveFromSelectedPlaylist(Track? track)
@@ -1502,6 +1956,8 @@ namespace Needle.ViewModels
         public void Dispose()
         {
             _uiTimer.Stop();
+            _volumeSaveTimer.Stop();
+            _db.SaveSettings(_settings);
             _history.Flush();
             SaveQueueState();
             _scanner.Dispose();

@@ -28,7 +28,8 @@ namespace Needle.Models
         Queue = 6,
         Wrapped = 7,
         Settings = 8,
-        NowPlaying = 9
+        NowPlaying = 9,
+        Home = 10
     }
 
     public enum SleepTimerOption
