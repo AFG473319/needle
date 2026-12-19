@@ -1,0 +1,686 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using Microsoft.Data.Sqlite;
+using Needle.Models;
+
+namespace Needle.Services
+{
+    public sealed class DatabaseService
+    {
+        private readonly string _dbPath;
+        private readonly string _connectionString;
+        private readonly object _lock = new object();
+
+        public string DataDirectory { get; }
+        public string ArtworkCacheDirectory { get; }
+
+        public DatabaseService()
+        {
+            DataDirectory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Needle");
+            ArtworkCacheDirectory = Path.Combine(DataDirectory, "artwork");
+
+            Directory.CreateDirectory(DataDirectory);
+            Directory.CreateDirectory(ArtworkCacheDirectory);
+
+            _dbPath = Path.Combine(DataDirectory, "needle.db");
+            _connectionString = new SqliteConnectionStringBuilder
+            {
+                DataSource = _dbPath,
+                Mode = SqliteOpenMode.ReadWriteCreate,
+                Cache = SqliteCacheMode.Shared
+            }.ToString();
+
+            InitializeSchema();
+        }
+
+        private SqliteConnection OpenConnection()
+        {
+            var conn = new SqliteConnection(_connectionString);
+            conn.Open();
+            using var pragma = conn.CreateCommand();
+            pragma.CommandText = "PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;";
+            pragma.ExecuteNonQuery();
+            return conn;
+        }
+
+        private void InitializeSchema()
+        {
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = @"
+CREATE TABLE IF NOT EXISTS tracks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    file_path TEXT NOT NULL UNIQUE,
+    title TEXT NOT NULL,
+    artist TEXT NOT NULL,
+    album TEXT NOT NULL,
+    folder_path TEXT NOT NULL,
+    track_number INTEGER NOT NULL DEFAULT 0,
+    duration_seconds REAL NOT NULL DEFAULT 0,
+    file_size INTEGER NOT NULL DEFAULT 0,
+    last_modified_utc TEXT NOT NULL,
+    date_added_utc TEXT NOT NULL,
+    artwork_path TEXT,
+    is_favorite INTEGER NOT NULL DEFAULT 0,
+    play_count INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS playlists (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    created_utc TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS playlist_tracks (
+    playlist_id INTEGER NOT NULL,
+    track_id INTEGER NOT NULL,
+    position INTEGER NOT NULL,
+    PRIMARY KEY (playlist_id, track_id),
+    FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON DELETE CASCADE,
+    FOREIGN KEY (track_id) REFERENCES tracks(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS play_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    track_path TEXT NOT NULL,
+    title TEXT NOT NULL,
+    artist TEXT NOT NULL,
+    album TEXT NOT NULL,
+    duration_seconds REAL NOT NULL,
+    listened_seconds REAL NOT NULL,
+    played_at_utc TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT
+);
+
+CREATE TABLE IF NOT EXISTS queue_items (
+    position INTEGER PRIMARY KEY,
+    track_path TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_tracks_album ON tracks(album);
+CREATE INDEX IF NOT EXISTS idx_tracks_artist ON tracks(artist);
+CREATE INDEX IF NOT EXISTS idx_tracks_folder ON tracks(folder_path);
+CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
+";
+                cmd.ExecuteNonQuery();
+            }
+        }
+
+        public List<Track> GetAllTracks()
+        {
+            var result = new List<Track>();
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = @"
+SELECT id, file_path, title, artist, album, folder_path, track_number,
+       duration_seconds, file_size, last_modified_utc, date_added_utc,
+       artwork_path, is_favorite, play_count
+FROM tracks
+ORDER BY title COLLATE NOCASE ASC;";
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                {
+                    result.Add(ReadTrack(reader));
+                }
+            }
+            return result;
+        }
+
+        public Dictionary<string, (long Id, DateTime LastModifiedUtc, long FileSize, string? ArtworkPath)> GetExistingTrackIndex()
+        {
+            var map = new Dictionary<string, (long, DateTime, long, string?)>(StringComparer.OrdinalIgnoreCase);
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "SELECT id, file_path, last_modified_utc, file_size, artwork_path FROM tracks;";
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                {
+                    var id = reader.GetInt64(0);
+                    var path = reader.GetString(1);
+                    var modified = ParseUtc(reader.GetString(2));
+                    var size = reader.GetInt64(3);
+                    var art = reader.IsDBNull(4) ? null : reader.GetString(4);
+                    map[path] = (id, modified, size, art);
+                }
+            }
+            return map;
+        }
+
+        public void UpsertTracks(IEnumerable<Track> tracks)
+        {
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using var tx = conn.BeginTransaction();
+                using var cmd = conn.CreateCommand();
+                cmd.Transaction = tx;
+                cmd.CommandText = @"
+INSERT INTO tracks (
+    file_path, title, artist, album, folder_path, track_number,
+    duration_seconds, file_size, last_modified_utc, date_added_utc, artwork_path
+)
+VALUES (
+    $file_path, $title, $artist, $album, $folder_path, $track_number,
+    $duration_seconds, $file_size, $last_modified_utc, $date_added_utc, $artwork_path
+)
+ON CONFLICT(file_path) DO UPDATE SET
+    title = excluded.title,
+    artist = excluded.artist,
+    album = excluded.album,
+    folder_path = excluded.folder_path,
+    track_number = excluded.track_number,
+    duration_seconds = excluded.duration_seconds,
+    file_size = excluded.file_size,
+    last_modified_utc = excluded.last_modified_utc,
+    artwork_path = excluded.artwork_path;";
+
+                var pPath = cmd.Parameters.Add("$file_path", SqliteType.Text);
+                var pTitle = cmd.Parameters.Add("$title", SqliteType.Text);
+                var pArtist = cmd.Parameters.Add("$artist", SqliteType.Text);
+                var pAlbum = cmd.Parameters.Add("$album", SqliteType.Text);
+                var pFolder = cmd.Parameters.Add("$folder_path", SqliteType.Text);
+                var pTrackNum = cmd.Parameters.Add("$track_number", SqliteType.Integer);
+                var pDuration = cmd.Parameters.Add("$duration_seconds", SqliteType.Real);
+                var pSize = cmd.Parameters.Add("$file_size", SqliteType.Integer);
+                var pMod = cmd.Parameters.Add("$last_modified_utc", SqliteType.Text);
+                var pAdded = cmd.Parameters.Add("$date_added_utc", SqliteType.Text);
+                var pArt = cmd.Parameters.Add("$artwork_path", SqliteType.Text);
+
+                foreach (var t in tracks)
+                {
+                    pPath.Value = t.FilePath;
+                    pTitle.Value = t.Title;
+                    pArtist.Value = t.Artist;
+                    pAlbum.Value = t.Album;
+                    pFolder.Value = t.FolderPath;
+                    pTrackNum.Value = t.TrackNumber;
+                    pDuration.Value = t.DurationSeconds;
+                    pSize.Value = t.FileSize;
+                    pMod.Value = FormatUtc(t.LastModifiedUtc);
+                    pAdded.Value = FormatUtc(t.DateAddedUtc == default ? DateTime.UtcNow : t.DateAddedUtc);
+                    pArt.Value = (object?)t.ArtworkPath ?? DBNull.Value;
+                    cmd.ExecuteNonQuery();
+                }
+
+                tx.Commit();
+            }
+        }
+
+        public void DeleteTracksByPaths(IEnumerable<string> paths)
+        {
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using var tx = conn.BeginTransaction();
+                using var cmd = conn.CreateCommand();
+                cmd.Transaction = tx;
+                cmd.CommandText = "DELETE FROM tracks WHERE file_path = $path;";
+                var pPath = cmd.Parameters.Add("$path", SqliteType.Text);
+                foreach (var p in paths)
+                {
+                    pPath.Value = p;
+                    cmd.ExecuteNonQuery();
+                }
+                tx.Commit();
+            }
+        }
+
+        public void SetFavorite(long trackId, bool isFavorite)
+        {
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "UPDATE tracks SET is_favorite = $fav WHERE id = $id;";
+                cmd.Parameters.AddWithValue("$fav", isFavorite ? 1 : 0);
+                cmd.Parameters.AddWithValue("$id", trackId);
+                cmd.ExecuteNonQuery();
+            }
+        }
+
+        public void RecordPlay(PlayHistoryEntry entry)
+        {
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using var tx = conn.BeginTransaction();
+
+                using (var insert = conn.CreateCommand())
+                {
+                    insert.Transaction = tx;
+                    insert.CommandText = @"
+INSERT INTO play_history (
+    track_path, title, artist, album, duration_seconds, listened_seconds, played_at_utc
+)
+VALUES (
+    $track_path, $title, $artist, $album, $duration_seconds, $listened_seconds, $played_at_utc
+);";
+                    insert.Parameters.AddWithValue("$track_path", entry.TrackPath);
+                    insert.Parameters.AddWithValue("$title", entry.Title);
+                    insert.Parameters.AddWithValue("$artist", entry.Artist);
+                    insert.Parameters.AddWithValue("$album", entry.Album);
+                    insert.Parameters.AddWithValue("$duration_seconds", entry.DurationSeconds);
+                    insert.Parameters.AddWithValue("$listened_seconds", entry.ListenedSeconds);
+                    insert.Parameters.AddWithValue("$played_at_utc", FormatUtc(entry.PlayedAtUtc));
+                    insert.ExecuteNonQuery();
+                }
+
+                using (var update = conn.CreateCommand())
+                {
+                    update.Transaction = tx;
+                    update.CommandText = "UPDATE tracks SET play_count = play_count + 1 WHERE file_path = $path;";
+                    update.Parameters.AddWithValue("$path", entry.TrackPath);
+                    update.ExecuteNonQuery();
+                }
+
+                tx.Commit();
+            }
+        }
+
+        public List<PlayHistoryEntry> GetPlayHistory(DateTime? startUtc = null, DateTime? endUtc = null)
+        {
+            var list = new List<PlayHistoryEntry>();
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using var cmd = conn.CreateCommand();
+                if (startUtc.HasValue && endUtc.HasValue)
+                {
+                    cmd.CommandText = @"
+SELECT id, track_path, title, artist, album, duration_seconds, listened_seconds, played_at_utc
+FROM play_history
+WHERE played_at_utc >= $start AND played_at_utc < $end
+ORDER BY played_at_utc ASC;";
+                    cmd.Parameters.AddWithValue("$start", FormatUtc(startUtc.Value));
+                    cmd.Parameters.AddWithValue("$end", FormatUtc(endUtc.Value));
+                }
+                else
+                {
+                    cmd.CommandText = @"
+SELECT id, track_path, title, artist, album, duration_seconds, listened_seconds, played_at_utc
+FROM play_history
+ORDER BY played_at_utc ASC;";
+                }
+
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                {
+                    list.Add(new PlayHistoryEntry
+                    {
+                        Id = reader.GetInt64(0),
+                        TrackPath = reader.GetString(1),
+                        Title = reader.GetString(2),
+                        Artist = reader.GetString(3),
+                        Album = reader.GetString(4),
+                        DurationSeconds = reader.GetDouble(5),
+                        ListenedSeconds = reader.GetDouble(6),
+                        PlayedAtUtc = ParseUtc(reader.GetString(7))
+                    });
+                }
+            }
+            return list;
+        }
+
+        public List<int> GetAvailableHistoryYears()
+        {
+            var years = new SortedSet<int> { DateTime.Now.Year };
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "SELECT DISTINCT played_at_utc FROM play_history;";
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                {
+                    var dt = ParseUtc(reader.GetString(0)).ToLocalTime();
+                    years.Add(dt.Year);
+                }
+            }
+            var list = new List<int>(years);
+            list.Sort((a, b) => b.CompareTo(a));
+            return list;
+        }
+
+        #region Playlists
+
+        public List<Playlist> GetPlaylists()
+        {
+            var playlists = new List<Playlist>();
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = @"
+SELECT p.id, p.name, p.created_utc,
+       (SELECT COUNT(*) FROM playlist_tracks pt WHERE pt.playlist_id = p.id)
+FROM playlists p
+ORDER BY p.name COLLATE NOCASE ASC;";
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                {
+                    playlists.Add(new Playlist
+                    {
+                        Id = reader.GetInt64(0),
+                        Name = reader.GetString(1),
+                        CreatedUtc = ParseUtc(reader.GetString(2)),
+                        TrackCount = reader.GetInt32(3)
+                    });
+                }
+            }
+            return playlists;
+        }
+
+        public Playlist CreatePlaylist(string name)
+        {
+            var now = DateTime.UtcNow;
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = @"
+INSERT INTO playlists (name, created_utc) VALUES ($name, $created);
+SELECT last_insert_rowid();";
+                cmd.Parameters.AddWithValue("$name", name.Trim());
+                cmd.Parameters.AddWithValue("$created", FormatUtc(now));
+                var id = Convert.ToInt64(cmd.ExecuteScalar());
+                return new Playlist { Id = id, Name = name.Trim(), CreatedUtc = now, TrackCount = 0 };
+            }
+        }
+
+        public void RenamePlaylist(long playlistId, string newName)
+        {
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "UPDATE playlists SET name = $name WHERE id = $id;";
+                cmd.Parameters.AddWithValue("$name", newName.Trim());
+                cmd.Parameters.AddWithValue("$id", playlistId);
+                cmd.ExecuteNonQuery();
+            }
+        }
+
+        public void DeletePlaylist(long playlistId)
+        {
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "DELETE FROM playlists WHERE id = $id;";
+                cmd.Parameters.AddWithValue("$id", playlistId);
+                cmd.ExecuteNonQuery();
+            }
+        }
+
+        public List<Track> GetPlaylistTracks(long playlistId)
+        {
+            var list = new List<Track>();
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = @"
+SELECT t.id, t.file_path, t.title, t.artist, t.album, t.folder_path, t.track_number,
+       t.duration_seconds, t.file_size, t.last_modified_utc, t.date_added_utc,
+       t.artwork_path, t.is_favorite, t.play_count
+FROM playlist_tracks pt
+INNER JOIN tracks t ON t.id = pt.track_id
+WHERE pt.playlist_id = $pid
+ORDER BY pt.position ASC;";
+                cmd.Parameters.AddWithValue("$pid", playlistId);
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                {
+                    list.Add(ReadTrack(reader));
+                }
+            }
+            return list;
+        }
+
+        public void AddTrackToPlaylist(long playlistId, long trackId)
+        {
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = @"
+INSERT OR IGNORE INTO playlist_tracks (playlist_id, track_id, position)
+VALUES (
+    $pid,
+    $tid,
+    COALESCE((SELECT MAX(position) + 1 FROM playlist_tracks WHERE playlist_id = $pid), 0)
+);";
+                cmd.Parameters.AddWithValue("$pid", playlistId);
+                cmd.Parameters.AddWithValue("$tid", trackId);
+                cmd.ExecuteNonQuery();
+            }
+        }
+
+        public void RemoveTrackFromPlaylist(long playlistId, long trackId)
+        {
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "DELETE FROM playlist_tracks WHERE playlist_id = $pid AND track_id = $tid;";
+                cmd.Parameters.AddWithValue("$pid", playlistId);
+                cmd.Parameters.AddWithValue("$tid", trackId);
+                cmd.ExecuteNonQuery();
+            }
+        }
+
+        public void ReplacePlaylistOrder(long playlistId, IReadOnlyList<long> orderedTrackIds)
+        {
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using var tx = conn.BeginTransaction();
+                using (var del = conn.CreateCommand())
+                {
+                    del.Transaction = tx;
+                    del.CommandText = "DELETE FROM playlist_tracks WHERE playlist_id = $pid;";
+                    del.Parameters.AddWithValue("$pid", playlistId);
+                    del.ExecuteNonQuery();
+                }
+
+                using (var ins = conn.CreateCommand())
+                {
+                    ins.Transaction = tx;
+                    ins.CommandText = "INSERT INTO playlist_tracks (playlist_id, track_id, position) VALUES ($pid, $tid, $pos);";
+                    var pPid = ins.Parameters.Add("$pid", SqliteType.Integer);
+                    var pTid = ins.Parameters.Add("$tid", SqliteType.Integer);
+                    var pPos = ins.Parameters.Add("$pos", SqliteType.Integer);
+                    pPid.Value = playlistId;
+                    for (int i = 0; i < orderedTrackIds.Count; i++)
+                    {
+                        pTid.Value = orderedTrackIds[i];
+                        pPos.Value = i;
+                        ins.ExecuteNonQuery();
+                    }
+                }
+                tx.Commit();
+            }
+        }
+
+        #endregion
+
+        #region Settings & Queue State
+
+        public AppSettings LoadSettings()
+        {
+            var s = new AppSettings();
+            var raw = GetAllSettings();
+            if (raw.TryGetValue("music_folder", out var folder)) s.MusicFolder = folder;
+            if (raw.TryGetValue("volume", out var vol) && double.TryParse(vol, NumberStyles.Float, CultureInfo.InvariantCulture, out var vd))
+                s.Volume = Math.Clamp(vd, 0, 1);
+            if (raw.TryGetValue("is_muted", out var muted)) s.IsMuted = muted == "1";
+            if (raw.TryGetValue("is_shuffle", out var shuffle)) s.IsShuffle = shuffle == "1";
+            if (raw.TryGetValue("repeat_mode", out var rep) && int.TryParse(rep, out var ri) && Enum.IsDefined(typeof(RepeatMode), ri))
+                s.RepeatMode = (RepeatMode)ri;
+            if (raw.TryGetValue("minimize_to_tray", out var mtt)) s.MinimizeToTray = mtt == "1";
+            if (raw.TryGetValue("close_to_tray", out var ctt)) s.CloseToTray = ctt == "1";
+            if (raw.TryGetValue("watch_folder", out var wf)) s.WatchFolderChanges = wf == "1";
+            if (raw.TryGetValue("sort_field", out var sf) && int.TryParse(sf, out var sfi) && Enum.IsDefined(typeof(SortField), sfi))
+                s.SortField = (SortField)sfi;
+            if (raw.TryGetValue("sort_asc", out var sa)) s.SortAscending = sa != "0";
+            return s;
+        }
+
+        public void SaveSettings(AppSettings s)
+        {
+            SetSetting("music_folder", s.MusicFolder ?? string.Empty);
+            SetSetting("volume", s.Volume.ToString("0.000", CultureInfo.InvariantCulture));
+            SetSetting("is_muted", s.IsMuted ? "1" : "0");
+            SetSetting("is_shuffle", s.IsShuffle ? "1" : "0");
+            SetSetting("repeat_mode", ((int)s.RepeatMode).ToString(CultureInfo.InvariantCulture));
+            SetSetting("minimize_to_tray", s.MinimizeToTray ? "1" : "0");
+            SetSetting("close_to_tray", s.CloseToTray ? "1" : "0");
+            SetSetting("watch_folder", s.WatchFolderChanges ? "1" : "0");
+            SetSetting("sort_field", ((int)s.SortField).ToString(CultureInfo.InvariantCulture));
+            SetSetting("sort_asc", s.SortAscending ? "1" : "0");
+        }
+
+        public QueueState LoadQueueState()
+        {
+            var state = new QueueState();
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using (var cmd = conn.CreateCommand())
+                {
+                    cmd.CommandText = "SELECT track_path FROM queue_items ORDER BY position ASC;";
+                    using var reader = cmd.ExecuteReader();
+                    while (reader.Read())
+                    {
+                        state.TrackPaths.Add(reader.GetString(0));
+                    }
+                }
+            }
+
+            var raw = GetAllSettings();
+            if (raw.TryGetValue("queue_index", out var idx) && int.TryParse(idx, out var iVal))
+                state.CurrentIndex = iVal;
+            if (raw.TryGetValue("queue_position", out var pos) && double.TryParse(pos, NumberStyles.Float, CultureInfo.InvariantCulture, out var dVal))
+                state.PositionSeconds = Math.Max(0, dVal);
+            return state;
+        }
+
+        public void SaveQueueState(IReadOnlyList<string> trackPaths, int currentIndex, double positionSeconds)
+        {
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using var tx = conn.BeginTransaction();
+                using (var del = conn.CreateCommand())
+                {
+                    del.Transaction = tx;
+                    del.CommandText = "DELETE FROM queue_items;";
+                    del.ExecuteNonQuery();
+                }
+
+                using (var ins = conn.CreateCommand())
+                {
+                    ins.Transaction = tx;
+                    ins.CommandText = "INSERT INTO queue_items (position, track_path) VALUES ($pos, $path);";
+                    var pPos = ins.Parameters.Add("$pos", SqliteType.Integer);
+                    var pPath = ins.Parameters.Add("$path", SqliteType.Text);
+                    for (int i = 0; i < trackPaths.Count; i++)
+                    {
+                        pPos.Value = i;
+                        pPath.Value = trackPaths[i];
+                        ins.ExecuteNonQuery();
+                    }
+                }
+
+                UpsertSettingInTx(conn, tx, "queue_index", currentIndex.ToString(CultureInfo.InvariantCulture));
+                UpsertSettingInTx(conn, tx, "queue_position", Math.Max(0, positionSeconds).ToString("0.00", CultureInfo.InvariantCulture));
+                tx.Commit();
+            }
+        }
+
+        private Dictionary<string, string> GetAllSettings()
+        {
+            var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "SELECT key, value FROM settings;";
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                {
+                    dict[reader.GetString(0)] = reader.IsDBNull(1) ? string.Empty : reader.GetString(1);
+                }
+            }
+            return dict;
+        }
+
+        private void SetSetting(string key, string value)
+        {
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using var tx = conn.BeginTransaction();
+                UpsertSettingInTx(conn, tx, key, value);
+                tx.Commit();
+            }
+        }
+
+        private static void UpsertSettingInTx(SqliteConnection conn, SqliteTransaction tx, string key, string value)
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = @"
+INSERT INTO settings (key, value) VALUES ($k, $v)
+ON CONFLICT(key) DO UPDATE SET value = excluded.value;";
+            cmd.Parameters.AddWithValue("$k", key);
+            cmd.Parameters.AddWithValue("$v", value);
+            cmd.ExecuteNonQuery();
+        }
+
+        #endregion
+
+        private static Track ReadTrack(SqliteDataReader r)
+        {
+            return new Track
+            {
+                Id = r.GetInt64(0),
+                FilePath = r.GetString(1),
+                Title = r.GetString(2),
+                Artist = r.GetString(3),
+                Album = r.GetString(4),
+                FolderPath = r.GetString(5),
+                TrackNumber = r.GetInt32(6),
+                DurationSeconds = r.GetDouble(7),
+                FileSize = r.GetInt64(8),
+                LastModifiedUtc = ParseUtc(r.GetString(9)),
+                DateAddedUtc = ParseUtc(r.GetString(10)),
+                ArtworkPath = r.IsDBNull(11) ? null : r.GetString(11),
+                IsFavorite = r.GetInt32(12) == 1,
+                PlayCount = r.GetInt32(13)
+            };
+        }
+
+        private static string FormatUtc(DateTime dt) =>
+            dt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+
+        private static DateTime ParseUtc(string text) =>
+            DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var dt)
+                ? dt
+                : DateTime.UtcNow;
+    }
+}

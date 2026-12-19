@@ -1,0 +1,267 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Needle.Models;
+
+namespace Needle.Services
+{
+    public sealed class LibraryScannerService : IDisposable
+    {
+        public static readonly HashSet<string> SupportedExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ".mp3", ".flac", ".wav", ".m4a", ".aac", ".ogg"
+        };
+
+        private readonly DatabaseService _db;
+        private readonly ArtworkService _artwork;
+        private FileSystemWatcher? _watcher;
+        private Timer? _debounceTimer;
+        private string? _watchedFolder;
+        private int _scanning;
+
+        public event EventHandler? LibraryChanged;
+
+        public bool IsScanning => Volatile.Read(ref _scanning) == 1;
+
+        public LibraryScannerService(DatabaseService db, ArtworkService artwork)
+        {
+            _db = db;
+            _artwork = artwork;
+        }
+
+        public async Task<(int Added, int Updated, int Removed)> ScanFolderAsync(string rootFolder, CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(rootFolder) || !Directory.Exists(rootFolder))
+                return (0, 0, 0);
+
+            if (Interlocked.Exchange(ref _scanning, 1) == 1)
+                return (0, 0, 0);
+
+            try
+            {
+                return await Task.Run(() =>
+                {
+                    var existing = _db.GetExistingTrackIndex();
+                    var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    var toUpsert = new List<Track>();
+                    int added = 0;
+                    int updated = 0;
+
+                    var files = EnumerateAudioFilesSafe(rootFolder);
+                    foreach (var file in files)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        seen.Add(file);
+
+                        FileInfo fi;
+                        try
+                        {
+                            fi = new FileInfo(file);
+                            if (!fi.Exists) continue;
+                        }
+                        catch
+                        {
+                            continue;
+                        }
+
+                        var modifiedUtc = fi.LastWriteTimeUtc;
+                        if (existing.TryGetValue(file, out var prev))
+                        {
+                            bool unchanged = Math.Abs((modifiedUtc - prev.LastModifiedUtc).TotalSeconds) < 1
+                                             && prev.FileSize == fi.Length
+                                             && (prev.ArtworkPath == null || File.Exists(prev.ArtworkPath));
+                            if (unchanged)
+                                continue;
+                            updated++;
+                        }
+                        else
+                        {
+                            added++;
+                        }
+
+                        var track = ReadMetadata(file, fi, modifiedUtc);
+                        toUpsert.Add(track);
+
+                        if (toUpsert.Count >= 100)
+                        {
+                            _db.UpsertTracks(toUpsert);
+                            toUpsert.Clear();
+                        }
+                    }
+
+                    if (toUpsert.Count > 0)
+                        _db.UpsertTracks(toUpsert);
+
+                    var removedPaths = existing.Keys
+                        .Where(p => !seen.Contains(p))
+                        .ToList();
+
+                    if (removedPaths.Count > 0)
+                        _db.DeleteTracksByPaths(removedPaths);
+
+                    return (added, updated, removedPaths.Count);
+                }, cancellationToken);
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _scanning, 0);
+            }
+        }
+
+        public void ConfigureWatcher(string? folder, bool enabled)
+        {
+            StopWatcher();
+            if (!enabled || string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
+                return;
+
+            try
+            {
+                _watchedFolder = folder;
+                _watcher = new FileSystemWatcher(folder)
+                {
+                    IncludeSubdirectories = true,
+                    NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.DirectoryName,
+                    EnableRaisingEvents = true
+                };
+
+                _watcher.Created += OnFileSystemEvent;
+                _watcher.Deleted += OnFileSystemEvent;
+                _watcher.Renamed += OnRenamedEvent;
+                _watcher.Changed += OnFileSystemEvent;
+            }
+            catch
+            {
+                StopWatcher();
+            }
+        }
+
+        public void StopWatcher()
+        {
+            _debounceTimer?.Dispose();
+            _debounceTimer = null;
+            if (_watcher != null)
+            {
+                _watcher.EnableRaisingEvents = false;
+                _watcher.Created -= OnFileSystemEvent;
+                _watcher.Deleted -= OnFileSystemEvent;
+                _watcher.Renamed -= OnRenamedEvent;
+                _watcher.Changed -= OnFileSystemEvent;
+                _watcher.Dispose();
+                _watcher = null;
+            }
+            _watchedFolder = null;
+        }
+
+        private void OnFileSystemEvent(object sender, FileSystemEventArgs e)
+        {
+            if (IsRelevantPath(e.FullPath))
+                ScheduleChangeNotification();
+        }
+
+        private void OnRenamedEvent(object sender, RenamedEventArgs e)
+        {
+            if (IsRelevantPath(e.OldFullPath) || IsRelevantPath(e.FullPath))
+                ScheduleChangeNotification();
+        }
+
+        private static bool IsRelevantPath(string path)
+        {
+            var ext = Path.GetExtension(path);
+            return SupportedExtensions.Contains(ext) || string.IsNullOrEmpty(ext);
+        }
+
+        private void ScheduleChangeNotification()
+        {
+            _debounceTimer?.Dispose();
+            _debounceTimer = new Timer(_ =>
+            {
+                if (!string.IsNullOrEmpty(_watchedFolder))
+                {
+                    LibraryChanged?.Invoke(this, EventArgs.Empty);
+                }
+            }, null, 1500, Timeout.Infinite);
+        }
+
+        private Track ReadMetadata(string filePath, FileInfo fi, DateTime modifiedUtc)
+        {
+            var folder = Path.GetDirectoryName(filePath) ?? string.Empty;
+            var fallbackTitle = Path.GetFileNameWithoutExtension(filePath);
+            string title = fallbackTitle;
+            string artist = "Unknown Artist";
+            string album = "Unknown Album";
+            int trackNumber = 0;
+            double durationSeconds = 0;
+            string? artworkPath = null;
+
+            try
+            {
+                using var tagFile = TagLib.File.Create(filePath);
+                var tag = tagFile.Tag;
+
+                if (!string.IsNullOrWhiteSpace(tag.Title))
+                    title = tag.Title.Trim();
+
+                if (!string.IsNullOrWhiteSpace(tag.FirstPerformer))
+                    artist = tag.FirstPerformer.Trim();
+                else if (!string.IsNullOrWhiteSpace(tag.FirstAlbumArtist))
+                    artist = tag.FirstAlbumArtist.Trim();
+
+                if (!string.IsNullOrWhiteSpace(tag.Album))
+                    album = tag.Album.Trim();
+
+                trackNumber = (int)tag.Track;
+                durationSeconds = tagFile.Properties?.Duration.TotalSeconds ?? 0;
+                artworkPath = _artwork.ResolveAndCacheArtwork(filePath, tagFile);
+            }
+            catch
+            {
+                // Fall back to filename metadata and folder cover image if tags fail.
+                artworkPath = ArtworkService.FindFolderArtwork(folder);
+            }
+
+            return new Track
+            {
+                FilePath = filePath,
+                Title = title,
+                Artist = artist,
+                Album = album,
+                FolderPath = folder,
+                TrackNumber = trackNumber,
+                DurationSeconds = durationSeconds,
+                FileSize = fi.Length,
+                LastModifiedUtc = modifiedUtc,
+                DateAddedUtc = DateTime.UtcNow,
+                ArtworkPath = artworkPath
+            };
+        }
+
+        private static IEnumerable<string> EnumerateAudioFilesSafe(string root)
+        {
+            var stack = new Stack<string>();
+            stack.Push(root);
+            while (stack.Count > 0)
+            {
+                var current = stack.Pop();
+                IEnumerable<string> subDirs = Array.Empty<string>();
+                IEnumerable<string> files = Array.Empty<string>();
+
+                try { subDirs = Directory.EnumerateDirectories(current); } catch { }
+                try { files = Directory.EnumerateFiles(current); } catch { }
+
+                foreach (var dir in subDirs)
+                    stack.Push(dir);
+
+                foreach (var file in files)
+                {
+                    if (SupportedExtensions.Contains(Path.GetExtension(file)))
+                        yield return file;
+                }
+            }
+        }
+
+        public void Dispose() => StopWatcher();
+    }
+}

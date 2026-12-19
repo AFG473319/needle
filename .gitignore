@@ -1,0 +1,26 @@
+# Build artifacts
+bin/
+obj/
+publish/
+artifacts/
+
+# IDE and editor files
+.vs/
+.vscode/
+*.user
+*.suo
+*.sln.docstates
+
+# Portable local SDK or caches
+.tools/
+packages/
+
+# OS files
+Thumbs.db
+.DS_Store
+
+# Temporary exports / local data
+*.db
+*.db-shm
+*.db-wal
+*.log

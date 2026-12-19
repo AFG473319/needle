@@ -1,0 +1,25 @@
+using System.Collections.Generic;
+
+namespace Needle.Models
+{
+    public class AppSettings
+    {
+        public string? MusicFolder { get; set; }
+        public double Volume { get; set; } = 0.75;
+        public bool IsMuted { get; set; }
+        public bool IsShuffle { get; set; }
+        public RepeatMode RepeatMode { get; set; } = RepeatMode.Off;
+        public bool MinimizeToTray { get; set; } = false;
+        public bool CloseToTray { get; set; } = true;
+        public bool WatchFolderChanges { get; set; } = true;
+        public SortField SortField { get; set; } = SortField.Title;
+        public bool SortAscending { get; set; } = true;
+    }
+
+    public class QueueState
+    {
+        public List<string> TrackPaths { get; set; } = new List<string>();
+        public int CurrentIndex { get; set; } = -1;
+        public double PositionSeconds { get; set; }
+    }
+}

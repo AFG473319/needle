@@ -1,0 +1,49 @@
+namespace Needle.Models
+{
+    public enum RepeatMode
+    {
+        Off = 0,
+        All = 1,
+        One = 2
+    }
+
+    public enum SortField
+    {
+        Title = 0,
+        Artist = 1,
+        Album = 2,
+        Duration = 3,
+        DateAdded = 4,
+        PlayCount = 5
+    }
+
+    public enum NavPage
+    {
+        AllTracks = 0,
+        Albums = 1,
+        Artists = 2,
+        Folders = 3,
+        Favorites = 4,
+        Playlists = 5,
+        Queue = 6,
+        Wrapped = 7,
+        Settings = 8,
+        NowPlaying = 9
+    }
+
+    public enum SleepTimerOption
+    {
+        Off = 0,
+        Minutes15 = 15,
+        Minutes30 = 30,
+        Minutes45 = 45,
+        Minutes60 = 60,
+        EndOfTrack = -1
+    }
+
+    public enum WrappedRangeType
+    {
+        Month = 0,
+        Year = 1
+    }
+}
