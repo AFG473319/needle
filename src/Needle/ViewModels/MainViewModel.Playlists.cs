@@ -44,8 +44,8 @@ namespace Needle.ViewModels
             {
                 if (t == null || t.IsFavorite == favorite)
                     continue;
-                t.IsFavorite = favorite;
                 _db.SetFavorite(t.Id, favorite);
+                t.IsFavorite = favorite;
                 changed = true;
             }
 
@@ -168,7 +168,14 @@ namespace Needle.ViewModels
             if (idx < 0 || target < 0 || target >= PlaylistTracks.Count) return;
 
             PlaylistTracks.Move(idx, target);
-            _db.ReplacePlaylistOrder(SelectedPlaylist.Id, PlaylistTracks.Select(t => t.Id).ToList());
+            try
+            {
+                _db.ReplacePlaylistOrder(SelectedPlaylist.Id, PlaylistTracks.Select(t => t.Id).ToList());
+            }
+            catch
+            {
+                RefreshSelectedPlaylistTracks();
+            }
         }
 
 

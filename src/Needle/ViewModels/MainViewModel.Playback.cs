@@ -37,6 +37,8 @@ namespace Needle.ViewModels
         private bool _isFetchingLyrics;
         private int _trackLoadGeneration;
         private int _loadFailureStreak;
+        private long _lastLoadTick;
+        private int _instantEndStreak;
         private Views.LyricsCacheWindow? _lyricsCacheWindow;
         private System.Threading.CancellationTokenSource? _lyricsCacheStop;
         public Track? CurrentTrack
@@ -254,6 +256,8 @@ namespace Needle.ViewModels
         public void PlayList(IReadOnlyList<Track> tracks, int startIndex, bool shuffle)
         {
             if (tracks.Count == 0) return;
+            _loadFailureStreak = 0;
+            _instantEndStreak = 0;
 
             if (shuffle)
             {
@@ -298,6 +302,7 @@ namespace Needle.ViewModels
             if (ok)
             {
                 _loadFailureStreak = 0;
+                _lastLoadTick = Environment.TickCount64;
                 var actualDuration = _player.DurationSeconds;
                 if (actualDuration > 0)
                     DurationSeconds = actualDuration;
@@ -366,6 +371,8 @@ namespace Needle.ViewModels
 
         public void StopPlayback()
         {
+            _loadFailureStreak = 0;
+            _instantEndStreak = 0;
             _history.Flush();
             _player.Stop();
             PositionSeconds = 0;
@@ -529,6 +536,7 @@ namespace Needle.ViewModels
                     LoadAndPlay(_queue.CurrentTrack, 0, autoPlay: IsPlaying);
                 else
                 {
+                    Interlocked.Increment(ref _trackLoadGeneration);
                     _player.Stop();
                     CurrentTrack = null;
                     CurrentArtwork = null;
@@ -565,6 +573,7 @@ namespace Needle.ViewModels
 
         private void ClearQueue()
         {
+            Interlocked.Increment(ref _trackLoadGeneration);
             _history.Flush();
             _player.Stop();
             _queue.Clear();
@@ -591,7 +600,10 @@ namespace Needle.ViewModels
             var state = _db.LoadQueueState();
             if (state.TrackPaths.Count == 0) return;
 
-            var byPath = _allTracks.ToDictionary(t => t.FilePath, StringComparer.OrdinalIgnoreCase);
+            var byPath = new Dictionary<string, Track>(StringComparer.OrdinalIgnoreCase);
+            foreach (var t in _allTracks)
+                byPath.TryAdd(t.FilePath, t);
+
             var restored = new List<Track>();
             foreach (var path in state.TrackPaths)
             {
@@ -600,7 +612,14 @@ namespace Needle.ViewModels
             }
 
             if (restored.Count == 0) return;
-            var idx = Math.Clamp(state.CurrentIndex, 0, restored.Count - 1);
+            string? savedCurrentPath = state.CurrentIndex >= 0 && state.CurrentIndex < state.TrackPaths.Count
+                ? state.TrackPaths[state.CurrentIndex]
+                : null;
+            var idx = savedCurrentPath == null
+                ? -1
+                : restored.FindLastIndex(t => string.Equals(t.FilePath, savedCurrentPath, StringComparison.OrdinalIgnoreCase));
+            if (idx < 0)
+                idx = Math.Clamp(state.CurrentIndex, 0, restored.Count - 1);
             _queue.SetQueue(restored, idx);
             SyncQueueObservable();
 
@@ -619,7 +638,7 @@ namespace Needle.ViewModels
 
         public void SaveQueueState()
         {
-            _db.SaveQueueState(_queue.GetTrackPaths(), _queue.CurrentIndex, PositionSeconds);
+            try { _db.SaveQueueState(_queue.GetTrackPaths(), _queue.CurrentIndex, PositionSeconds); } catch { }
         }
 
 
@@ -652,6 +671,7 @@ namespace Needle.ViewModels
 
         private void LoadLyrics(Track track)
         {
+            Interlocked.Increment(ref _trackLoadGeneration);
             Lyrics.Clear();
             ActiveLyricIndex = -1;
             var parsed = _lyricsService.LoadLyricsForTrack(track, LyricsCacheDirectory);
@@ -788,6 +808,8 @@ namespace Needle.ViewModels
             var offline = false;
             window.SetProgress(0, missing.Count, 0, 0);
 
+            try
+            {
             using (var online = new OnlineMetadataService(OnlineCacheDirectory(), _settings.ProxyAddress))
             {
                 foreach (var track in missing.Values)
@@ -836,6 +858,13 @@ namespace Needle.ViewModels
                     window.SetProgress(done, missing.Count, cached, notFound);
                 }
             }
+            }
+            catch (Exception)
+            {
+                window.Finish("Lyrics caching could not start.");
+                StatusMessage = "Lyrics caching could not start.";
+                return;
+            }
 
             var summary = token.IsCancellationRequested
                 ? $"Stopped — lyrics cached for {cached} song{(cached == 1 ? "" : "s")}."
@@ -872,13 +901,13 @@ namespace Needle.ViewModels
 
         private void OnSleepTimerExpired(object? sender, EventArgs e)
         {
-            Application.Current?.Dispatcher.BeginInvoke(new Action(() =>
+            SafeBeginInvoke(() =>
             {
                 SleepTimerOption = SleepTimerOption.Off;
                 SleepTimerStatus = string.Empty;
                 Pause();
                 StatusMessage = "Sleep timer paused playback.";
-            }));
+            });
         }
 
         private void OnUiTimerTick(object? sender, EventArgs e)
@@ -913,40 +942,56 @@ namespace Needle.ViewModels
             }
         }
 
+        private static void SafeBeginInvoke(Action action)
+        {
+            try { Application.Current?.Dispatcher.BeginInvoke(action); }
+            catch { }
+        }
+
         private void OnPlayerTrackEnded(object? sender, EventArgs e)
         {
-            Application.Current?.Dispatcher.BeginInvoke(new Action(() =>
+            SafeBeginInvoke(() =>
             {
+                var elapsed = Environment.TickCount64 - _lastLoadTick;
+                _instantEndStreak = elapsed < 1500 ? _instantEndStreak + 1 : 0;
+                if (_instantEndStreak >= Math.Max(3, QueueTracks.Count))
+                {
+                    _instantEndStreak = 0;
+                    Pause();
+                    StatusMessage = "Playback stopped: several tracks ended immediately.";
+                    return;
+                }
+
                 SkipNext(isAutoAdvance: true);
-            }));
+            });
         }
 
         private void OnPlayerError(object? sender, string message)
         {
-            Application.Current?.Dispatcher.BeginInvoke(new Action(() =>
+            SafeBeginInvoke(() =>
             {
                 StatusMessage = message;
-            }));
+            });
         }
 
         private void OnPlayStateChanged(object? sender, bool isPlaying)
         {
-            Application.Current?.Dispatcher.BeginInvoke(new Action(() =>
+            SafeBeginInvoke(() =>
             {
                 IsPlaying = isPlaying;
-            }));
+            });
         }
 
         private void OnPlayRecorded(object? sender, Track track)
         {
-            Application.Current?.Dispatcher.BeginInvoke(new Action(() =>
+            SafeBeginInvoke(() =>
             {
                 var live = _allTracks.FirstOrDefault(t => t.FilePath.Equals(track.FilePath, StringComparison.OrdinalIgnoreCase));
                 if (live != null) live.PlayCount++;
                 RefreshWrappedYears();
                 if (CurrentPage == NavPage.Wrapped)
                     RefreshWrapped();
-            }));
+            });
         }
 
 

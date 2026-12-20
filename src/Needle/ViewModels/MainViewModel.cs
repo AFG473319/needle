@@ -264,7 +264,7 @@ namespace Needle.ViewModels
             _volumeSaveTimer.Tick += (_, _) =>
             {
                 _volumeSaveTimer.Stop();
-                _db.SaveSettings(_settings);
+                try { _db.SaveSettings(_settings); } catch { }
             };
 
             _uiTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
@@ -296,7 +296,7 @@ namespace Needle.ViewModels
             _settings.WindowWidth = width;
             _settings.WindowHeight = height;
             _settings.WindowIsMaximized = isMaximized;
-            _db.SaveSettings(_settings);
+            try { _db.SaveSettings(_settings); } catch { }
         }
         public void Dispose()
         {

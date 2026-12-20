@@ -53,11 +53,16 @@ namespace Needle.Services
 
         public void AddToEnd(Track track)
         {
+            var wasEmpty = _items.Count == 0;
             _items.Add(track);
             if (_currentIndex < 0)
                 _currentIndex = 0;
             if (_shuffleOrder.Count == _items.Count - 1)
+            {
                 _shuffleOrder.Add(_items.Count - 1);
+                if (wasEmpty)
+                    _shuffleCursor = 0;
+            }
             else
                 RebuildShuffleOrder(keepCursorAtCurrent: true);
         }
@@ -113,11 +118,22 @@ namespace Needle.Services
 
             if (_shuffleOrder.Count == _items.Count + 1)
             {
+                var removedPos = _shuffleOrder.IndexOf(index);
                 _shuffleOrder.Remove(index);
                 for (var i = 0; i < _shuffleOrder.Count; i++)
                 {
                     if (_shuffleOrder[i] > index)
                         _shuffleOrder[i]--;
+                }
+
+                if (removedCurrent)
+                {
+                    var pos = _currentIndex >= 0 ? _shuffleOrder.IndexOf(_currentIndex) : -1;
+                    _shuffleCursor = pos >= 0 ? pos : Math.Min(_shuffleCursor, _shuffleOrder.Count - 1);
+                }
+                else if (removedPos >= 0 && removedPos < _shuffleCursor)
+                {
+                    _shuffleCursor--;
                 }
 
                 if (_shuffleCursor >= _shuffleOrder.Count)

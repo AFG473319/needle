@@ -8,7 +8,15 @@ $props = [xml](Get-Content (Join-Path $root 'Directory.Build.props'))
 $version = $props.Project.PropertyGroup.Version
 
 $portable = Join-Path $root 'publish\win-x64\Needle.exe'
+$portableFresh = $false
 if (Test-Path $portable) {
+    $exeTime = (Get-Item $portable).LastWriteTime
+    $newestSource = Get-ChildItem (Join-Path $root 'src\Needle') -Recurse -File |
+        Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' -and $_.Extension -in '.cs', '.xaml', '.csproj', '.resx' } |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    $portableFresh = ($null -eq $newestSource) -or ($exeTime -ge $newestSource.LastWriteTime)
+}
+if ($portableFresh) {
     New-Item -ItemType Directory -Force -Path $appOut | Out-Null
     Copy-Item $portable (Join-Path $appOut 'Needle.exe') -Force
 }

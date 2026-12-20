@@ -20,6 +20,7 @@ namespace Needle.Services
         /// <param name="resolve">Gives the title, artist and album shown in the library for a track path, so edits and cleaning are reflected here.</param>
         public WrappedReport BuildReport(WrappedRangeType rangeType, int year, int month, Func<string, (string Title, string Artist, string Album)>? resolve = null)
         {
+            year = Math.Clamp(year, 1, 9998);
             DateTime localStart;
             DateTime localEnd;
             string label;

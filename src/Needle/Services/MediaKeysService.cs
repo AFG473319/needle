@@ -61,7 +61,7 @@ namespace Needle.Services
             catch
             {
                 _smtc = null;
-                _smtcPlayer?.Dispose();
+                try { _smtcPlayer?.Dispose(); } catch { }
                 _smtcPlayer = null;
             }
         }

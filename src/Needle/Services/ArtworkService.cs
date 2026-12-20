@@ -110,6 +110,7 @@ namespace Needle.Services
             }
             catch
             {
+                _cache[key] = null;
                 return null;
             }
         }

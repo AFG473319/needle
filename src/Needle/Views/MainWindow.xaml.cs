@@ -58,7 +58,7 @@ namespace Needle.Views
             _windowSaveTimer.Tick += (_, _) =>
             {
                 _windowSaveTimer.Stop();
-                SaveWindowPlacementNow();
+                try { SaveWindowPlacementNow(); } catch { }
             };
 
             RestoreWindowPlacement();
@@ -96,7 +96,7 @@ namespace Needle.Views
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
-            _mediaKeys.Attach(this);
+            try { _mediaKeys.Attach(this); } catch { }
             UpdateExternalControls();
         }
 
@@ -297,16 +297,16 @@ namespace Needle.Views
         {
             if (!_forceExit && _vm.CloseToTray)
             {
-                SaveWindowPlacementNow();
+                try { SaveWindowPlacementNow(); } catch { }
                 e.Cancel = true;
                 Hide();
                 return;
             }
 
-            SaveWindowPlacementNow();
-            _mediaKeys.Dispose();
-            _tray.Dispose();
-            _vm.Dispose();
+            try { SaveWindowPlacementNow(); } catch { }
+            try { _mediaKeys.Dispose(); } catch { }
+            try { _tray.Dispose(); } catch { }
+            try { _vm.Dispose(); } catch { }
             Application.Current.Shutdown();
         }
 
@@ -396,12 +396,17 @@ namespace Needle.Views
             if (Keyboard.FocusedElement is ListBoxItem && e.Key is Key.Left or Key.Right or Key.Enter or Key.Up or Key.Down)
                 return;
 
-            // Focused buttons and sliders keep their keys: Space activates the
-            // button, arrows adjust the slider instead of seeking.
-            if (Keyboard.FocusedElement is System.Windows.Controls.Primitives.ButtonBase
-                || Keyboard.FocusedElement is System.Windows.Controls.Primitives.RangeBase
-                || Keyboard.FocusedElement is System.Windows.Controls.ComboBox)
-                return;
+            // Focused buttons and sliders keep their navigation keys: Space activates
+            // the button, arrows adjust the slider instead of seeking. The letter
+            // shortcuts (M/S/R) still apply in that state.
+            if (e.Key is Key.Space or Key.Enter or Key.Left or Key.Right or Key.Up or Key.Down
+                    or Key.PageUp or Key.PageDown or Key.Home or Key.End)
+            {
+                if (Keyboard.FocusedElement is System.Windows.Controls.Primitives.ButtonBase
+                    || Keyboard.FocusedElement is System.Windows.Controls.Primitives.RangeBase
+                    || Keyboard.FocusedElement is System.Windows.Controls.ComboBox)
+                    return;
+            }
 
             switch (e.Key)
             {

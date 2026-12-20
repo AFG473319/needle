@@ -8,11 +8,11 @@ namespace Needle.Services
     public sealed class AudioPlayerService : IDisposable
     {
         private readonly object _lock = new object();
-        private WaveOut? _outputDevice;
+        private volatile WaveOut? _outputDevice;
         private WaveStream? _reader;
         private double _volume = 0.75;
         private bool _isMuted;
-        private bool _isManualStop;
+        private volatile bool _isManualStop;
         private string? _currentFilePath;
 
         public event EventHandler? TrackEnded;
@@ -162,28 +162,68 @@ namespace Needle.Services
 
         public void Play()
         {
+            string? error = null;
+            var changed = false;
             lock (_lock)
             {
                 if (_outputDevice == null) return;
-                if (_outputDevice.PlaybackState != PlaybackState.Playing)
+                try
                 {
-                    _isManualStop = false;
-                    _outputDevice.Play();
-                    PlayStateChanged?.Invoke(this, true);
+                    if (_outputDevice.PlaybackState != PlaybackState.Playing)
+                    {
+                        _isManualStop = false;
+                        _outputDevice.Play();
+                        changed = true;
+                    }
                 }
+                catch (Exception ex)
+                {
+                    error = ex.Message;
+                    DisposeCurrentLocked();
+                }
+            }
+
+            if (error != null)
+            {
+                PlaybackError?.Invoke(this, $"Playback interrupted: {error}");
+                PlayStateChanged?.Invoke(this, false);
+            }
+            else if (changed)
+            {
+                PlayStateChanged?.Invoke(this, true);
             }
         }
 
         public void Pause()
         {
+            string? error = null;
+            var changed = false;
             lock (_lock)
             {
                 if (_outputDevice == null) return;
-                if (_outputDevice.PlaybackState == PlaybackState.Playing)
+                try
                 {
-                    _outputDevice.Pause();
-                    PlayStateChanged?.Invoke(this, false);
+                    if (_outputDevice.PlaybackState == PlaybackState.Playing)
+                    {
+                        _outputDevice.Pause();
+                        changed = true;
+                    }
                 }
+                catch (Exception ex)
+                {
+                    error = ex.Message;
+                    DisposeCurrentLocked();
+                }
+            }
+
+            if (error != null)
+            {
+                PlaybackError?.Invoke(this, $"Playback interrupted: {error}");
+                PlayStateChanged?.Invoke(this, false);
+            }
+            else if (changed)
+            {
+                PlayStateChanged?.Invoke(this, false);
             }
         }
 
@@ -216,13 +256,13 @@ namespace Needle.Services
             lock (_lock)
             {
                 _isManualStop = true;
-                _outputDevice?.Stop();
+                try { _outputDevice?.Stop(); } catch { }
                 if (_reader != null)
                 {
                     try { _reader.CurrentTime = TimeSpan.Zero; } catch { }
                 }
-                PlayStateChanged?.Invoke(this, false);
             }
+            PlayStateChanged?.Invoke(this, false);
         }
 
         private void ApplyVolume()
@@ -248,26 +288,29 @@ namespace Needle.Services
 
         private void OnPlaybackStopped(object? sender, StoppedEventArgs e)
         {
+            // Runs on the NAudio playback thread: never block on _lock here, or a
+            // concurrent Stop/Dispose on the UI thread can deadlock with this callback.
+            var device = _outputDevice;
+            if (!ReferenceEquals(sender, device))
+                return;
+
             if (e.Exception != null)
             {
                 PlaybackError?.Invoke(this, $"Playback interrupted: {e.Exception.Message}");
                 PlayStateChanged?.Invoke(this, false);
+                System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+                {
+                    lock (_lock)
+                    {
+                        if (ReferenceEquals(_outputDevice, device))
+                            DisposeCurrentLocked();
+                    }
+                });
                 return;
             }
 
-            bool endedNaturally;
-            lock (_lock)
-            {
-                if (!ReferenceEquals(sender, _outputDevice))
-                    return;
-
-                endedNaturally = !_isManualStop;
-            }
-
-            if (endedNaturally)
-            {
+            if (!_isManualStop)
                 TrackEnded?.Invoke(this, EventArgs.Empty);
-            }
         }
 
         private void DisposeCurrentLocked()

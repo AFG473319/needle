@@ -240,6 +240,9 @@ namespace Needle.Views
                 CoverPath = null;
             }
 
+            if (!IsLoaded)
+                return;
+
             Confirmed = release;
             DialogResult = true;
             Close();

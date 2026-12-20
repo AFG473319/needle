@@ -319,6 +319,8 @@ namespace Needle.ViewModels
                     Tracks = g.OrderBy(t => t.Title, StringComparer.OrdinalIgnoreCase).ToList()
                 });
             }
+
+            QueueArtworkWarmup();
         }
 
         public async Task ChooseMusicFolderAsync()
@@ -349,6 +351,11 @@ namespace Needle.ViewModels
 
                     if (confirm.ShowDialog() != true)
                         return;
+                }
+
+                if (!string.IsNullOrWhiteSpace(MusicFolder))
+                {
+                    try { _db.RemoveTracksUnderFolder(MusicFolder, newFolder); } catch { }
                 }
 
                 MusicFolder = newFolder;
@@ -389,11 +396,15 @@ namespace Needle.ViewModels
 
         private void OnLibraryFolderChanged(object? sender, EventArgs e)
         {
-            Application.Current?.Dispatcher.BeginInvoke(new Action(async () =>
+            try
             {
-                if (!IsScanning && !string.IsNullOrWhiteSpace(MusicFolder))
-                    await RescanLibraryAsync();
-            }));
+                Application.Current?.Dispatcher.BeginInvoke(new Action(async () =>
+                {
+                    if (!IsScanning && !string.IsNullOrWhiteSpace(MusicFolder))
+                        await RescanLibraryAsync();
+                }));
+            }
+            catch { }
         }
 
         private IEnumerable<Track> ApplySort(IEnumerable<Track> tracks)

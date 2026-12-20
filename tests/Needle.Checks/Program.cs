@@ -21,6 +21,7 @@ namespace Needle.Checks
             try
             {
                 DatabaseChecks(tempRoot);
+                ScannerChecks(tempRoot);
                 QueueChecks();
                 LyricsChecks(tempRoot);
                 CleanerChecks();
@@ -118,7 +119,44 @@ namespace Needle.Checks
             var history = new ListeningHistoryService(db);
             history.BeginTrack(first);
             history.Flush();
-            Check(true, "history flush below threshold does not throw");
+            var played = db.GetPlayHistory(DateTime.UtcNow.AddMinutes(-5), DateTime.UtcNow.AddMinutes(5));
+            Check(played.Count == 0, "below-threshold flush records no play");
+        }
+
+        private static void ScannerChecks(string tempRoot)
+        {
+            var music = Path.Combine(tempRoot, "scanmusic");
+            Directory.CreateDirectory(music);
+            var dbPath = Path.Combine(tempRoot, "scan.db");
+            var db = new DatabaseService(dbPath);
+            var scanner = new LibraryScannerService(db, new ArtworkService(Path.Combine(tempRoot, "artcache")));
+
+            File.WriteAllBytes(Path.Combine(music, "Song.mp3"), new byte[] { 1, 2, 3 });
+            File.WriteAllBytes(Path.Combine(music, "Other.mp3"), new byte[] { 1, 2, 3 });
+            scanner.ScanFolderAsync(music).GetAwaiter().GetResult();
+
+            var tracks = db.GetAllTracks();
+            Check(tracks.Count == 2, "scanner indexes folder files");
+            if (tracks.Count != 2)
+                return;
+
+            var song = tracks.First(t => t.FilePath.EndsWith("Song.mp3", StringComparison.OrdinalIgnoreCase));
+            db.SetFavorite(song.Id, true);
+
+            var lower = Path.Combine(music, "song.mp3");
+            File.Move(song.FilePath, Path.Combine(music, "tmp.mp3"));
+            File.Move(Path.Combine(music, "tmp.mp3"), lower);
+            File.AppendAllText(lower, "x");
+            scanner.ScanFolderAsync(music).GetAwaiter().GetResult();
+
+            var after = new DatabaseService(dbPath).GetAllTracks();
+            var renamed = after.Where(t => string.Equals(Path.GetFileName(t.FilePath), "song.mp3", StringComparison.OrdinalIgnoreCase)).ToList();
+            Check(renamed.Count == 1, "case-only rename does not duplicate the track");
+            Check(renamed.Count == 1 && renamed[0].IsFavorite, "case-only rename keeps the favorite");
+
+            var removed = db.RemoveTracksUnderFolder(music);
+            Check(removed == 2 && new DatabaseService(dbPath).GetAllTracks().Count == 0,
+                "folder purge removes its tracks");
         }
 
         private static void QueueChecks()
@@ -151,6 +189,52 @@ namespace Needle.Checks
 
             queue.RemoveAt(queue.GetTrackPaths().ToList().IndexOf(d.FilePath));
             Check(queue.Items.Count == 5 && queue.CurrentTrack != null, "remove keeps queue usable");
+
+            // Removing a track ahead of the shuffle cursor must not skip the next track.
+            var q2 = new QueueService();
+            q2.SetQueue(new[] { a, b, c, d }, 0);
+            q2.IsShuffle = true;
+            q2.Next(true);
+            var mid = q2.Next(true);
+            var back1 = q2.Previous();
+            var back0 = q2.Previous();
+            q2.Next(true);
+            q2.Next(true);
+            var suffixBefore = new List<Track>();
+            Track? step;
+            while ((step = q2.Next(true)) != null)
+                suffixBefore.Add(step);
+            q2.SelectIndex(q2.GetTrackPaths().ToList().IndexOf(mid!.FilePath));
+            q2.RemoveAt(q2.GetTrackPaths().ToList().IndexOf(back0!.FilePath));
+            var suffixAfter = new List<Track>();
+            while ((step = q2.Next(true)) != null)
+                suffixAfter.Add(step);
+            Check(suffixBefore.SequenceEqual(suffixAfter) && back1 != null,
+                "removing a track ahead of the shuffle cursor keeps the upcoming order");
+
+            // Removing the current track must advance, not replay its successor.
+            var q3 = new QueueService();
+            q3.SetQueue(new[] { a, b, c, d }, 0);
+            q3.IsShuffle = true;
+            q3.RepeatMode = RepeatMode.All;
+            var playing = q3.Next(true);
+            q3.RemoveAt(q3.GetTrackPaths().ToList().IndexOf(playing!.FilePath));
+            var successor = q3.CurrentTrack;
+            var advanced = q3.Next(true);
+            Check(successor != null && advanced != null && !ReferenceEquals(advanced, successor),
+                "removing the current track advances instead of replaying");
+
+            // First track added to an empty shuffled queue must not replay itself at the end.
+            var q4 = new QueueService();
+            q4.IsShuffle = true;
+            q4.AddToEnd(a);
+            Check(q4.Next(true) == null, "single shuffled track ends instead of replaying");
+
+            var q5 = new QueueService();
+            q5.SetQueue(new[] { a, b, c, d }, 0);
+            q5.MoveItem(0, 2);
+            Check(q5.GetTrackPaths().SequenceEqual(new[] { b.FilePath, c.FilePath, a.FilePath, d.FilePath }),
+                "move reorders the linear queue");
         }
 
         private static void LyricsChecks(string tempRoot)

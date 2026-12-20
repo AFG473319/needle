@@ -21,7 +21,7 @@ namespace Needle.Services
 
         public TrayIconService()
         {
-            _icon = CreateAppIcon();
+            _icon = CreateAppIcon() ?? (Icon)SystemIcons.Application.Clone();
 
             var menu = new ContextMenuStrip
             {
@@ -51,9 +51,9 @@ namespace Needle.Services
             {
                 Icon = _icon,
                 Text = "Needle",
-                ContextMenuStrip = menu,
-                Visible = true
+                ContextMenuStrip = menu
             };
+            try { _notifyIcon.Visible = true; } catch { }
 
             _notifyIcon.MouseClick += (_, e) =>
             {
@@ -65,19 +65,23 @@ namespace Needle.Services
 
         public void UpdateState(string? nowPlayingTitle, bool isPlaying, bool isMuted)
         {
-            _playPauseItem.Text = isPlaying ? "Pause" : "Play";
-            _muteItem.Text = isMuted ? "Unmute" : "Mute";
+            try
+            {
+                _playPauseItem.Text = isPlaying ? "Pause" : "Play";
+                _muteItem.Text = isMuted ? "Unmute" : "Mute";
 
-            var tip = string.IsNullOrWhiteSpace(nowPlayingTitle)
-                ? "Needle"
-                : $"Needle — {nowPlayingTitle}";
-            if (tip.Length > 63)
-                tip = tip.Substring(0, 60) + "...";
-            _notifyIcon.Text = tip;
+                var tip = string.IsNullOrWhiteSpace(nowPlayingTitle)
+                    ? "Needle"
+                    : $"Needle — {nowPlayingTitle}";
+                if (tip.Length > 63)
+                    tip = tip.Substring(0, 60) + "...";
+                _notifyIcon.Text = tip;
+            }
+            catch { }
         }
 
         // The tray uses the application's own icon, scaled down from the executable.
-        private static Icon CreateAppIcon()
+        private static Icon? CreateAppIcon()
         {
             try
             {
@@ -88,17 +92,24 @@ namespace Needle.Services
             catch (Exception) { }
 
             // Fallback: a small disc in the accent color.
-            using var bmp = new Bitmap(32, 32);
-            using (var g = Graphics.FromImage(bmp))
+            try
             {
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.Clear(Color.Transparent);
-                using var ring = new Pen(Color.FromArgb(233, 180, 86), 3f);
-                g.DrawEllipse(ring, 3, 3, 26, 26);
-                using var center = new SolidBrush(Color.FromArgb(233, 180, 86));
-                g.FillEllipse(center, 12, 12, 8, 8);
+                using var bmp = new Bitmap(32, 32);
+                using (var g = Graphics.FromImage(bmp))
+                {
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.Clear(Color.Transparent);
+                    using var ring = new Pen(Color.FromArgb(233, 180, 86), 3f);
+                    g.DrawEllipse(ring, 3, 3, 26, 26);
+                    using var center = new SolidBrush(Color.FromArgb(233, 180, 86));
+                    g.FillEllipse(center, 12, 12, 8, 8);
+                }
+                return Icon.FromHandle(bmp.GetHicon());
             }
-            return Icon.FromHandle(bmp.GetHicon());
+            catch (Exception)
+            {
+                return null;
+            }
         }
 
         [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Auto)]
@@ -106,9 +117,9 @@ namespace Needle.Services
 
         public void Dispose()
         {
-            _notifyIcon.Visible = false;
-            _notifyIcon.Dispose();
-            _icon?.Dispose();
+            try { _notifyIcon.Visible = false; } catch { }
+            try { _notifyIcon.Dispose(); } catch { }
+            try { _icon?.Dispose(); } catch { }
             _icon = null;
         }
     }

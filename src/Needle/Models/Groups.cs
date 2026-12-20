@@ -3,15 +3,22 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Needle.ViewModels;
 
 namespace Needle.Models
 {
-    public class AlbumGroup
+    public class AlbumGroup : ObservableObject
     {
+        private BitmapImage? _coverImage;
+
         public string Album { get; set; } = "Unknown Album";
         public string Artist { get; set; } = "Unknown Artist";
         public string? ArtworkPath { get; set; }
-        public BitmapImage? CoverImage { get; set; }
+        public BitmapImage? CoverImage
+        {
+            get => _coverImage;
+            set => SetProperty(ref _coverImage, value);
+        }
         public List<Track> Tracks { get; set; } = new List<Track>();
         public int TrackCount => Tracks.Count;
         public string TrackCountText => TrackCount == 1 ? "1 track" : $"{TrackCount} tracks";
