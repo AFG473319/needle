@@ -121,6 +121,14 @@ namespace Needle.Checks
             history.Flush();
             var played = db.GetPlayHistory(DateTime.UtcNow.AddMinutes(-5), DateTime.UtcNow.AddMinutes(5));
             Check(played.Count == 0, "below-threshold flush records no play");
+
+            var keptPath = Path.Combine(folder, "sub", "kept.mp3");
+            db.SaveQueueState(new[] { keptPath, keptPath }, 1, 12.5);
+            db.RemoveTracksUnderFolder(folder, Path.Combine(folder, "sub"));
+            var purgedQueue = new DatabaseService(dbPath).LoadQueueState();
+            Check(purgedQueue.TrackPaths.Count == 2 && purgedQueue.CurrentIndex == 1
+                    && Math.Abs(purgedQueue.PositionSeconds - 12.5) < 0.01,
+                "folder purge keeps the queue index on the same duplicate occurrence");
         }
 
         private static void ScannerChecks(string tempRoot)

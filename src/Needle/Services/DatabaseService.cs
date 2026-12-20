@@ -279,9 +279,14 @@ CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
                     stamp.CommandText = $"PRAGMA user_version = {CurrentSchemaVersion};";
                     stamp.ExecuteNonQuery();
                 }
-                else if (dbExisted && IsBackupStale())
+                else
                 {
-                    BackupDatabaseFile(conn);
+                    // A v2 database can still hold case-duplicate pairs (created by older
+                    // builds or restored from a backup); healing is a no-op when there are none.
+                    if (dbExisted)
+                        HealCaseDuplicates(conn);
+                    if (dbExisted && IsBackupStale())
+                        BackupDatabaseFile(conn);
                 }
             }
         }
@@ -924,27 +929,53 @@ WHERE (TRIM(isrc) COLLATE UNICASE = $isrc AND $isrc <> '') OR (TRIM(musicbrainz_
                     using (var findOverride = conn.CreateCommand())
                     {
                         findOverride.Transaction = tx;
-                        findOverride.CommandText = "SELECT title, artist, album FROM track_overrides WHERE track_path = $path COLLATE UNICASE;";
+                        findOverride.CommandText = "SELECT track_path, title, artist, album FROM track_overrides WHERE track_path = $path COLLATE UNICASE;";
                         findOverride.Parameters.AddWithValue("$path", oldPath);
                         using var r = findOverride.ExecuteReader();
-                        if (r.Read())
+                        string[]? fallbackOverride = null;
+                        while (r.Read())
                         {
-                            overrideTitle = DbStr(r, 0);
-                            overrideArtist = DbStr(r, 1);
-                            overrideAlbum = DbStr(r, 2);
+                            var values = new[] { DbStr(r, 1), DbStr(r, 2), DbStr(r, 3) };
+                            if (string.Equals(DbStr(r, 0), oldPath, StringComparison.Ordinal))
+                            {
+                                overrideTitle = values[0];
+                                overrideArtist = values[1];
+                                overrideAlbum = values[2];
+                            }
+                            fallbackOverride ??= values;
+                        }
+                        if (overrideTitle == null && fallbackOverride != null)
+                        {
+                            overrideTitle = fallbackOverride[0];
+                            overrideArtist = fallbackOverride[1];
+                            overrideAlbum = fallbackOverride[2];
                         }
                     }
 
                     if (overrideTitle != null)
                     {
-                        using var moveOverride = conn.CreateCommand();
-                        moveOverride.Transaction = tx;
-                        moveOverride.CommandText = "INSERT OR IGNORE INTO track_overrides (track_path, title, artist, album) VALUES ($path, $title, $artist, $album);";
-                        moveOverride.Parameters.AddWithValue("$path", newPath);
-                        moveOverride.Parameters.AddWithValue("$title", overrideTitle);
-                        moveOverride.Parameters.AddWithValue("$artist", overrideArtist ?? string.Empty);
-                        moveOverride.Parameters.AddWithValue("$album", overrideAlbum ?? string.Empty);
-                        moveOverride.ExecuteNonQuery();
+                        // The candidate's own override (under any casing) wins over the
+                        // transferred one; INSERT OR IGNORE alone would miss casing variants.
+                        bool candidateHasOverride;
+                        using (var checkOverride = conn.CreateCommand())
+                        {
+                            checkOverride.Transaction = tx;
+                            checkOverride.CommandText = "SELECT 1 FROM track_overrides WHERE track_path = $path COLLATE UNICASE LIMIT 1;";
+                            checkOverride.Parameters.AddWithValue("$path", newPath);
+                            candidateHasOverride = checkOverride.ExecuteScalar() != null;
+                        }
+
+                        if (!candidateHasOverride)
+                        {
+                            using var moveOverride = conn.CreateCommand();
+                            moveOverride.Transaction = tx;
+                            moveOverride.CommandText = "INSERT INTO track_overrides (track_path, title, artist, album) VALUES ($path, $title, $artist, $album);";
+                            moveOverride.Parameters.AddWithValue("$path", newPath);
+                            moveOverride.Parameters.AddWithValue("$title", overrideTitle);
+                            moveOverride.Parameters.AddWithValue("$artist", overrideArtist ?? string.Empty);
+                            moveOverride.Parameters.AddWithValue("$album", overrideAlbum ?? string.Empty);
+                            moveOverride.ExecuteNonQuery();
+                        }
                     }
                 }
 
@@ -1035,7 +1066,26 @@ WHERE (TRIM(isrc) COLLATE UNICASE = $isrc AND $isrc <> '') OR (TRIM(musicbrainz_
                             remainingQueuePaths.Add(DbStr(qr, 0));
                     }
 
-                    var newQueueIndex = remainingQueuePaths.FindIndex(p => string.Equals(p, currentQueuePath, StringComparison.OrdinalIgnoreCase));
+                    var currentOccurrence = 0;
+                    for (var i = 0; i < savedQueueIndex && i < queuePaths.Count; i++)
+                    {
+                        if (string.Equals(queuePaths[i], currentQueuePath, StringComparison.OrdinalIgnoreCase))
+                            currentOccurrence++;
+                    }
+
+                    var newQueueIndex = -1;
+                    var seenOccurrences = 0;
+                    for (var i = 0; i < remainingQueuePaths.Count; i++)
+                    {
+                        if (!string.Equals(remainingQueuePaths[i], currentQueuePath, StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        if (seenOccurrences == currentOccurrence)
+                        {
+                            newQueueIndex = i;
+                            break;
+                        }
+                        seenOccurrences++;
+                    }
                     if (newQueueIndex < 0)
                     {
                         newQueueIndex = 0;
@@ -1158,7 +1208,7 @@ FROM play_history"
                 cmd.CommandText = @"
 SELECT track_path, MAX(played_at_utc) AS last_played
 FROM play_history
-GROUP BY track_path
+GROUP BY track_path COLLATE UNICASE
 ORDER BY last_played DESC
 LIMIT $limit;";
                 cmd.Parameters.AddWithValue("$limit", limit);

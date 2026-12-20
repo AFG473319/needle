@@ -28,6 +28,8 @@ namespace Needle.Services
 
         public bool IsScanning => Volatile.Read(ref _scanning) == 1;
 
+        public bool IsWatching => _watcher != null;
+
         public LibraryScannerService(DatabaseService db, ArtworkService artwork)
         {
             _db = db;

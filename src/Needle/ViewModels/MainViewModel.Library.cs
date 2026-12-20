@@ -378,7 +378,8 @@ namespace Needle.ViewModels
                 {
                     // Same physical folder reached through a link: keeping the stored
                     // textual root avoids re-indexing every file under the alias path.
-                    _scanner.ConfigureWatcher(MusicFolder, WatchFolderChanges);
+                    if (!_scanner.IsWatching)
+                        _scanner.ConfigureWatcher(MusicFolder, WatchFolderChanges);
                     StatusMessage = "That is already your music folder, reached through a link. Nothing changed.";
                     return;
                 }
