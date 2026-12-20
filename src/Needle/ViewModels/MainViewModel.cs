@@ -96,6 +96,7 @@ namespace Needle.ViewModels
         public RelayCommand<LyricLine?> SeekToLyricCommand { get; }
         public RelayCommand<Playlist?> OpenPlaylistCommand { get; }
         public RelayCommand<string?> OpenArtistNamedCommand { get; }
+        public RelayCommand<string?> OpenAlbumNamedCommand { get; }
         public RelayCommand<ShelfItem?> OpenShelfItemCommand { get; }
 
 
@@ -214,6 +215,17 @@ namespace Needle.ViewModels
                 var group = Artists.FirstOrDefault(a => a.Artist.Equals(key, StringComparison.OrdinalIgnoreCase))
                     ?? new ArtistGroup { Artist = key, Tracks = _allTracks.Where(t => t.Artist.Equals(key, StringComparison.OrdinalIgnoreCase)).ToList() };
                 OpenArtistCommand.Execute(group);
+            });
+            OpenAlbumNamedCommand = new RelayCommand<string?>(name =>
+            {
+                if (string.IsNullOrWhiteSpace(name) || name == "Unknown Album") return;
+                var group = Albums.FirstOrDefault(a => a.Album.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase))
+                    ?? new AlbumGroup
+                    {
+                        Album = name.Trim(),
+                        Tracks = _allTracks.Where(t => t.Album.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase)).ToList()
+                    };
+                OpenAlbumCommand.Execute(group);
             });
             OpenShelfItemCommand = new RelayCommand<ShelfItem?>(item =>
             {

@@ -82,7 +82,8 @@
                     </Button>
                     <StackPanel Margin="12,0,4,0" VerticalAlignment="Center" Width="172">
                         <TextBlock Text="{Binding CurrentTitle}" FontSize="13.5" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text="{Binding CurrentArtist}" FontSize="12" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                        <Button Content="{Binding CurrentArtist}" Style="{StaticResource LinkButton}" FontSize="12" Margin="0,2,0,0" HorizontalAlignment="Left"
+                                AutomationProperties.Name="Open artist" Command="{Binding OpenArtistNamedCommand}" CommandParameter="{Binding CurrentArtist}" />
                     </StackPanel>
                     <Button Width="30" Height="30" Padding="0" ToolTip="Favorite" Command="{Binding ToggleCurrentFavoriteCommand}" VerticalAlignment="Center"
                             Visibility="{Binding HasCurrentTrack, Converter={StaticResource BoolToVis}}">
@@ -186,7 +187,22 @@
 
                     <Button Style="{StaticResource VolumeButton}" Command="{Binding ToggleMuteCommand}" Margin="2,0,0,0" />
                     <Slider Style="{StaticResource FluentSlider}" Width="88" Minimum="0" Maximum="1" Value="{Binding Volume, Mode=TwoWay, Delay=60}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                    <Button Style="{StaticResource IconButton}" Tag="{StaticResource I.Expand}" ToolTip="Now Playing" AutomationProperties.Name="Open Now Playing" Command="{Binding ToggleNowPlayingCommand}" />
+                    <Button Command="{Binding ToggleNowPlayingCommand}">
+                        <Button.Style>
+                            <Style TargetType="{x:Type Button}" BasedOn="{StaticResource IconButton}">
+                                <Setter Property="Tag" Value="{StaticResource I.Expand}" />
+                                <Setter Property="ToolTip" Value="Now Playing" />
+                                <Setter Property="AutomationProperties.Name" Value="Open Now Playing" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ShowNowPlaying}" Value="True">
+                                        <Setter Property="Tag" Value="{StaticResource I.Collapse}" />
+                                        <Setter Property="ToolTip" Value="Back (Esc)" />
+                                        <Setter Property="AutomationProperties.Name" Value="Close Now Playing" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
                 </StackPanel>
             </Grid>
         </Border>

@@ -68,7 +68,17 @@
                             <Border.Effect>
                                 <DropShadowEffect BlurRadius="16" ShadowDepth="3" Opacity="0.5" RenderingBias="Performance" />
                             </Border.Effect>
-                            <ScrollViewer CanContentScroll="True" Style="{DynamicResource {x:Static GridView.GridViewScrollViewerStyleKey}}">
+                            <ScrollViewer CanContentScroll="True" Focusable="False">
+                                <ScrollViewer.Template>
+                                    <ControlTemplate TargetType="{x:Type ScrollViewer}">
+                                        <Grid>
+                                            <ScrollContentPresenter CanContentScroll="{TemplateBinding CanContentScroll}" />
+                                            <ScrollBar Name="PART_VerticalScrollBar" Orientation="Vertical" HorizontalAlignment="Right"
+                                                       Value="{TemplateBinding VerticalOffset}" Maximum="{TemplateBinding ScrollableHeight}" ViewportSize="{TemplateBinding ViewportHeight}"
+                                                       Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}" Margin="0,4,2,4" />
+                                        </Grid>
+                                    </ControlTemplate>
+                                </ScrollViewer.Template>
                                 <ItemsPresenter KeyboardNavigation.TabNavigation="Cycle" />
                             </ScrollViewer>
                         </Border>
