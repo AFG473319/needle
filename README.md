@@ -42,13 +42,17 @@ Now Playing with synced `.lrc` lyrics.
 
 Unsupported or corrupt files are skipped cleanly with a status message instead of crashing.
 
+## Requirements
+
+Windows 10 version 2004 (build 19041) or Windows 11, 64-bit. The portable executable and the setup need no separate .NET install. Downloads are not code-signed yet, so Windows SmartScreen may show an "unknown publisher" warning; release assets include SHA-256 checksum files next to the downloads. FLAC and M4A/AAC playback uses Windows media components — on Windows N editions the Media Feature Pack may be required.
+
 ## Building & Publishing
 
 ### GitHub Actions (Windows runner)
 
 Push to `main` or run the **Build Needle** workflow manually from the Actions tab. It restores, compiles, smoke-tests, and uploads both the portable single-file executable (`Needle-win-x64`) and the per-user installer (`Needle-setup-win-x64`, built with Inno Setup from `installer/Needle.iss`).
 
-Pushing a `v*` tag such as `v1.0.0` additionally creates a GitHub Release with both files attached as `Needle-<version>-portable.exe` and `Needle-<version>-setup.exe`.
+Pushing a `v*` tag such as `v1.0.0` (matching the version in `Directory.Build.props`) additionally creates a GitHub Release with both files attached as `Needle-<version>-portable.exe` and `Needle-<version>-setup.exe`, plus SHA-256 checksum files.
 
 ### Local (.NET 10 SDK)
 

@@ -7,8 +7,15 @@ $project = Join-Path $root 'src\Needle\Needle.csproj'
 $props = [xml](Get-Content (Join-Path $root 'Directory.Build.props'))
 $version = $props.Project.PropertyGroup.Version
 
-dotnet publish $project -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o $appOut
-if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE" }
+$portable = Join-Path $root 'publish\win-x64\Needle.exe'
+if (Test-Path $portable) {
+    New-Item -ItemType Directory -Force -Path $appOut | Out-Null
+    Copy-Item $portable (Join-Path $appOut 'Needle.exe') -Force
+}
+else {
+    dotnet publish $project -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o $appOut
+    if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE" }
+}
 
 $candidates = @(
     (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'),

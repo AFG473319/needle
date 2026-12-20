@@ -17,17 +17,18 @@ namespace Needle.Services
         public string DataDirectory { get; }
         public string ArtworkCacheDirectory { get; }
 
-        public DatabaseService()
+        public DatabaseService() : this(null) { }
+
+        internal DatabaseService(string? dbPath)
         {
-            DataDirectory = Path.Combine(
+            _dbPath = dbPath ?? Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Needle");
+                "Needle", "needle.db");
+            DataDirectory = Path.GetDirectoryName(Path.GetFullPath(_dbPath))!;
             ArtworkCacheDirectory = Path.Combine(DataDirectory, "artwork");
 
             Directory.CreateDirectory(DataDirectory);
             Directory.CreateDirectory(ArtworkCacheDirectory);
-
-            _dbPath = Path.Combine(DataDirectory, "needle.db");
             _connectionString = new SqliteConnectionStringBuilder
             {
                 DataSource = _dbPath,
@@ -790,7 +791,7 @@ VALUES (
                 {
                     del.Transaction = tx;
                     del.CommandText = "DELETE FROM track_overrides WHERE track_path = $path;";
-                    del.Parameters.AddWithValue("$path", trackPath);
+                    del.Parameters.AddWithValue("$path", trackPath ?? string.Empty);
                     del.ExecuteNonQuery();
                 }
                 if (value != null)
@@ -798,10 +799,10 @@ VALUES (
                     using var ins = conn.CreateCommand();
                     ins.Transaction = tx;
                     ins.CommandText = "INSERT INTO track_overrides (track_path, title, artist, album) VALUES ($path, $title, $artist, $album);";
-                    ins.Parameters.AddWithValue("$path", trackPath);
-                    ins.Parameters.AddWithValue("$title", value.Title);
-                    ins.Parameters.AddWithValue("$artist", value.Artist);
-                    ins.Parameters.AddWithValue("$album", value.Album);
+                    ins.Parameters.AddWithValue("$path", trackPath ?? string.Empty);
+                    ins.Parameters.AddWithValue("$title", value.Title ?? string.Empty);
+                    ins.Parameters.AddWithValue("$artist", value.Artist ?? string.Empty);
+                    ins.Parameters.AddWithValue("$album", value.Album ?? string.Empty);
                     ins.ExecuteNonQuery();
                 }
                 tx.Commit();
