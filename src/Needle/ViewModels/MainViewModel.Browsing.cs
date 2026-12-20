@@ -397,6 +397,7 @@ namespace Needle.ViewModels
             SelectedAlbum = null;
             SelectedArtist = null;
             SelectedFolder = null;
+            SelectedPlaylist = null;
             RefreshDisplayedTracks();
         }
 

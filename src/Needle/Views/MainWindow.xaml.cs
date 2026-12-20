@@ -396,6 +396,13 @@ namespace Needle.Views
             if (Keyboard.FocusedElement is ListBoxItem && e.Key is Key.Left or Key.Right or Key.Enter or Key.Up or Key.Down)
                 return;
 
+            // Focused buttons and sliders keep their keys: Space activates the
+            // button, arrows adjust the slider instead of seeking.
+            if (Keyboard.FocusedElement is System.Windows.Controls.Primitives.ButtonBase
+                || Keyboard.FocusedElement is System.Windows.Controls.Primitives.RangeBase
+                || Keyboard.FocusedElement is System.Windows.Controls.ComboBox)
+                return;
+
             switch (e.Key)
             {
                 case Key.Space:

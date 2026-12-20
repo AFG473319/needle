@@ -52,6 +52,11 @@ namespace Needle.Views
             if (vm.IsPlaylistPage)
             {
                 menu.Items.Add(new Separator());
+                if (one)
+                {
+                    menu.Items.Add(Item("Move up", "I.ArrowUp", () => vm.MovePlaylistTrackUpCommand.Execute(anchor)));
+                    menu.Items.Add(Item("Move down", "I.ArrowDown", () => vm.MovePlaylistTrackDownCommand.Execute(anchor)));
+                }
                 menu.Items.Add(Item(one ? "Remove from this playlist" : $"Remove {tracks.Count} tracks from this playlist", "I.Minus",
                     () => vm.RemoveTracksFromSelectedPlaylist(tracks)));
             }
@@ -64,6 +69,11 @@ namespace Needle.Views
             var one = tracks.Count == 1;
             var menu = new ContextMenu();
             menu.Items.Add(Item("Play now", "I.Play", () => vm.PlayQueueTrackCommand.Execute(anchor)));
+            if (one)
+            {
+                menu.Items.Add(Item("Move up", "I.ArrowUp", () => vm.MoveQueueUpCommand.Execute(anchor)));
+                menu.Items.Add(Item("Move down", "I.ArrowDown", () => vm.MoveQueueDownCommand.Execute(anchor)));
+            }
             menu.Items.Add(Item(one ? "Remove from queue" : $"Remove {tracks.Count} tracks from queue", "I.Minus",
                 () => { foreach (var t in tracks) vm.RemoveFromQueueCommand.Execute(t); }));
             menu.Items.Add(new Separator());

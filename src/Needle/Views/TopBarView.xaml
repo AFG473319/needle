@@ -53,7 +53,7 @@
                         </Grid.ColumnDefinitions>
                         <c:Icon Data="{StaticResource I.Search}" Width="15" Height="15" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" />
                         <Grid Grid.Column="1" Margin="8,0,0,0">
-                            <TextBox x:Name="SearchBox" Style="{StaticResource SearchTextBox}" FontSize="13" VerticalContentAlignment="Center"
+                            <TextBox x:Name="SearchBox" Style="{StaticResource SearchTextBox}" FontSize="13" VerticalContentAlignment="Center" AutomationProperties.Name="Search your library"
                                      Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged, Delay=120}" TextChanged="SearchBox_TextChanged"
                                      GotKeyboardFocus="SearchBox_FocusChanged" LostKeyboardFocus="SearchBox_FocusChanged" />
                             <TextBlock x:Name="SearchPlaceholder" Text="Search your library" FontSize="13" Foreground="{StaticResource TextTertiary}"
@@ -78,7 +78,7 @@
                     </Button.Style>
                 </Button>
 
-                <ComboBox ItemsSource="{Binding SortChoices}" SelectedItem="{Binding SelectedSortChoice}" Width="136" Margin="6,0,0,0" ToolTip="Sort by"
+                <ComboBox ItemsSource="{Binding SortChoices}" SelectedItem="{Binding SelectedSortChoice}" Width="136" Margin="6,0,0,0" ToolTip="Sort by" AutomationProperties.Name="Sort by"
                           Visibility="{Binding ShowSortControls, Converter={StaticResource BoolToVis}}">
                     <ComboBox.ItemTemplate>
                         <DataTemplate>

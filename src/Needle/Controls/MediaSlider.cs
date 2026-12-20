@@ -64,6 +64,10 @@ namespace Needle.Controls
 
         protected override void OnMaximumChanged(double oldMaximum, double newMaximum) => InvalidateVisual();
 
+        protected override void OnGotKeyboardFocus(KeyboardFocusChangedEventArgs e) => InvalidateVisual();
+
+        protected override void OnLostKeyboardFocus(KeyboardFocusChangedEventArgs e) => InvalidateVisual();
+
         protected override void OnMouseEnter(MouseEventArgs e) => InvalidateVisual();
 
         protected override void OnMouseLeave(MouseEventArgs e) => InvalidateVisual();
@@ -153,8 +157,11 @@ namespace Needle.Controls
             if (centreX > 0)
                 DrawCapsule(dc, _fillBrush, 0, cy - TrackHeight / 2, centreX, TrackHeight);
 
-            if (IsMouseOver || _dragging)
+            if (IsMouseOver || _dragging || IsKeyboardFocused)
                 dc.DrawEllipse(_thumbBrush, null, new Point(centreX, cy), ThumbRadius, ThumbRadius);
+
+            if (IsKeyboardFocused && IsEnabled)
+                dc.DrawRoundedRectangle(null, new Pen(_fillBrush, 2), new Rect(1.5, 1.5, width - 3, height - 3), 4, 4);
 
             if (!IsEnabled)
                 dc.Pop();

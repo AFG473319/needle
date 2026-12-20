@@ -19,6 +19,7 @@
         <Style x:Key="RepeatButton" TargetType="{x:Type Button}" BasedOn="{StaticResource IconButton}">
             <Setter Property="Tag" Value="{StaticResource I.Repeat}" />
             <Setter Property="ToolTip" Value="{Binding RepeatMode, Converter={StaticResource RepeatTooltip}}" />
+            <Setter Property="AutomationProperties.Name" Value="Repeat" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding RepeatMode}" Value="All">
                     <Setter Property="Foreground" Value="{StaticResource Accent}" />
@@ -33,6 +34,7 @@
         <Style x:Key="VolumeButton" TargetType="{x:Type Button}" BasedOn="{StaticResource IconButton}">
             <Setter Property="Tag" Value="{StaticResource I.VolumeHigh}" />
             <Setter Property="ToolTip" Value="Mute (M)" />
+            <Setter Property="AutomationProperties.Name" Value="Volume" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding VolumeKind}" Value="Mute">
                     <Setter Property="Tag" Value="{StaticResource I.VolumeMute}" />
@@ -46,6 +48,7 @@
         <Style x:Key="PlayPauseButton" TargetType="{x:Type Button}" BasedOn="{StaticResource PlayCircleButton}">
             <Setter Property="Tag" Value="{StaticResource I.Play}" />
             <Setter Property="ToolTip" Value="Play (Space)" />
+            <Setter Property="AutomationProperties.Name" Value="Play or pause" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsPlaying}" Value="True">
                     <Setter Property="Tag" Value="{StaticResource I.Pause}" />
@@ -85,7 +88,7 @@
                         <Button Content="{Binding CurrentArtist}" Style="{StaticResource LinkButton}" FontSize="12" Margin="0,2,0,0" HorizontalAlignment="Left"
                                 AutomationProperties.Name="Open artist" Command="{Binding OpenArtistNamedCommand}" CommandParameter="{Binding CurrentArtist}" />
                     </StackPanel>
-                    <Button Width="30" Height="30" Padding="0" ToolTip="Favorite" Command="{Binding ToggleCurrentFavoriteCommand}" VerticalAlignment="Center"
+                    <Button Width="30" Height="30" Padding="0" ToolTip="Favorite" AutomationProperties.Name="Favorite" Command="{Binding ToggleCurrentFavoriteCommand}" VerticalAlignment="Center"
                             Visibility="{Binding HasCurrentTrack, Converter={StaticResource BoolToVis}}">
                         <Button.Style>
                             <Style TargetType="{x:Type Button}" BasedOn="{StaticResource IconButton}">
@@ -118,7 +121,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{Binding PositionText}" FontSize="11" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" MinWidth="34" Margin="0,0,8,0" />
-                        <c:MediaSlider x:Name="SeekSlider" Grid.Column="1" Height="24" SmallChange="1" LargeChange="10" Maximum="{Binding DurationSeconds}" Value="{Binding PositionSeconds, Mode=TwoWay}"
+                        <c:MediaSlider x:Name="SeekSlider" Grid.Column="1" Height="24" SmallChange="1" LargeChange="10" AutomationProperties.Name="Seek" Maximum="{Binding DurationSeconds}" Value="{Binding PositionSeconds, Mode=TwoWay}"
                                 IsEnabled="{Binding HasCurrentTrack}" VerticalAlignment="Center"
                                 DragStarted="SeekSlider_DragStarted" DragCompleted="SeekSlider_DragCompleted" />
                         <TextBlock Grid.Column="2" Text="{Binding DurationText}" FontSize="11" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" MinWidth="34" Margin="8,0,0,0" TextAlignment="Right" />

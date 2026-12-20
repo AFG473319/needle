@@ -12,7 +12,7 @@ namespace Needle.Services
 {
     public sealed class LyricsService
     {
-        private static readonly Regex TimeTagRegex = new Regex(@"\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]", RegexOptions.Compiled);
+        private static readonly Regex TimeTagRegex = new Regex(@"\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]", RegexOptions.Compiled);
         private static readonly Regex OffsetRegex = new Regex(@"^\[offset:\s*([+-]?\d+)\s*\]$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         /// <summary>Lyrics saved next to the audio file, if any.</summary>
@@ -105,7 +105,7 @@ namespace Needle.Services
             for (var i = 0; i < lines.Count; i++)
             {
                 var at = TimeSpan.FromSeconds(step * i);
-                builder.Append(CultureInfo.InvariantCulture, $"[{at.Minutes:00}:{at.Seconds:00}.{at.Milliseconds / 10:00}]");
+                builder.Append(CultureInfo.InvariantCulture, $"[{(int)at.TotalMinutes:00}:{at.Seconds:00}.{at.Milliseconds / 10:00}]");
                 builder.AppendLine(lines[i]);
             }
             return builder.ToString();
@@ -116,20 +116,24 @@ namespace Needle.Services
             var result = new List<LyricLine>();
             try
             {
-                int offsetMs = 0;
+                var allLines = lines.ToList();
+                var offsetMs = 0;
+                foreach (var rawLine in allLines)
+                {
+                    var offsetMatch = OffsetRegex.Match(rawLine.Trim());
+                    if (offsetMatch.Success && int.TryParse(offsetMatch.Groups[1].Value, out var parsedOffset))
+                    {
+                        offsetMs = parsedOffset;
+                        break;
+                    }
+                }
 
-                foreach (var rawLine in lines)
+                foreach (var rawLine in allLines)
                 {
                     if (string.IsNullOrWhiteSpace(rawLine))
                         continue;
 
                     var trimmed = rawLine.Trim();
-                    var offsetMatch = OffsetRegex.Match(trimmed);
-                    if (offsetMatch.Success && int.TryParse(offsetMatch.Groups[1].Value, out var parsedOffset))
-                    {
-                        offsetMs = parsedOffset;
-                        continue;
-                    }
 
                     var matches = TimeTagRegex.Matches(trimmed);
                     if (matches.Count == 0)

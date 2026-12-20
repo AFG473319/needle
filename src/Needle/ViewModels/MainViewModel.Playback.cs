@@ -36,6 +36,7 @@ namespace Needle.ViewModels
         private bool _hasLyrics;
         private bool _isFetchingLyrics;
         private int _trackLoadGeneration;
+        private int _loadFailureStreak;
         private Views.LyricsCacheWindow? _lyricsCacheWindow;
         private System.Threading.CancellationTokenSource? _lyricsCacheStop;
         public Track? CurrentTrack
@@ -296,12 +297,19 @@ namespace Needle.ViewModels
             bool ok = _player.Load(track.FilePath, initialPosition, autoPlay);
             if (ok)
             {
+                _loadFailureStreak = 0;
                 var actualDuration = _player.DurationSeconds;
                 if (actualDuration > 0)
                     DurationSeconds = actualDuration;
 
                 if (autoPlay)
                     _history.BeginTrack(track);
+            }
+            else
+            {
+                _loadFailureStreak++;
+                if (autoPlay && _loadFailureStreak < Math.Max(1, QueueTracks.Count))
+                    Application.Current?.Dispatcher.BeginInvoke(new Action(() => SkipNext(false)));
             }
 
             SaveQueueState();
