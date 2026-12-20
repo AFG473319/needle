@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using Needle.Models;
 
@@ -12,6 +15,7 @@ namespace Needle.Services
         private static readonly Regex TimeTagRegex = new Regex(@"\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]", RegexOptions.Compiled);
         private static readonly Regex OffsetRegex = new Regex(@"^\[offset:\s*([+-]?\d+)\s*\]$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
+        /// <summary>Lyrics saved next to the audio file, if any.</summary>
         public List<LyricLine> LoadLyricsForTrack(string? audioFilePath)
         {
             var result = new List<LyricLine>();
@@ -23,8 +27,93 @@ namespace Needle.Services
                 var lrcPath = Path.ChangeExtension(audioFilePath, ".lrc");
                 if (!File.Exists(lrcPath))
                     return result;
+                return ParseLrc(File.ReadLines(lrcPath));
+            }
+            catch
+            {
+                return new List<LyricLine>();
+            }
+        }
 
-                var lines = File.ReadAllLines(lrcPath);
+        /// <summary>
+        /// Lyrics for a track: the .lrc beside the audio first, then the copy cached in the
+        /// app data folder by an earlier online lookup. The audio folder is never written to.
+        /// </summary>
+        public List<LyricLine> LoadLyricsForTrack(Track track, string? cacheDirectory)
+        {
+            var beside = LoadLyricsForTrack(track.FilePath);
+            if (beside.Count > 0)
+                return beside;
+
+            try
+            {
+                var cached = CachePathFor(track, cacheDirectory);
+                if (cached != null && File.Exists(cached))
+                    return ParseLrc(File.ReadLines(cached));
+            }
+            catch
+            {
+            }
+            return new List<LyricLine>();
+        }
+
+        /// <summary>Saves fetched lyrics in the cache (synced text as-is; plain text evenly timed) and returns the file path.</summary>
+        public string? SaveLyricsCache(Track track, OnlineLyrics lyrics, string? cacheDirectory)
+        {
+            var path = CachePathFor(track, cacheDirectory);
+            if (path == null)
+                return null;
+
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                var text = lyrics.HasSynced ? lyrics.SyncedLyrics : TimestampPlain(lyrics.PlainLyrics, track.DurationSeconds);
+                File.WriteAllText(path, text, Encoding.UTF8);
+                return path;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>Cache file for a track, keyed by its tags and length so copies of a song share it.</summary>
+        public static string? CachePathFor(Track track, string? cacheDirectory)
+        {
+            if (string.IsNullOrWhiteSpace(cacheDirectory))
+                return null;
+            var identity = track.Artist + "|" + track.Title + "|" + track.Album + "|" + (int)Math.Round(track.DurationSeconds);
+            if (track.Artist == "Unknown Artist" || track.Title == "Unknown Title")
+                identity += "|" + track.FilePath;
+            var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)))[..32];
+            return Path.Combine(cacheDirectory, hash + ".lrc");
+        }
+
+        // Plain lyrics have no timings; spread the lines evenly over the track so they can be followed.
+        private static string TimestampPlain(string plain, double durationSeconds)
+        {
+            var lines = plain.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None)
+                             .Select(l => l.Trim())
+                             .Where(l => l.Length > 0)
+                             .ToList();
+            if (lines.Count == 0)
+                return string.Empty;
+            var step = durationSeconds > 0 ? durationSeconds / lines.Count : 4.0;
+            var builder = new StringBuilder();
+            for (var i = 0; i < lines.Count; i++)
+            {
+                var at = TimeSpan.FromSeconds(step * i);
+                builder.Append(CultureInfo.InvariantCulture, $"[{at.Minutes:00}:{at.Seconds:00}.{at.Milliseconds / 10:00}]");
+                builder.AppendLine(lines[i]);
+            }
+            return builder.ToString();
+        }
+
+        private static List<LyricLine> ParseLrc(IEnumerable<string> lines)
+        {
+            var result = new List<LyricLine>();
+            try
+            {
                 int offsetMs = 0;
 
                 foreach (var rawLine in lines)

@@ -94,6 +94,7 @@ namespace Needle.ViewModels
         public RelayCommand GoBackCommand { get; }
         public RelayCommand ToggleQueueCommand { get; }
         public RelayCommand<LyricLine?> SeekToLyricCommand { get; }
+        public RelayCommand FetchLyricsCommand { get; }
         public RelayCommand<Playlist?> OpenPlaylistCommand { get; }
         public RelayCommand<string?> OpenArtistNamedCommand { get; }
         public RelayCommand<string?> OpenAlbumNamedCommand { get; }
@@ -205,6 +206,8 @@ namespace Needle.ViewModels
                         Play();
                 }
             });
+            FetchLyricsCommand = new RelayCommand(() => _ = FetchLyricsOnlineAsync(),
+                () => CurrentTrack != null && !HasLyrics && !IsFetchingLyrics);
             OpenPlaylistCommand = new RelayCommand<Playlist?>(p =>
             {
                 if (p == null) return;

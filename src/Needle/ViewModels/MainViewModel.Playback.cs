@@ -33,6 +33,7 @@ namespace Needle.ViewModels
         private string _sleepTimerStatus = string.Empty;
         private int _activeLyricIndex = -1;
         private bool _hasLyrics;
+        private bool _isFetchingLyrics;
         public Track? CurrentTrack
         {
             get => _currentTrack;
@@ -44,6 +45,7 @@ namespace Needle.ViewModels
                     OnPropertyChanged(nameof(CurrentTitle));
                     OnPropertyChanged(nameof(CurrentArtist));
                     OnPropertyChanged(nameof(CurrentAlbum));
+                    FetchLyricsCommand?.RaiseCanExecuteChanged();
                     PlaybackVisualStateChanged?.Invoke(this, EventArgs.Empty);
                 }
             }
@@ -188,8 +190,29 @@ namespace Needle.ViewModels
         public bool HasLyrics
         {
             get => _hasLyrics;
-            private set => SetProperty(ref _hasLyrics, value);
+            private set
+            {
+                if (SetProperty(ref _hasLyrics, value))
+                    FetchLyricsCommand?.RaiseCanExecuteChanged();
+            }
         }
+
+        public bool IsFetchingLyrics
+        {
+            get => _isFetchingLyrics;
+            private set
+            {
+                if (SetProperty(ref _isFetchingLyrics, value))
+                {
+                    OnPropertyChanged(nameof(FetchLyricsText));
+                    FetchLyricsCommand?.RaiseCanExecuteChanged();
+                }
+            }
+        }
+
+        public string FetchLyricsText => IsFetchingLyrics ? "Finding lyrics…" : "Find lyrics online";
+
+        private string LyricsCacheDirectory => System.IO.Path.Combine(_db.DataDirectory, "lyrics");
 
         public int ActiveLyricIndex
         {
@@ -588,10 +611,72 @@ namespace Needle.ViewModels
         {
             Lyrics.Clear();
             ActiveLyricIndex = -1;
-            var parsed = _lyricsService.LoadLyricsForTrack(track.FilePath);
+            var parsed = _lyricsService.LoadLyricsForTrack(track, LyricsCacheDirectory);
             foreach (var line in parsed)
                 Lyrics.Add(line);
             HasLyrics = Lyrics.Count > 0;
+            UpdateActiveLyric(PositionSeconds);
+        }
+
+        /// <summary>
+        /// The one explicit lyrics lookup: asks LRCLIB about the current song, caches what it
+        /// finds under the app data folder (never beside the audio), and shows it right away.
+        /// </summary>
+        private async System.Threading.Tasks.Task FetchLyricsOnlineAsync()
+        {
+            var track = CurrentTrack;
+            if (track == null || IsFetchingLyrics)
+                return;
+
+            IsFetchingLyrics = true;
+            try
+            {
+                using var online = new OnlineMetadataService(OnlineCacheDirectory(), _settings.ProxyAddress);
+                var lookup = new OnlineSongLookup
+                {
+                    Title = track.Title,
+                    Artist = track.Artist,
+                    Album = IsMissing(track.Album) ? string.Empty : track.Album,
+                    DurationSeconds = track.DurationSeconds,
+                    TrackNumber = track.TrackNumber
+                };
+                var lyrics = await online.FindLyricsAsync(lookup);
+                if (lyrics == null)
+                {
+                    StatusMessage = "No lyrics found on LRCLIB for this track.";
+                    return;
+                }
+                if (lyrics.Instrumental && lyrics.Text.Length == 0)
+                {
+                    StatusMessage = "LRCLIB lists this track as instrumental.";
+                    return;
+                }
+
+                var saved = _lyricsService.SaveLyricsCache(track, lyrics, LyricsCacheDirectory);
+                if (saved == null)
+                {
+                    StatusMessage = "Lyrics were found but could not be saved on this computer.";
+                    return;
+                }
+
+                if (CurrentTrack == track)
+                    LoadLyrics(track);
+                // Shown right away even when the song has moved on and this file is not displayed:
+                // the cache load on its next play picks the same file up.
+                StatusMessage = lyrics.HasSynced ? "Lyrics found and saved on this computer." : "Plain lyrics found and saved on this computer.";
+            }
+            catch (OnlineLookupFailed ex)
+            {
+                StatusMessage = ex.Message;
+            }
+            catch (Exception)
+            {
+                StatusMessage = "The lyrics lookup did not work this time. Try again in a minute.";
+            }
+            finally
+            {
+                IsFetchingLyrics = false;
+            }
         }
 
         private void UpdateActiveLyric(double positionSeconds)

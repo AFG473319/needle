@@ -64,8 +64,10 @@
                         </ScrollViewer.OpacityMask>
                         <ItemsControl x:Name="LyricsList" ItemsSource="{Binding Lyrics}" ItemTemplate="{StaticResource LyricLineTemplate}" Margin="8,14,8,14" />
                     </ScrollViewer>
-                    <TextBlock Text="No lyrics for this track. Needle reads .lrc files saved next to the audio." Style="{StaticResource Caption}" FontSize="13" TextWrapping="Wrap" MaxWidth="420"
-                               Margin="0,22,0,0" Visibility="{Binding HasLyrics, Converter={StaticResource BoolToVis}, ConverterParameter=invert}" />
+                    <StackPanel Margin="0,22,0,0" Visibility="{Binding HasLyrics, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                        <TextBlock Text="No lyrics for this track. Needle reads .lrc files saved next to the audio, or you can look online — found lyrics are saved on this computer." Style="{StaticResource Caption}" FontSize="13" TextWrapping="Wrap" MaxWidth="420" />
+                        <Button Content="{Binding FetchLyricsText}" Command="{Binding FetchLyricsCommand}" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,12,0,0" />
+                    </StackPanel>
                 </StackPanel>
             </Grid>
         </Grid>
