@@ -1,0 +1,297 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using Needle.Models;
+using Needle.Services;
+
+namespace Needle.ViewModels
+{
+    public sealed partial class MainViewModel
+    {
+
+        // Music folder, library scans, sort order and the saved settings
+        private bool _isScanning;
+        public sealed record SortChoice(string Label, SortField Field);
+
+        public IReadOnlyList<SortChoice> SortChoices { get; } = new[]
+        {
+            new SortChoice("Title", SortField.Title),
+            new SortChoice("Artist", SortField.Artist),
+            new SortChoice("Album", SortField.Album),
+            new SortChoice("Length", SortField.Duration),
+            new SortChoice("Recently added", SortField.DateAdded),
+            new SortChoice("Most played", SortField.PlayCount)
+        };
+
+        public SortChoice SelectedSortChoice
+        {
+            get => SortChoices.First(c => c.Field == SortField);
+            set
+            {
+                if (value != null && value.Field != SortField)
+                    SortField = value.Field;
+                OnPropertyChanged();
+            }
+        }
+        public SortField SortField
+        {
+            get => _sortField;
+            set
+            {
+                if (SetProperty(ref _sortField, value))
+                {
+                    _settings.SortField = value;
+                    _db.SaveSettings(_settings);
+                    RefreshDisplayedTracks();
+                }
+            }
+        }
+
+        public bool SortAscending
+        {
+            get => _sortAscending;
+            set
+            {
+                if (SetProperty(ref _sortAscending, value))
+                {
+                    _settings.SortAscending = value;
+                    _db.SaveSettings(_settings);
+                    RefreshDisplayedTracks();
+                }
+            }
+        }
+        public bool IsScanning
+        {
+            get => _isScanning;
+            set
+            {
+                if (SetProperty(ref _isScanning, value))
+                    UpdatePageState();
+            }
+        }
+
+        public string? MusicFolder
+        {
+            get => _settings.MusicFolder;
+            set
+            {
+                if (_settings.MusicFolder != value)
+                {
+                    _settings.MusicFolder = value;
+                    _db.SaveSettings(_settings);
+                    OnPropertyChanged();
+                    UpdatePageState();
+                }
+            }
+        }
+
+        public bool MinimizeToTray
+        {
+            get => _settings.MinimizeToTray;
+            set
+            {
+                if (_settings.MinimizeToTray != value)
+                {
+                    _settings.MinimizeToTray = value;
+                    _db.SaveSettings(_settings);
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        public bool CloseToTray
+        {
+            get => _settings.CloseToTray;
+            set
+            {
+                if (_settings.CloseToTray != value)
+                {
+                    _settings.CloseToTray = value;
+                    _db.SaveSettings(_settings);
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        public bool WatchFolderChanges
+        {
+            get => _settings.WatchFolderChanges;
+            set
+            {
+                if (_settings.WatchFolderChanges != value)
+                {
+                    _settings.WatchFolderChanges = value;
+                    _db.SaveSettings(_settings);
+                    _scanner.ConfigureWatcher(_settings.MusicFolder, value);
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        private void InitializeLibraryFromCache()
+        {
+            ReloadFromDatabase();
+            RefreshPlaylists();
+            RestoreQueueState();
+
+            if (HasMusicFolder)
+                _scanner.ConfigureWatcher(_settings.MusicFolder, _settings.WatchFolderChanges);
+
+            RefreshWrappedYears();
+            RefreshWrapped();
+            RefreshHome();
+        }
+
+        private void ReloadFromDatabase()
+        {
+            _allTracks.Clear();
+            var tracks = _db.GetAllTracks();
+            foreach (var t in tracks)
+            {
+                if (!string.IsNullOrEmpty(t.ArtworkPath))
+                    t.Thumbnail = _artwork.LoadImage(t.ArtworkPath, 96);
+                _allTracks.Add(t);
+            }
+
+            RebuildGroups();
+            RefreshDisplayedTracks();
+            RefreshHome();
+        }
+
+        private void RebuildGroups()
+        {
+            Albums.Clear();
+            foreach (var g in _allTracks
+                .GroupBy(t => string.IsNullOrWhiteSpace(t.Album) ? "Unknown Album" : t.Album, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                var list = g.OrderBy(t => t.TrackNumber == 0 ? int.MaxValue : t.TrackNumber)
+                            .ThenBy(t => t.Title, StringComparer.OrdinalIgnoreCase)
+                            .ToList();
+                var artPath = list.FirstOrDefault(t => !string.IsNullOrEmpty(t.ArtworkPath))?.ArtworkPath;
+                Albums.Add(new AlbumGroup
+                {
+                    Album = g.Key,
+                    Artist = list.FirstOrDefault()?.Artist ?? "Unknown Artist",
+                    ArtworkPath = artPath,
+                    CoverImage = _artwork.LoadImage(artPath, 260),
+                    Tracks = list
+                });
+            }
+
+            Artists.Clear();
+            foreach (var g in _allTracks
+                .GroupBy(t => string.IsNullOrWhiteSpace(t.Artist) ? "Unknown Artist" : t.Artist, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                var list = g.OrderBy(t => t.Album, StringComparer.OrdinalIgnoreCase)
+                            .ThenBy(t => t.TrackNumber)
+                            .ToList();
+                Artists.Add(new ArtistGroup
+                {
+                    Artist = g.Key,
+                    Tracks = list,
+                    AlbumCount = list.Select(t => t.Album).Distinct(StringComparer.OrdinalIgnoreCase).Count()
+                });
+            }
+
+            Folders.Clear();
+            foreach (var g in _allTracks
+                .GroupBy(t => t.FolderPath, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                var name = Path.GetFileName(g.Key);
+                if (string.IsNullOrEmpty(name)) name = g.Key;
+                Folders.Add(new FolderGroup
+                {
+                    FolderPath = g.Key,
+                    DisplayName = name,
+                    Tracks = g.OrderBy(t => t.Title, StringComparer.OrdinalIgnoreCase).ToList()
+                });
+            }
+        }
+
+        public async Task ChooseMusicFolderAsync()
+        {
+            var dialog = new OpenFolderDialog
+            {
+                Title = "Select your local music folder",
+                Multiselect = false
+            };
+
+            if (!string.IsNullOrEmpty(MusicFolder) && Directory.Exists(MusicFolder))
+                dialog.InitialDirectory = MusicFolder;
+
+            if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.FolderName))
+            {
+                MusicFolder = dialog.FolderName;
+                _scanner.ConfigureWatcher(MusicFolder, WatchFolderChanges);
+                await RescanLibraryAsync();
+            }
+        }
+
+        public async Task RescanLibraryAsync()
+        {
+            if (string.IsNullOrWhiteSpace(MusicFolder) || !Directory.Exists(MusicFolder))
+            {
+                StatusMessage = "Select a valid music folder first.";
+                return;
+            }
+
+            if (IsScanning) return;
+            IsScanning = true;
+            StatusMessage = "Scanning music folder...";
+
+            try
+            {
+                var (added, updated, removed) = await _scanner.ScanFolderAsync(MusicFolder);
+                ReloadFromDatabase();
+                RefreshPlaylists();
+                StatusMessage = $"Scan complete · {added} added, {updated} updated, {removed} removed";
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = $"Scan error: {ex.Message}";
+            }
+            finally
+            {
+                IsScanning = false;
+            }
+        }
+
+        private void OnLibraryFolderChanged(object? sender, EventArgs e)
+        {
+            Application.Current?.Dispatcher.BeginInvoke(new Action(async () =>
+            {
+                if (!IsScanning && !string.IsNullOrWhiteSpace(MusicFolder))
+                    await RescanLibraryAsync();
+            }));
+        }
+
+        private IEnumerable<Track> ApplySort(IEnumerable<Track> tracks)
+        {
+            Func<Track, object> keySelector = SortField switch
+            {
+                SortField.Artist => t => t.Artist,
+                SortField.Album => t => t.Album,
+                SortField.Duration => t => t.DurationSeconds,
+                SortField.DateAdded => t => t.DateAddedUtc,
+                SortField.PlayCount => t => t.PlayCount,
+                _ => t => t.Title
+            };
+
+            return SortAscending
+                ? tracks.OrderBy(keySelector)
+                : tracks.OrderByDescending(keySelector);
+        }
+
+    }
+}

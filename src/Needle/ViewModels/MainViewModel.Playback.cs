@@ -1,0 +1,708 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using Needle.Models;
+using Needle.Services;
+
+namespace Needle.ViewModels
+{
+    public sealed partial class MainViewModel
+    {
+
+        // Playback, the queue, lyrics and the sleep timer
+        private Track? _currentTrack;
+        private BitmapImage? _currentArtwork;
+        private bool _isPlaying;
+        private double _positionSeconds;
+        private double _durationSeconds;
+        private bool _isUserSeeking;
+        private double _volume = 0.75;
+        private bool _isMuted;
+        private bool _isShuffle;
+        private RepeatMode _repeatMode = RepeatMode.Off;
+
+        private SleepTimerOption _sleepTimerOption = SleepTimerOption.Off;
+        private string _sleepTimerStatus = string.Empty;
+        private int _activeLyricIndex = -1;
+        private bool _hasLyrics;
+        public Track? CurrentTrack
+        {
+            get => _currentTrack;
+            private set
+            {
+                if (SetProperty(ref _currentTrack, value))
+                {
+                    OnPropertyChanged(nameof(HasCurrentTrack));
+                    OnPropertyChanged(nameof(CurrentTitle));
+                    OnPropertyChanged(nameof(CurrentArtist));
+                    OnPropertyChanged(nameof(CurrentAlbum));
+                    PlaybackVisualStateChanged?.Invoke(this, EventArgs.Empty);
+                }
+            }
+        }
+
+        public bool HasCurrentTrack => CurrentTrack != null;
+        public string CurrentTitle => CurrentTrack?.Title ?? "Nothing playing";
+        public string CurrentArtist => CurrentTrack?.Artist ?? "Choose a track to begin";
+        public string CurrentAlbum => CurrentTrack?.Album ?? string.Empty;
+
+        public BitmapImage? CurrentArtwork
+        {
+            get => _currentArtwork;
+            private set => SetProperty(ref _currentArtwork, value);
+        }
+
+        public bool IsPlaying
+        {
+            get => _isPlaying;
+            private set
+            {
+                if (SetProperty(ref _isPlaying, value))
+                    PlaybackVisualStateChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
+        public double PositionSeconds
+        {
+            get => _positionSeconds;
+            set
+            {
+                if (SetProperty(ref _positionSeconds, value) && _isUserSeeking)
+                {
+                    OnPropertyChanged(nameof(PositionText));
+                }
+            }
+        }
+
+        public double DurationSeconds
+        {
+            get => _durationSeconds;
+            private set
+            {
+                if (SetProperty(ref _durationSeconds, value))
+                {
+                    OnPropertyChanged(nameof(DurationText));
+                }
+            }
+        }
+
+        public string PositionText => FormatSeconds(PositionSeconds);
+        public string DurationText => FormatSeconds(DurationSeconds);
+
+        public double Volume
+        {
+            get => _volume;
+            set
+            {
+                var clamped = Math.Clamp(value, 0, 1);
+                if (SetProperty(ref _volume, clamped))
+                {
+                    _player.Volume = clamped;
+                    if (clamped > 0 && _isMuted)
+                    {
+                        _isMuted = false;
+                        _player.IsMuted = false;
+                        OnPropertyChanged(nameof(IsMuted));
+                    }
+                    _settings.Volume = clamped;
+                    _settings.IsMuted = _isMuted;
+                    ScheduleVolumeSave();
+                    OnPropertyChanged(nameof(VolumeKind));
+                }
+            }
+        }
+
+        public bool IsMuted
+        {
+            get => _isMuted;
+            set
+            {
+                if (SetProperty(ref _isMuted, value))
+                {
+                    _player.IsMuted = value;
+                    _settings.IsMuted = value;
+                    ScheduleVolumeSave();
+                    OnPropertyChanged(nameof(VolumeKind));
+                    PlaybackVisualStateChanged?.Invoke(this, EventArgs.Empty);
+                }
+            }
+        }
+
+        /// <summary>"Mute", "Low" or "High": names the volume glyph shown in the player bar.</summary>
+        public string VolumeKind
+        {
+            get
+            {
+                if (IsMuted || Volume <= 0.001) return "Mute";
+                return Volume < 0.45 ? "Low" : "High";
+            }
+        }
+
+        public bool IsShuffle
+        {
+            get => _isShuffle;
+            set
+            {
+                if (SetProperty(ref _isShuffle, value))
+                {
+                    _queue.IsShuffle = value;
+                    _settings.IsShuffle = value;
+                    _db.SaveSettings(_settings);
+                }
+            }
+        }
+
+        public RepeatMode RepeatMode
+        {
+            get => _repeatMode;
+            set
+            {
+                if (SetProperty(ref _repeatMode, value))
+                {
+                    _queue.RepeatMode = value;
+                    _settings.RepeatMode = value;
+                    _db.SaveSettings(_settings);
+                }
+            }
+        }
+
+        public SleepTimerOption SleepTimerOption
+        {
+            get => _sleepTimerOption;
+            set => SetProperty(ref _sleepTimerOption, value);
+        }
+
+        public string SleepTimerStatus
+        {
+            get => _sleepTimerStatus;
+            private set => SetProperty(ref _sleepTimerStatus, value);
+        }
+        public bool HasLyrics
+        {
+            get => _hasLyrics;
+            private set => SetProperty(ref _hasLyrics, value);
+        }
+
+        public int ActiveLyricIndex
+        {
+            get => _activeLyricIndex;
+            private set => SetProperty(ref _activeLyricIndex, value);
+        }
+        public SleepTimerOption[] SleepTimerOptions { get; } =
+        {
+            SleepTimerOption.Off,
+            SleepTimerOption.Minutes15,
+            SleepTimerOption.Minutes30,
+            SleepTimerOption.Minutes45,
+            SleepTimerOption.Minutes60,
+            SleepTimerOption.EndOfTrack
+        };
+
+        private void PlayTrackFromContext(Track? track)
+        {
+            if (track == null) return;
+            var context = CurrentPage == NavPage.Playlists && SelectedPlaylist != null
+                ? PlaylistTracks.ToList()
+                : DisplayedTracks.ToList();
+
+            var index = context.FindIndex(t => t.Id == track.Id);
+            if (index < 0)
+            {
+                context = new List<Track> { track };
+                index = 0;
+            }
+
+            PlayList(context, index, shuffle: false);
+        }
+
+        public void PlayList(IReadOnlyList<Track> tracks, int startIndex, bool shuffle)
+        {
+            if (tracks.Count == 0) return;
+
+            if (shuffle)
+            {
+                IsShuffle = true;
+                var rng = new Random();
+                startIndex = rng.Next(tracks.Count);
+            }
+
+            _queue.SetQueue(tracks, startIndex);
+            SyncQueueObservable();
+
+            var target = _queue.CurrentTrack;
+            if (target != null)
+                LoadAndPlay(target, 0, autoPlay: true);
+        }
+
+        private void PlayFromQueue(Track? track)
+        {
+            if (track == null) return;
+            var idx = QueueTracks.IndexOf(track);
+            if (idx < 0) return;
+            var target = _queue.SelectIndex(idx);
+            if (target != null)
+                LoadAndPlay(target, 0, autoPlay: true);
+        }
+
+        private void LoadAndPlay(Track track, double initialPosition, bool autoPlay)
+        {
+            MarkPlayingTrack(track);
+            CurrentTrack = track;
+            CurrentArtwork = _artwork.LoadImage(track.ArtworkPath, 600);
+            PositionSeconds = initialPosition;
+            DurationSeconds = track.DurationSeconds;
+
+            LoadLyrics(track);
+
+            bool ok = _player.Load(track.FilePath, initialPosition, autoPlay);
+            if (ok)
+            {
+                var actualDuration = _player.DurationSeconds;
+                if (actualDuration > 0)
+                    DurationSeconds = actualDuration;
+
+                if (autoPlay)
+                    _history.BeginTrack(track);
+            }
+
+            SaveQueueState();
+        }
+
+        private void MarkPlayingTrack(Track? active)
+        {
+            foreach (var t in _allTracks)
+                t.IsPlaying = active != null && t.FilePath.Equals(active.FilePath, StringComparison.OrdinalIgnoreCase);
+            foreach (var t in QueueTracks)
+                t.IsPlaying = active != null && t.FilePath.Equals(active.FilePath, StringComparison.OrdinalIgnoreCase);
+        }
+
+        public void TogglePlayPause()
+        {
+            if (!_player.HasLoadedTrack)
+            {
+                if (_queue.CurrentTrack != null)
+                    LoadAndPlay(_queue.CurrentTrack, PositionSeconds, autoPlay: true);
+                else if (DisplayedTracks.Count > 0)
+                    PlayList(DisplayedTracks.ToList(), 0, shuffle: false);
+                return;
+            }
+
+            if (_player.IsPlaying)
+            {
+                _player.Pause();
+                _history.NotifyPaused();
+            }
+            else
+            {
+                _player.Play();
+                if (CurrentTrack != null)
+                    _history.BeginTrack(CurrentTrack);
+            }
+        }
+
+        public void Play()
+        {
+            if (!_player.HasLoadedTrack)
+                TogglePlayPause();
+            else
+                _player.Play();
+        }
+
+        public void Pause()
+        {
+            if (_player.IsPlaying)
+            {
+                _player.Pause();
+                _history.NotifyPaused();
+            }
+        }
+
+        public void StopPlayback()
+        {
+            _history.Flush();
+            _player.Stop();
+            PositionSeconds = 0;
+        }
+
+        public void SkipNext(bool isAutoAdvance)
+        {
+            if (isAutoAdvance && _sleepTimer.ConsumeEndOfTrack())
+            {
+                SleepTimerOption = SleepTimerOption.Off;
+                SleepTimerStatus = string.Empty;
+                StopPlayback();
+                StatusMessage = "Sleep timer ended playback.";
+                return;
+            }
+
+            _history.Flush();
+            var next = _queue.Next(isAutoAdvance);
+            if (next != null)
+            {
+                LoadAndPlay(next, 0, autoPlay: true);
+            }
+            else
+            {
+                _player.Stop();
+                PositionSeconds = 0;
+            }
+        }
+
+        public void SkipPrevious()
+        {
+            if (PositionSeconds > 3.5 && _player.HasLoadedTrack)
+            {
+                SeekTo(0);
+                return;
+            }
+
+            _history.Flush();
+            var prev = _queue.Previous();
+            if (prev != null)
+                LoadAndPlay(prev, 0, autoPlay: true);
+        }
+
+        public void BeginUserSeek() => _isUserSeeking = true;
+
+        public void EndUserSeek(double targetSeconds)
+        {
+            _isUserSeeking = false;
+            SeekTo(targetSeconds);
+        }
+
+        public void SeekBy(double deltaSeconds)
+        {
+            if (!_player.HasLoadedTrack) return;
+            SeekTo(Math.Clamp(PositionSeconds + deltaSeconds, 0, DurationSeconds));
+        }
+
+        public void SeekTo(double seconds)
+        {
+            if (!_player.HasLoadedTrack) return;
+            _history.NotifySeeked();
+            _player.Seek(seconds);
+            PositionSeconds = seconds;
+            OnPropertyChanged(nameof(PositionText));
+            UpdateActiveLyric(seconds);
+        }
+
+        public void ToggleShuffle() => IsShuffle = !IsShuffle;
+
+        public void CycleRepeat()
+        {
+            RepeatMode = RepeatMode switch
+            {
+                RepeatMode.Off => RepeatMode.All,
+                RepeatMode.All => RepeatMode.One,
+                _ => RepeatMode.Off
+            };
+        }
+
+        public void ToggleMute() => IsMuted = !IsMuted;
+
+        // Dragging the volume fires dozens of changes a second; write the setting once the drag settles.
+        private void ScheduleVolumeSave()
+        {
+            _volumeSaveTimer.Stop();
+            _volumeSaveTimer.Start();
+        }
+
+        private void PlayNextTrack(Track? track)
+        {
+            if (track != null)
+                PlayTracksNext(new[] { track });
+        }
+
+        private void AddTrackToQueue(Track? track)
+        {
+            if (track != null)
+                AddTracksToQueue(new[] { track });
+        }
+
+        /// <summary>Plays the given tracks as the new queue, starting at the anchor (or the first one).</summary>
+        public void PlayTracks(IReadOnlyList<Track> tracks, Track? anchor = null, bool shuffle = false)
+        {
+            var list = tracks.Where(t => t != null).ToList();
+            if (list.Count == 0) return;
+
+            var index = anchor != null ? list.FindIndex(t => t.Id == anchor.Id) : -1;
+            if (index < 0)
+                index = 0;
+
+            // A single track from the list on screen plays that list as its context;
+            // a multi-selection becomes the queue on its own.
+            if (list.Count == 1 && DisplayedTracks.Any(t => t.Id == list[0].Id))
+            {
+                PlayTrackFromContext(list[0]);
+                return;
+            }
+
+            PlayList(list, index, shuffle);
+        }
+
+        /// <summary>Queues the tracks right after the current one, keeping their order.</summary>
+        public void PlayTracksNext(IReadOnlyList<Track> tracks)
+        {
+            var list = tracks.Where(t => t != null).ToList();
+            if (list.Count == 0) return;
+
+            for (var i = list.Count - 1; i >= 0; i--)
+                _queue.PlayNext(list[i]);
+
+            SyncQueueObservable();
+            SaveQueueState();
+            StatusMessage = list.Count == 1 ? $"Playing next: {list[0].Title}" : $"{list.Count} tracks playing next";
+        }
+
+        public void AddTracksToQueue(IReadOnlyList<Track> tracks)
+        {
+            var list = tracks.Where(t => t != null).ToList();
+            if (list.Count == 0) return;
+
+            foreach (var t in list)
+                _queue.AddToEnd(t);
+
+            SyncQueueObservable();
+            SaveQueueState();
+            StatusMessage = list.Count == 1 ? $"Added to queue: {list[0].Title}" : $"{list.Count} tracks added to queue";
+        }
+
+        private void RemoveTrackFromQueue(Track? track)
+        {
+            if (track == null) return;
+            var idx = QueueTracks.IndexOf(track);
+            if (idx < 0) return;
+
+            bool removedCurrent = _queue.RemoveAt(idx);
+            SyncQueueObservable();
+            if (removedCurrent)
+            {
+                _history.Flush();
+                if (_queue.CurrentTrack != null)
+                    LoadAndPlay(_queue.CurrentTrack, 0, autoPlay: IsPlaying);
+                else
+                {
+                    _player.Stop();
+                    CurrentTrack = null;
+                    CurrentArtwork = null;
+                    PositionSeconds = 0;
+                    DurationSeconds = 0;
+                }
+            }
+            SaveQueueState();
+        }
+
+        private void MoveQueueItemUp(Track? track)
+        {
+            if (track == null) return;
+            var idx = QueueTracks.IndexOf(track);
+            if (idx > 0)
+            {
+                _queue.MoveItem(idx, idx - 1);
+                SyncQueueObservable();
+                SaveQueueState();
+            }
+        }
+
+        private void MoveQueueItemDown(Track? track)
+        {
+            if (track == null) return;
+            var idx = QueueTracks.IndexOf(track);
+            if (idx >= 0 && idx + 1 < QueueTracks.Count)
+            {
+                _queue.MoveItem(idx, idx + 1);
+                SyncQueueObservable();
+                SaveQueueState();
+            }
+        }
+
+        private void ClearQueue()
+        {
+            _history.Flush();
+            _player.Stop();
+            _queue.Clear();
+            SyncQueueObservable();
+            CurrentTrack = null;
+            CurrentArtwork = null;
+            PositionSeconds = 0;
+            DurationSeconds = 0;
+            Lyrics.Clear();
+            HasLyrics = false;
+            SaveQueueState();
+        }
+
+        private void SyncQueueObservable()
+        {
+            QueueTracks.Clear();
+            foreach (var t in _queue.Items)
+                QueueTracks.Add(t);
+            OnPropertyChanged(nameof(HasQueueItems));
+        }
+
+        private void RestoreQueueState()
+        {
+            var state = _db.LoadQueueState();
+            if (state.TrackPaths.Count == 0) return;
+
+            var byPath = _allTracks.ToDictionary(t => t.FilePath, StringComparer.OrdinalIgnoreCase);
+            var restored = new List<Track>();
+            foreach (var path in state.TrackPaths)
+            {
+                if (byPath.TryGetValue(path, out var t))
+                    restored.Add(t);
+            }
+
+            if (restored.Count == 0) return;
+            var idx = Math.Clamp(state.CurrentIndex, 0, restored.Count - 1);
+            _queue.SetQueue(restored, idx);
+            SyncQueueObservable();
+
+            var track = _queue.CurrentTrack;
+            if (track != null)
+            {
+                MarkPlayingTrack(track);
+                CurrentTrack = track;
+                CurrentArtwork = _artwork.LoadImage(track.ArtworkPath, 600);
+                PositionSeconds = state.PositionSeconds;
+                DurationSeconds = track.DurationSeconds;
+                LoadLyrics(track);
+                _player.Load(track.FilePath, state.PositionSeconds, autoPlay: false);
+            }
+        }
+
+        public void SaveQueueState()
+        {
+            _db.SaveQueueState(_queue.GetTrackPaths(), _queue.CurrentIndex, PositionSeconds);
+        }
+
+
+        private void LoadLyrics(Track track)
+        {
+            Lyrics.Clear();
+            ActiveLyricIndex = -1;
+            var parsed = _lyricsService.LoadLyricsForTrack(track.FilePath);
+            foreach (var line in parsed)
+                Lyrics.Add(line);
+            HasLyrics = Lyrics.Count > 0;
+        }
+
+        private void UpdateActiveLyric(double positionSeconds)
+        {
+            if (!HasLyrics) return;
+            var idx = _lyricsService.FindActiveLineIndex(Lyrics, positionSeconds);
+            if (idx == ActiveLyricIndex) return;
+
+            if (ActiveLyricIndex >= 0 && ActiveLyricIndex < Lyrics.Count)
+                Lyrics[ActiveLyricIndex].IsActive = false;
+            if (idx >= 0 && idx < Lyrics.Count)
+                Lyrics[idx].IsActive = true;
+
+            ActiveLyricIndex = idx;
+            ActiveLyricChanged?.Invoke(this, idx);
+        }
+
+        private void SetSleepTimer(SleepTimerOption option)
+        {
+            _sleepTimer.Set(option);
+            SleepTimerOption = option;
+            SleepTimerStatus = _sleepTimer.StatusLabel;
+        }
+
+        private void OnSleepTimerExpired(object? sender, EventArgs e)
+        {
+            Application.Current?.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                SleepTimerOption = SleepTimerOption.Off;
+                SleepTimerStatus = string.Empty;
+                Pause();
+                StatusMessage = "Sleep timer paused playback.";
+            }));
+        }
+
+        private void OnUiTimerTick(object? sender, EventArgs e)
+        {
+            _sleepTimer.Tick();
+            if (_sleepTimer.IsActive)
+                SleepTimerStatus = _sleepTimer.StatusLabel;
+            else if (!string.IsNullOrEmpty(SleepTimerStatus))
+                SleepTimerStatus = string.Empty;
+
+            if (_player.HasLoadedTrack && _player.IsPlaying)
+            {
+                _history.OnPlaybackTick(true);
+                if (!_isUserSeeking)
+                {
+                    var pos = _player.PositionSeconds;
+                    PositionSeconds = pos;
+                    OnPropertyChanged(nameof(PositionText));
+                    UpdateActiveLyric(pos);
+                }
+
+                _savePositionCounter++;
+                if (_savePositionCounter >= 20)
+                {
+                    _savePositionCounter = 0;
+                    SaveQueueState();
+                }
+            }
+            else
+            {
+                _history.OnPlaybackTick(false);
+            }
+        }
+
+        private void OnPlayerTrackEnded(object? sender, EventArgs e)
+        {
+            Application.Current?.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                SkipNext(isAutoAdvance: true);
+            }));
+        }
+
+        private void OnPlayerError(object? sender, string message)
+        {
+            Application.Current?.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                StatusMessage = message;
+            }));
+        }
+
+        private void OnPlayStateChanged(object? sender, bool isPlaying)
+        {
+            Application.Current?.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                IsPlaying = isPlaying;
+            }));
+        }
+
+        private void OnPlayRecorded(object? sender, Track track)
+        {
+            Application.Current?.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                var live = _allTracks.FirstOrDefault(t => t.FilePath.Equals(track.FilePath, StringComparison.OrdinalIgnoreCase));
+                if (live != null) live.PlayCount++;
+                RefreshWrappedYears();
+                if (CurrentPage == NavPage.Wrapped)
+                    RefreshWrapped();
+            }));
+        }
+
+
+        private static string FormatSeconds(double seconds)
+        {
+            if (double.IsNaN(seconds) || double.IsInfinity(seconds) || seconds < 0)
+                seconds = 0;
+            var ts = TimeSpan.FromSeconds(seconds);
+            return ts.TotalHours >= 1 ? ts.ToString(@"h\:mm\:ss") : ts.ToString(@"m\:ss");
+        }
+
+    }
+}

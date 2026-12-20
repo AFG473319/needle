@@ -1,0 +1,120 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using Needle.Models;
+using Needle.Services;
+
+namespace Needle.ViewModels
+{
+    public sealed partial class MainViewModel
+    {
+
+        // Wrapped: the listening review
+        private WrappedRangeType _wrappedRangeType = WrappedRangeType.Month;
+        private int _wrappedYear = DateTime.Now.Year;
+        private int _wrappedMonth = DateTime.Now.Month;
+        private WrappedReport? _wrappedReport;
+        public string[] MonthNames { get; } =
+        {
+            "January", "February", "March", "April", "May", "June",
+            "July", "August", "September", "October", "November", "December"
+        };
+        public WrappedRangeType WrappedRangeType
+        {
+            get => _wrappedRangeType;
+            set
+            {
+                if (SetProperty(ref _wrappedRangeType, value))
+                {
+                    OnPropertyChanged(nameof(IsWrappedMonth));
+                    RefreshWrapped();
+                }
+            }
+        }
+
+        public bool IsWrappedMonth => WrappedRangeType == WrappedRangeType.Month;
+
+        public int WrappedYear
+        {
+            get => _wrappedYear;
+            set
+            {
+                if (SetProperty(ref _wrappedYear, value))
+                    RefreshWrapped();
+            }
+        }
+
+        public int WrappedMonthIndex
+        {
+            get => Math.Clamp(_wrappedMonth - 1, 0, 11);
+            set
+            {
+                var m = Math.Clamp(value + 1, 1, 12);
+                if (_wrappedMonth != m)
+                {
+                    _wrappedMonth = m;
+                    OnPropertyChanged();
+                    RefreshWrapped();
+                }
+            }
+        }
+
+        public WrappedReport? WrappedReport
+        {
+            get => _wrappedReport;
+            private set => SetProperty(ref _wrappedReport, value);
+        }
+        private void RefreshWrappedYears()
+        {
+            AvailableYears.Clear();
+            foreach (var y in _wrappedService.GetAvailableYears())
+                AvailableYears.Add(y);
+            if (!AvailableYears.Contains(_wrappedYear) && AvailableYears.Count > 0)
+                _wrappedYear = AvailableYears[0];
+        }
+
+        public void RefreshWrapped()
+        {
+            WrappedReport = _wrappedService.BuildReport(_wrappedRangeType, _wrappedYear, _wrappedMonth);
+        }
+
+        private void ExportWrappedPng()
+        {
+            if (WrappedReport == null || !WrappedReport.HasData)
+            {
+                StatusMessage = "Listen to a few tracks before exporting Wrapped.";
+                return;
+            }
+
+            var safeLabel = WrappedReport.PeriodLabel.Replace(" ", "-").ToLowerInvariant();
+            var dialog = new SaveFileDialog
+            {
+                Title = "Export Wrapped summary card",
+                Filter = "PNG Image (*.png)|*.png",
+                FileName = $"needle-wrapped-{safeLabel}.png"
+            };
+
+            if (dialog.ShowDialog() == true)
+            {
+                try
+                {
+                    WrappedExportService.ExportToPng(WrappedReport, dialog.FileName);
+                    StatusMessage = $"Exported Wrapped card to {Path.GetFileName(dialog.FileName)}";
+                }
+                catch (Exception ex)
+                {
+                    StatusMessage = $"Export failed: {ex.Message}";
+                }
+            }
+        }
+
+    }
+}

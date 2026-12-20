@@ -1,0 +1,467 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using Needle.Models;
+using Needle.Services;
+
+namespace Needle.ViewModels
+{
+    public sealed partial class MainViewModel
+    {
+
+        // Pages, navigation, search and the home shelves
+        private NavPage _currentPage = NavPage.Home;
+        private NavPage _pageBeforeNowPlaying = NavPage.Home;
+        private bool _isQueueOpen;
+        private string _searchQuery = string.Empty;
+        private SortField _sortField = SortField.Title;
+        private bool _sortAscending = true;
+        private string _statusMessage = string.Empty;
+        private AlbumGroup? _selectedAlbum;
+        private ArtistGroup? _selectedArtist;
+        private FolderGroup? _selectedFolder;
+        private Playlist? _selectedPlaylist;
+        public NavPage CurrentPage
+        {
+            get => _currentPage;
+            set
+            {
+                if (SetProperty(ref _currentPage, value))
+                {
+                    if (value != NavPage.NowPlaying)
+                        _pageBeforeNowPlaying = value;
+
+                    if (value == NavPage.Wrapped)
+                        RefreshWrapped();
+                    else if (value == NavPage.Home)
+                        RefreshHome();
+
+                    RefreshDisplayedTracks();
+                }
+            }
+        }
+
+        public string SearchQuery
+        {
+            get => _searchQuery;
+            set
+            {
+                if (SetProperty(ref _searchQuery, value))
+                {
+                    OnPropertyChanged(nameof(IsSearching));
+                    RefreshDisplayedTracks();
+                }
+            }
+        }
+        public AlbumGroup? SelectedAlbum
+        {
+            get => _selectedAlbum;
+            set
+            {
+                if (SetProperty(ref _selectedAlbum, value))
+                    OnPropertyChanged(nameof(HasGroupSelection));
+            }
+        }
+
+        public ArtistGroup? SelectedArtist
+        {
+            get => _selectedArtist;
+            set
+            {
+                if (SetProperty(ref _selectedArtist, value))
+                    OnPropertyChanged(nameof(HasGroupSelection));
+            }
+        }
+
+        public FolderGroup? SelectedFolder
+        {
+            get => _selectedFolder;
+            set
+            {
+                if (SetProperty(ref _selectedFolder, value))
+                    OnPropertyChanged(nameof(HasGroupSelection));
+            }
+        }
+
+        public bool HasGroupSelection => SelectedAlbum != null || SelectedArtist != null || SelectedFolder != null;
+        public int LibraryTrackCount => _allTracks.Count;
+        public int LibraryAlbumCount => Albums.Count;
+        public int LibraryArtistCount => Artists.Count;
+
+        public bool HasMusicFolder => !string.IsNullOrWhiteSpace(MusicFolder) && Directory.Exists(MusicFolder);
+        public bool IsLibraryEmpty => _allTracks.Count == 0;
+        public bool IsSearching => !string.IsNullOrWhiteSpace(SearchQuery);
+        public bool HasQueueItems => QueueTracks.Count > 0;
+        public bool HasRecentlyPlayed => RecentlyPlayed.Count > 0;
+        public bool HasRecentlyAdded => RecentlyAdded.Count > 0;
+        public bool HasPlaylistArtwork => PlaylistCovers.Any(c => c != null);
+
+        public bool IsQueueOpen
+        {
+            get => _isQueueOpen;
+            set => SetProperty(ref _isQueueOpen, value);
+        }
+
+        public string Greeting
+        {
+            get
+            {
+                var hour = DateTime.Now.Hour;
+                if (hour < 5) return "Up late";
+                if (hour < 12) return "Good morning";
+                if (hour < 18) return "Good afternoon";
+                return "Good evening";
+            }
+        }
+
+        public string HomeSummary
+        {
+            get
+            {
+                if (_allTracks.Count == 0) return string.Empty;
+                return $"{CountText(_allTracks.Count, "track")} · {CountText(LibraryAlbumCount, "album")} · {CountText(LibraryArtistCount, "artist")}";
+            }
+        }
+
+        // The page header is derived from the current page, its selection and the search box.
+        public string PageTitle
+        {
+            get
+            {
+                if (IsSearching) return $"“{SearchQuery.Trim()}”";
+                switch (CurrentPage)
+                {
+                    case NavPage.Albums: return SelectedAlbum?.Album ?? "Albums";
+                    case NavPage.Artists: return SelectedArtist?.Artist ?? "Artists";
+                    case NavPage.Folders: return SelectedFolder?.DisplayName ?? "Folders";
+                    case NavPage.Favorites: return "Favorites";
+                    case NavPage.Playlists: return SelectedPlaylist?.Name ?? "Playlists";
+                    case NavPage.Queue: return "Up Next";
+                    case NavPage.Wrapped: return "Wrapped";
+                    case NavPage.Settings: return "Settings";
+                    case NavPage.NowPlaying: return "Now Playing";
+                    case NavPage.Home: return Greeting;
+                    default: return "Library";
+                }
+            }
+        }
+
+        public string PageEyebrow
+        {
+            get
+            {
+                if (IsSearching) return "Search results";
+                switch (CurrentPage)
+                {
+                    case NavPage.Albums when SelectedAlbum != null: return "Album";
+                    case NavPage.Artists when SelectedArtist != null: return "Artist";
+                    case NavPage.Folders when SelectedFolder != null: return "Folder";
+                    case NavPage.Favorites: return "Collection";
+                    case NavPage.Playlists when SelectedPlaylist != null: return "Playlist";
+                    case NavPage.AllTracks: return "Library";
+                    default: return string.Empty;
+                }
+            }
+        }
+
+        public string PageSubtitle
+        {
+            get
+            {
+                if (IsSearching) return CountText(DisplayedTracks.Count, "result");
+                switch (CurrentPage)
+                {
+                    case NavPage.Albums when SelectedAlbum != null:
+                        return $"{SelectedAlbum.TrackCountText} · {SelectedAlbum.TotalDurationText}";
+                    case NavPage.Artists when SelectedArtist != null:
+                        return SelectedArtist.SummaryText;
+                    case NavPage.Folders when SelectedFolder != null:
+                        return SelectedFolder.FolderPath;
+                    case NavPage.Favorites:
+                        return DisplayedTracks.Count == 0
+                            ? string.Empty
+                            : $"{CountText(DisplayedTracks.Count, "track")} · {DurationFormat.FormatLongDuration(DisplayedTracks.Sum(t => t.DurationSeconds))}";
+                    case NavPage.Playlists when SelectedPlaylist != null:
+                        return SelectedPlaylist.TrackCountText;
+                    case NavPage.AllTracks:
+                        return HomeSummary;
+                    default:
+                        return string.Empty;
+                }
+            }
+        }
+
+        /// <summary>Names the artwork tile shown beside a page title: cover, mosaic, initials, folder, heart, disc or search.</summary>
+        public string PageTile
+        {
+            get
+            {
+                if (IsSearching) return "search";
+                switch (CurrentPage)
+                {
+                    case NavPage.Albums when SelectedAlbum != null: return "cover";
+                    case NavPage.Artists when SelectedArtist != null: return "initials";
+                    case NavPage.Folders when SelectedFolder != null: return "folder";
+                    case NavPage.Favorites: return "heart";
+                    case NavPage.Playlists when SelectedPlaylist != null: return HasPlaylistArtwork ? "mosaic" : "playlist";
+                    case NavPage.AllTracks: return "disc";
+                    default: return "disc";
+                }
+            }
+        }
+
+        public BitmapImage? PageArtwork => PageTile == "cover" ? SelectedAlbum?.CoverImage : null;
+
+        /// <summary>The artist named on an album page, shown as a link to the artist.</summary>
+        public string PageArtist => IsAlbumPage ? SelectedAlbum?.Artist ?? string.Empty : string.Empty;
+
+        public bool CanGoBack => IsSearching || IsAlbumPage || IsArtistPage || IsFolderPage || IsPlaylistPage;
+        public bool ShowSortControls => IsSearching || IsLibraryPage || IsFavoritesPage;
+
+        public bool IsAlbumPage { get; private set; }
+        public bool IsArtistPage { get; private set; }
+        public bool IsFolderPage { get; private set; }
+        public bool IsPlaylistPage { get; private set; }
+        public bool IsFavoritesPage { get; private set; }
+        public bool IsLibraryPage { get; private set; }
+
+        public bool ShowListPage { get; private set; }
+        public bool ShowAlbumsGrid { get; private set; }
+        public bool ShowArtistsGrid { get; private set; }
+        public bool ShowFoldersGrid { get; private set; }
+        public bool ShowPlaylistsHome { get; private set; }
+        public bool ShowHome { get; private set; }
+        public bool ShowWrapped { get; private set; }
+        public bool ShowSettings { get; private set; }
+        public bool ShowNowPlaying { get; private set; }
+
+        /// <summary>No music folder chosen yet, or a chosen folder that holds no music.</summary>
+        public bool ShowWelcome { get; private set; }
+        public bool ShowLibraryEmpty { get; private set; }
+        public bool ShowSearchTools { get; private set; }
+        public bool ShowPageMore { get; private set; }
+
+        public string EmptyListTitle { get; private set; } = string.Empty;
+        public string EmptyListMessage { get; private set; } = string.Empty;
+
+        private static readonly string[] PageStateProperties =
+        {
+            nameof(PageTitle), nameof(PageEyebrow), nameof(PageSubtitle), nameof(PageTile), nameof(PageArtwork),
+            nameof(PageArtist), nameof(CanGoBack), nameof(IsSearching), nameof(ShowSortControls),
+            nameof(IsAlbumPage), nameof(IsArtistPage), nameof(IsFolderPage), nameof(IsPlaylistPage),
+            nameof(IsFavoritesPage), nameof(IsLibraryPage),
+            nameof(ShowListPage), nameof(ShowAlbumsGrid), nameof(ShowArtistsGrid), nameof(ShowFoldersGrid),
+            nameof(ShowPlaylistsHome), nameof(ShowHome), nameof(ShowWrapped), nameof(ShowSettings), nameof(ShowNowPlaying),
+            nameof(ShowWelcome), nameof(ShowLibraryEmpty), nameof(ShowSearchTools), nameof(ShowPageMore), nameof(HasMusicFolder), nameof(IsLibraryEmpty),
+            nameof(HomeSummary), nameof(EmptyListTitle), nameof(EmptyListMessage)
+        };
+
+
+        private void NavigateTo(object? param)
+        {
+            if (param is NavPage page)
+            {
+                SelectedAlbum = null;
+                SelectedArtist = null;
+                SelectedFolder = null;
+                CurrentPage = page;
+                OnPropertyChanged(nameof(PageTitle));
+            }
+            else if (param is string str && Enum.TryParse<NavPage>(str, true, out var parsed))
+            {
+                SelectedAlbum = null;
+                SelectedArtist = null;
+                SelectedFolder = null;
+                CurrentPage = parsed;
+                OnPropertyChanged(nameof(PageTitle));
+            }
+        }
+
+        private void RefreshDisplayedTracks()
+        {
+            IEnumerable<Track> source;
+            var keepOrder = false;
+            if (IsSearching)
+            {
+                source = _allTracks;
+            }
+            else
+            {
+                switch (CurrentPage)
+                {
+                    case NavPage.Favorites:
+                        source = _allTracks.Where(t => t.IsFavorite);
+                        break;
+                    case NavPage.Albums when SelectedAlbum != null:
+                        source = SelectedAlbum.Tracks;
+                        keepOrder = true; // keep the running order of the album
+                        break;
+                    case NavPage.Artists when SelectedArtist != null:
+                        source = SelectedArtist.Tracks;
+                        break;
+                    case NavPage.Folders when SelectedFolder != null:
+                        source = SelectedFolder.Tracks;
+                        break;
+                    case NavPage.Playlists when SelectedPlaylist != null:
+                        source = PlaylistTracks;
+                        keepOrder = true; // keep the order chosen for the playlist
+                        break;
+                    default:
+                        source = _allTracks;
+                        break;
+                }
+            }
+
+            if (IsSearching)
+            {
+                var q = SearchQuery.Trim();
+                source = source.Where(t =>
+                    t.Title.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    t.Artist.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    t.Album.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    t.FileName.Contains(q, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (!keepOrder)
+                source = ApplySort(source);
+
+            DisplayedTracks.Clear();
+            foreach (var t in source)
+                DisplayedTracks.Add(t);
+
+            UpdatePageState();
+        }
+
+        /// <summary>Works out which page is showing and everything the header needs, then notifies the view.</summary>
+        private void UpdatePageState()
+        {
+            var searching = IsSearching;
+            IsAlbumPage = !searching && CurrentPage == NavPage.Albums && SelectedAlbum != null;
+            IsArtistPage = !searching && CurrentPage == NavPage.Artists && SelectedArtist != null;
+            IsFolderPage = !searching && CurrentPage == NavPage.Folders && SelectedFolder != null;
+            IsPlaylistPage = !searching && CurrentPage == NavPage.Playlists && SelectedPlaylist != null;
+            IsFavoritesPage = !searching && CurrentPage == NavPage.Favorites;
+            IsLibraryPage = !searching && CurrentPage == NavPage.AllTracks;
+
+            ShowListPage = searching || IsAlbumPage || IsArtistPage || IsFolderPage || IsPlaylistPage || IsFavoritesPage || IsLibraryPage;
+            ShowAlbumsGrid = !searching && CurrentPage == NavPage.Albums && SelectedAlbum == null;
+            ShowArtistsGrid = !searching && CurrentPage == NavPage.Artists && SelectedArtist == null;
+            ShowFoldersGrid = !searching && CurrentPage == NavPage.Folders && SelectedFolder == null;
+            ShowPlaylistsHome = !searching && CurrentPage == NavPage.Playlists && SelectedPlaylist == null;
+            ShowHome = !searching && CurrentPage == NavPage.Home;
+            ShowWrapped = !searching && CurrentPage == NavPage.Wrapped;
+            ShowSettings = !searching && CurrentPage == NavPage.Settings;
+            ShowNowPlaying = CurrentPage == NavPage.NowPlaying;
+
+            var browsing = ShowHome || ShowListPage || ShowAlbumsGrid || ShowArtistsGrid || ShowFoldersGrid || ShowPlaylistsHome;
+            ShowWelcome = browsing && !HasMusicFolder;
+            ShowLibraryEmpty = browsing && HasMusicFolder && IsLibraryEmpty && !IsScanning;
+            ShowSearchTools = !ShowWelcome && !ShowLibraryEmpty;
+            ShowPageMore = IsAlbumPage || IsArtistPage || IsFolderPage || IsPlaylistPage;
+
+            (EmptyListTitle, EmptyListMessage) = IsSearching
+                ? ("No matches", "Try another title, artist or album, or clear the search to go back.")
+                : IsFavoritesPage
+                    ? ("Nothing favorited yet", "Tap the heart on any track and it will be waiting for you here.")
+                    : IsPlaylistPage
+                        ? ("This playlist is empty", "Right-click any track and choose Add to playlist to start it.")
+                        : ("No tracks", string.Empty);
+
+            foreach (var name in PageStateProperties)
+                OnPropertyChanged(name);
+        }
+
+        private void GoBack()
+        {
+            if (IsSearching)
+            {
+                SearchQuery = string.Empty;
+                return;
+            }
+
+            GoBackFromGroup();
+        }
+
+        private void GoBackFromGroup()
+        {
+            SelectedAlbum = null;
+            SelectedArtist = null;
+            SelectedFolder = null;
+            RefreshDisplayedTracks();
+        }
+
+        private void ToggleNowPlaying()
+        {
+            if (CurrentPage == NavPage.NowPlaying)
+                CurrentPage = _pageBeforeNowPlaying;
+            else
+                CurrentPage = NavPage.NowPlaying;
+        }
+
+        private void RefreshHome()
+        {
+            // One card per album, so a run of tracks from the same record does not fill the whole shelf.
+            RecentlyPlayed.Clear();
+            var seenAlbums = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var path in _db.GetRecentlyPlayedPaths(24))
+            {
+                var track = _allTracks.FirstOrDefault(t => t.FilePath.Equals(path, StringComparison.OrdinalIgnoreCase));
+                if (track == null || !seenAlbums.Add($"{track.Artist}\0{track.Album}"))
+                    continue;
+
+                var album = Albums.FirstOrDefault(a => a.Album.Equals(track.Album, StringComparison.OrdinalIgnoreCase));
+                RecentlyPlayed.Add(new ShelfItem
+                {
+                    Title = track.Title,
+                    Subtitle = track.Artist,
+                    Artwork = _artwork.LoadImage(track.ArtworkPath, 300),
+                    Track = track,
+                    Album = album
+                });
+                if (RecentlyPlayed.Count == 8)
+                    break;
+            }
+
+            RecentlyAdded.Clear();
+            foreach (var album in Albums.OrderByDescending(a => a.LatestAddedUtc).ThenBy(a => a.Album, StringComparer.OrdinalIgnoreCase).Take(8))
+            {
+                RecentlyAdded.Add(new ShelfItem
+                {
+                    Title = album.Album,
+                    Subtitle = album.Artist,
+                    Artwork = album.CoverImage,
+                    Album = album
+                });
+            }
+
+            OnPropertyChanged(nameof(HasRecentlyPlayed));
+            OnPropertyChanged(nameof(HasRecentlyAdded));
+        }
+
+        private void UpdatePlaylistCovers()
+        {
+            Array.Clear(PlaylistCovers, 0, PlaylistCovers.Length);
+            var paths = (SelectedPlaylist == null ? Enumerable.Empty<Track>() : PlaylistTracks)
+                .Select(t => t.ArtworkPath)
+                .Where(p => !string.IsNullOrEmpty(p))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(PlaylistCovers.Length)
+                .ToList();
+
+            for (var i = 0; i < paths.Count; i++)
+                PlaylistCovers[i] = _artwork.LoadImage(paths[i], 200);
+
+            OnPropertyChanged(nameof(HasPlaylistArtwork));
+        }
+
+
+    }
+}
