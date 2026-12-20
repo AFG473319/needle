@@ -1,0 +1,44 @@
+; Needle installer (per-user, no administrator rights needed).
+; Build with installer\build-installer.ps1, which publishes the app first.
+
+#define MyAppName "Needle"
+#define MyAppVersion "1.0.0"
+#define MyAppExeName "Needle.exe"
+
+[Setup]
+AppId={{11C9D8B8-0188-4F71-AF80-981AC09771F6}
+AppName={#MyAppName}
+AppVersion={#MyAppVersion}
+AppPublisher=Needle
+DefaultDirName={localappdata}\Programs\Needle
+DefaultGroupName={#MyAppName}
+DisableProgramGroupPage=yes
+DisableDirPage=yes
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0
+SetupIconFile=..\src\Needle\Needle.ico
+UninstallDisplayIcon={app}\{#MyAppExeName}
+WizardStyle=modern
+CloseApplications=yes
+OutputDir=..\publish\installer
+OutputBaseFilename=NeedleSetup
+Compression=lzma2
+SolidCompression=yes
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
+
+[Files]
+Source: "..\publish\installer-app\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent
