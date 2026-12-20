@@ -115,6 +115,7 @@ namespace Needle.ViewModels
             if (dialog.ShowDialog() != true) return;
 
             var result = dialog.Choice;
+            if (result == null) return;
             var wrote = 0;
             var failed = 0;
             foreach (var t in tracks)
@@ -162,7 +163,7 @@ namespace Needle.ViewModels
         }
 
         /// <summary>MusicBrainz lookup started from the edit dialog; applies only after the user confirms a release.</summary>
-        private async void LookUpOnline(Views.EditDialog dialog, IReadOnlyList<Track> seed)
+        private void LookUpOnline(Views.EditDialog dialog, IReadOnlyList<Track> seed)
         {
             var online = new OnlineMetadataService(System.IO.Path.Combine(_db.ArtworkCacheDirectory, "online"));
             var window = new Views.OnlineLookupWindow(dialog.Artist, dialog.Album, online) { Owner = dialog };

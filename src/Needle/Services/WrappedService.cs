@@ -17,7 +17,8 @@ namespace Needle.Services
 
         public List<int> GetAvailableYears() => _db.GetAvailableHistoryYears();
 
-        public WrappedReport BuildReport(WrappedRangeType rangeType, int year, int month)
+        /// <param name="resolve">Gives the title, artist and album shown in the library for a track path, so edits and cleaning are reflected here.</param>
+        public WrappedReport BuildReport(WrappedRangeType rangeType, int year, int month, Func<string, (string Title, string Artist, string Album)>? resolve = null)
         {
             DateTime localStart;
             DateTime localEnd;
@@ -51,6 +52,23 @@ namespace Needle.Services
 
             if (entries.Count == 0)
                 return report;
+
+            // History rows keep the names from the day they were played; the library's current names win when the track still exists.
+            if (resolve != null)
+                entries = entries.Select(e =>
+                {
+                    try
+                    {
+                        var (title, artist, album) = resolve(e.TrackPath);
+                        if (title == null) return e;
+                        return new PlayHistoryEntry
+                        {
+                            TrackPath = e.TrackPath, Title = title, Artist = artist, Album = album,
+                            DurationSeconds = e.DurationSeconds, ListenedSeconds = e.ListenedSeconds, PlayedAtUtc = e.PlayedAtUtc
+                        };
+                    }
+                    catch { return e; }
+                }).ToList();
 
             report.TopTracks = BuildTopTracks(entries, 5);
             report.TopArtists = BuildTopArtists(entries, 5);

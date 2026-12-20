@@ -43,8 +43,10 @@
                     <TextBlock Text="Wrapped" Style="{StaticResource PageTitle}" FontSize="30" />
                     <TextBlock Text="Your listening, in review. All of it counted on this computer." Style="{StaticResource Caption}" FontSize="13" Margin="0,6,0,0" />
                 </StackPanel>
-                <Button Content="Export card" Tag="{StaticResource I.Download}" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Right" VerticalAlignment="Top"
-                        Command="{Binding ExportWrappedPngCommand}" Margin="0,4,0,0" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,0,0">
+                    <Button Content="Export card" Tag="{StaticResource I.Download}" Style="{StaticResource SecondaryButton}" Command="{Binding ExportWrappedPngCommand}" Margin="0,0,8,0" />
+                    <Button Content="Play story" Tag="{StaticResource I.Expand}" Style="{StaticResource PrimaryButton}" Command="{Binding OpenWrappedStoriesCommand}" />
+                </StackPanel>
             </Grid>
 
             <!-- Range -->

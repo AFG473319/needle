@@ -83,7 +83,35 @@ namespace Needle.ViewModels
 
         public void RefreshWrapped()
         {
-            WrappedReport = _wrappedService.BuildReport(_wrappedRangeType, _wrappedYear, _wrappedMonth);
+            WrappedReport = _wrappedService.BuildReport(_wrappedRangeType, _wrappedYear, _wrappedMonth, path =>
+            {
+                var t = _allTracks.FirstOrDefault(x => x.FilePath.Equals(path, StringComparison.OrdinalIgnoreCase));
+                return t == null ? (null!, null!, null!) : (t.Title, t.Artist, t.Album);
+            });
+
+            // Pictures for the story pages
+            if (WrappedReport != null)
+            {
+                foreach (var item in WrappedReport.TopArtists)
+                    item.Image = Artists.FirstOrDefault(a => a.Artist.Equals(item.Title, StringComparison.OrdinalIgnoreCase))?.Image;
+                foreach (var item in WrappedReport.TopAlbums)
+                    item.Image = Albums.FirstOrDefault(a => a.Album.Equals(item.Title, StringComparison.OrdinalIgnoreCase))?.CoverImage;
+                foreach (var item in WrappedReport.TopTracks)
+                {
+                    var path = _allTracks.FirstOrDefault(t => t.Title.Equals(item.Title, StringComparison.OrdinalIgnoreCase) && t.Artist.Equals(item.Subtitle, StringComparison.OrdinalIgnoreCase))?.FilePath;
+                    item.Image = Albums.FirstOrDefault(a => a.Tracks.Any(t => t.FilePath == path))?.CoverImage;
+                }
+            }
+        }
+
+        private void OpenWrappedStories()
+        {
+            if (WrappedReport == null || !WrappedReport.HasData)
+            {
+                StatusMessage = "Listen to a few tracks before opening Wrapped stories.";
+                return;
+            }
+            new Views.WrappedStoryWindow(WrappedReport, Application.Current.MainWindow) { Owner = Application.Current.MainWindow }.ShowDialog();
         }
 
         private void ExportWrappedPng()

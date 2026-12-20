@@ -10,6 +10,7 @@ namespace Needle.Models
         public int PlayCount { get; set; }
         public double ListenedSeconds { get; set; }
         public double BarFraction { get; set; }
+        public System.Windows.Media.ImageSource? Image { get; set; }
 
         public string PlayCountText => PlayCount == 1 ? "1 play" : $"{PlayCount} plays";
 
