@@ -36,24 +36,95 @@ namespace Needle.Services
                 Cache = SqliteCacheMode.Shared
             }.ToString();
 
-            InitializeSchema();
+            var dbExisted = File.Exists(_dbPath) && new FileInfo(_dbPath).Length > 0;
+            try
+            {
+                InitializeSchema(dbExisted);
+            }
+            catch (Exception ex) when (IsRecoverableSchemaFailure(ex))
+            {
+                if (!TryRestoreBackup())
+                    throw;
+                InitializeSchema(dbExisted: true);
+            }
+        }
+
+        private static bool IsRecoverableSchemaFailure(Exception ex)
+        {
+            if (ex is InvalidOperationException && ex.Message.StartsWith("SCHEMA_VERSION_NEWER", StringComparison.Ordinal))
+                return true;
+            if (ex is SqliteException)
+            {
+                var message = ex.Message;
+                return message.Contains("no such column", StringComparison.OrdinalIgnoreCase)
+                    || message.Contains("malformed", StringComparison.OrdinalIgnoreCase)
+                    || message.Contains("not a database", StringComparison.OrdinalIgnoreCase);
+            }
+            return false;
+        }
+
+        private bool TryRestoreBackup()
+        {
+            var backupPath = _dbPath + ".bak";
+            if (!File.Exists(backupPath))
+                return false;
+
+            try
+            {
+                foreach (var suffix in new[] { "", "-wal", "-shm" })
+                {
+                    var path = _dbPath + suffix;
+                    if (File.Exists(path))
+                        File.Move(path, _dbPath + ".broken" + suffix, overwrite: true);
+                }
+                File.Copy(backupPath, _dbPath, overwrite: true);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private SqliteConnection OpenConnection()
         {
             var conn = new SqliteConnection(_connectionString);
-            conn.Open();
-            using var pragma = conn.CreateCommand();
-            pragma.CommandText = "PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;";
-            pragma.ExecuteNonQuery();
-            return conn;
+            try
+            {
+                conn.Open();
+                using var pragma = conn.CreateCommand();
+                pragma.CommandText = "PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;";
+                pragma.ExecuteNonQuery();
+                return conn;
+            }
+            catch
+            {
+                conn.Dispose();
+                throw;
+            }
         }
 
-        private void InitializeSchema()
+        private const int CurrentSchemaVersion = 1;
+
+        private void InitializeSchema(bool dbExisted)
         {
             lock (_lock)
             {
                 using var conn = OpenConnection();
+
+                var schemaVersion = 0;
+                using (var versionCmd = conn.CreateCommand())
+                {
+                    versionCmd.CommandText = "PRAGMA user_version;";
+                    schemaVersion = Convert.ToInt32(versionCmd.ExecuteScalar());
+                }
+
+                if (schemaVersion > CurrentSchemaVersion)
+                    throw new InvalidOperationException($"SCHEMA_VERSION_NEWER: database schema version {schemaVersion} is newer than supported version {CurrentSchemaVersion}.");
+
+                if (schemaVersion < CurrentSchemaVersion && dbExisted)
+                    BackupDatabaseFile(conn);
+
                 using var cmd = conn.CreateCommand();
                 cmd.CommandText = @"
 CREATE TABLE IF NOT EXISTS tracks (
@@ -150,19 +221,10 @@ CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
                     alter.ExecuteNonQuery();
                 }
 
-                const int currentSchemaVersion = 1;
-                var schemaVersion = 0;
-                using (var versionCmd = conn.CreateCommand())
+                if (schemaVersion < CurrentSchemaVersion)
                 {
-                    versionCmd.CommandText = "PRAGMA user_version;";
-                    schemaVersion = Convert.ToInt32(versionCmd.ExecuteScalar());
-                }
-
-                if (schemaVersion < currentSchemaVersion)
-                {
-                    BackupDatabaseFile(conn);
                     using var stamp = conn.CreateCommand();
-                    stamp.CommandText = $"PRAGMA user_version = {currentSchemaVersion};";
+                    stamp.CommandText = $"PRAGMA user_version = {CurrentSchemaVersion};";
                     stamp.ExecuteNonQuery();
                 }
             }
@@ -172,12 +234,12 @@ CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
         {
             try
             {
-                using var checkpoint = conn.CreateCommand();
-                checkpoint.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
-                checkpoint.ExecuteNonQuery();
-
-                if (File.Exists(_dbPath) && new FileInfo(_dbPath).Length > 0)
-                    File.Copy(_dbPath, _dbPath + ".bak", overwrite: true);
+                var backupPath = _dbPath + ".bak";
+                if (File.Exists(backupPath))
+                    File.Delete(backupPath);
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "VACUUM INTO '" + backupPath.Replace("'", "''") + "';";
+                cmd.ExecuteNonQuery();
             }
             catch
             {
@@ -218,10 +280,10 @@ ORDER BY title COLLATE NOCASE ASC;";
                 using var reader = cmd.ExecuteReader();
                 while (reader.Read())
                 {
-                    var id = reader.GetInt64(0);
-                    var path = reader.GetString(1);
-                    var modified = ParseUtc(reader.GetString(2));
-                    var size = reader.GetInt64(3);
+                    var id = DbLong(reader, 0);
+                    var path = DbStr(reader, 1);
+                    var modified = ParseUtc(DbStr(reader, 2));
+                    var size = DbLong(reader, 3);
                     var art = reader.IsDBNull(4) ? null : reader.GetString(4);
                     map[path] = (id, modified, size, art);
                 }
@@ -277,8 +339,32 @@ ON CONFLICT(file_path) DO UPDATE SET
                 var pRecordingId = cmd.Parameters.Add("$recording_id", SqliteType.Text);
                 var pReleaseId = cmd.Parameters.Add("$release_id", SqliteType.Text);
 
+                using var lookup = conn.CreateCommand();
+                lookup.Transaction = tx;
+                lookup.CommandText = "SELECT id, file_path FROM tracks WHERE file_path = $path COLLATE NOCASE;";
+                var pLookup = lookup.Parameters.Add("$path", SqliteType.Text);
+                using var recase = conn.CreateCommand();
+                recase.Transaction = tx;
+                recase.CommandText = "UPDATE tracks SET file_path = $new_path WHERE id = $id;";
+                var pRecasePath = recase.Parameters.Add("$new_path", SqliteType.Text);
+                var pRecaseId = recase.Parameters.Add("$id", SqliteType.Integer);
+
                 foreach (var t in tracks)
                 {
+                    pLookup.Value = t.FilePath;
+                    using (var reader = lookup.ExecuteReader())
+                    {
+                        if (reader.Read()
+                            && !string.Equals(reader.GetString(1), t.FilePath, StringComparison.Ordinal))
+                        {
+                            var existingId = reader.GetInt64(0);
+                            reader.Close();
+                            pRecasePath.Value = t.FilePath;
+                            pRecaseId.Value = existingId;
+                            recase.ExecuteNonQuery();
+                        }
+                    }
+
                     pPath.Value = t.FilePath;
                     pTitle.Value = t.Title;
                     pArtist.Value = t.Artist;
@@ -310,12 +396,224 @@ ON CONFLICT(file_path) DO UPDATE SET
                 cmd.Transaction = tx;
                 cmd.CommandText = "DELETE FROM tracks WHERE file_path = $path;";
                 var pPath = cmd.Parameters.Add("$path", SqliteType.Text);
+                using var delOverride = conn.CreateCommand();
+                delOverride.Transaction = tx;
+                delOverride.CommandText = "DELETE FROM track_overrides WHERE track_path = $path COLLATE NOCASE;";
+                var pOverridePath = delOverride.Parameters.Add("$path", SqliteType.Text);
                 foreach (var p in paths)
                 {
                     pPath.Value = p;
                     cmd.ExecuteNonQuery();
+                    pOverridePath.Value = p;
+                    delOverride.ExecuteNonQuery();
                 }
                 tx.Commit();
+            }
+        }
+
+        /// <summary>Transfers favorites, play counts, playlist memberships and overrides from
+        /// removed paths to newly added rows carrying the same ISRC or MusicBrainz recording ID,
+        /// so renaming or moving a file inside the library keeps its user data.</summary>
+        public void AdoptRenamedTracks(IReadOnlyList<string> removedPaths)
+        {
+            if (removedPaths.Count == 0)
+                return;
+
+            var removedSet = new HashSet<string>(removedPaths, StringComparer.OrdinalIgnoreCase);
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using var tx = conn.BeginTransaction();
+
+                using var findOld = conn.CreateCommand();
+                findOld.Transaction = tx;
+                findOld.CommandText = "SELECT id, is_favorite, play_count, isrc, musicbrainz_recording_id FROM tracks WHERE file_path = $path COLLATE NOCASE;";
+                var pOldPath = findOld.Parameters.Add("$path", SqliteType.Text);
+
+                using var findNew = conn.CreateCommand();
+                findNew.Transaction = tx;
+                findNew.CommandText = @"SELECT id, file_path, is_favorite, play_count FROM tracks
+WHERE (isrc = $isrc AND $isrc <> '') OR (musicbrainz_recording_id = $rid AND $rid <> '')
+LIMIT 5;";
+                var pIsrc = findNew.Parameters.Add("$isrc", SqliteType.Text);
+                var pRid = findNew.Parameters.Add("$rid", SqliteType.Text);
+
+                using var merge = conn.CreateCommand();
+                merge.Transaction = tx;
+                merge.CommandText = "UPDATE tracks SET is_favorite = $fav, play_count = $plays WHERE id = $id;";
+                var pMergeFav = merge.Parameters.Add("$fav", SqliteType.Integer);
+                var pMergePlays = merge.Parameters.Add("$plays", SqliteType.Integer);
+                var pMergeId = merge.Parameters.Add("$id", SqliteType.Integer);
+
+                foreach (var oldPath in removedPaths)
+                {
+                    long oldId;
+                    bool oldFav;
+                    long oldPlays;
+                    string isrc;
+                    string rid;
+                    pOldPath.Value = oldPath;
+                    using (var r = findOld.ExecuteReader())
+                    {
+                        if (!r.Read())
+                            continue;
+                        oldId = DbLong(r, 0);
+                        oldFav = DbInt(r, 1) == 1;
+                        oldPlays = DbLong(r, 2);
+                        isrc = DbStr(r, 3);
+                        rid = DbStr(r, 4);
+                    }
+                    if (string.IsNullOrWhiteSpace(isrc) && string.IsNullOrWhiteSpace(rid))
+                        continue;
+
+                    pIsrc.Value = isrc;
+                    pRid.Value = rid;
+                    var newId = -1L;
+                    var newPath = string.Empty;
+                    var newFav = false;
+                    var newPlays = 0L;
+                    using (var r = findNew.ExecuteReader())
+                    {
+                        while (r.Read())
+                        {
+                            var candidatePath = DbStr(r, 1);
+                            if (removedSet.Contains(candidatePath))
+                                continue;
+                            newId = DbLong(r, 0);
+                            newPath = candidatePath;
+                            newFav = DbInt(r, 2) == 1;
+                            newPlays = DbLong(r, 3);
+                            break;
+                        }
+                    }
+                    if (newId < 0)
+                        continue;
+
+                    pMergeFav.Value = (oldFav || newFav) ? 1 : 0;
+                    pMergePlays.Value = Math.Max(oldPlays, newPlays);
+                    pMergeId.Value = newId;
+                    merge.ExecuteNonQuery();
+
+                    var affectedPlaylists = new List<long>();
+                    using (var listCmd = conn.CreateCommand())
+                    {
+                        listCmd.Transaction = tx;
+                        listCmd.CommandText = "SELECT playlist_id FROM playlist_tracks WHERE track_id = $tid;";
+                        listCmd.Parameters.AddWithValue("$tid", oldId);
+                        using var r = listCmd.ExecuteReader();
+                        while (r.Read())
+                            affectedPlaylists.Add(DbLong(r, 0));
+                    }
+
+                    using (var dedupe = conn.CreateCommand())
+                    {
+                        dedupe.Transaction = tx;
+                        dedupe.CommandText = "DELETE FROM playlist_tracks WHERE track_id = $new AND playlist_id IN (SELECT playlist_id FROM playlist_tracks WHERE track_id = $old);";
+                        dedupe.Parameters.AddWithValue("$new", newId);
+                        dedupe.Parameters.AddWithValue("$old", oldId);
+                        dedupe.ExecuteNonQuery();
+                    }
+
+                    using (var repoint = conn.CreateCommand())
+                    {
+                        repoint.Transaction = tx;
+                        repoint.CommandText = "UPDATE playlist_tracks SET track_id = $new WHERE track_id = $old;";
+                        repoint.Parameters.AddWithValue("$new", newId);
+                        repoint.Parameters.AddWithValue("$old", oldId);
+                        repoint.ExecuteNonQuery();
+                    }
+
+                    foreach (var playlistId in affectedPlaylists)
+                    {
+                        var orderedIds = new List<long>();
+                        using (var listCmd = conn.CreateCommand())
+                        {
+                            listCmd.Transaction = tx;
+                            listCmd.CommandText = "SELECT track_id FROM playlist_tracks WHERE playlist_id = $pid ORDER BY position ASC, track_id ASC;";
+                            listCmd.Parameters.AddWithValue("$pid", playlistId);
+                            using var r = listCmd.ExecuteReader();
+                            while (r.Read())
+                                orderedIds.Add(DbLong(r, 0));
+                        }
+
+                        using var renumber = conn.CreateCommand();
+                        renumber.Transaction = tx;
+                        renumber.CommandText = "UPDATE playlist_tracks SET position = $pos WHERE playlist_id = $pid AND track_id = $tid;";
+                        var pPos = renumber.Parameters.Add("$pos", SqliteType.Integer);
+                        renumber.Parameters.AddWithValue("$pid", playlistId);
+                        var pTid = renumber.Parameters.Add("$tid", SqliteType.Integer);
+                        for (var i = 0; i < orderedIds.Count; i++)
+                        {
+                            pPos.Value = i;
+                            pTid.Value = orderedIds[i];
+                            renumber.ExecuteNonQuery();
+                        }
+                    }
+
+                    string? overrideTitle = null;
+                    string? overrideArtist = null;
+                    string? overrideAlbum = null;
+                    using (var findOverride = conn.CreateCommand())
+                    {
+                        findOverride.Transaction = tx;
+                        findOverride.CommandText = "SELECT title, artist, album FROM track_overrides WHERE track_path = $path COLLATE NOCASE;";
+                        findOverride.Parameters.AddWithValue("$path", oldPath);
+                        using var r = findOverride.ExecuteReader();
+                        if (r.Read())
+                        {
+                            overrideTitle = DbStr(r, 0);
+                            overrideArtist = DbStr(r, 1);
+                            overrideAlbum = DbStr(r, 2);
+                        }
+                    }
+
+                    if (overrideTitle != null)
+                    {
+                        using var moveOverride = conn.CreateCommand();
+                        moveOverride.Transaction = tx;
+                        moveOverride.CommandText = "INSERT OR REPLACE INTO track_overrides (track_path, title, artist, album) VALUES ($path, $title, $artist, $album);";
+                        moveOverride.Parameters.AddWithValue("$path", newPath);
+                        moveOverride.Parameters.AddWithValue("$title", overrideTitle);
+                        moveOverride.Parameters.AddWithValue("$artist", overrideArtist ?? string.Empty);
+                        moveOverride.Parameters.AddWithValue("$album", overrideAlbum ?? string.Empty);
+                        moveOverride.ExecuteNonQuery();
+                    }
+                }
+
+                tx.Commit();
+            }
+        }
+
+        /// <summary>Deletes every track stored under a folder, and its overrides. Used when the music folder changes.</summary>
+        public int RemoveTracksUnderFolder(string folder, string? exceptFolder = null)
+        {
+            static string PrefixOf(string path) => Path.GetFullPath(path).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+
+            var prefix = PrefixOf(folder);
+            var except = string.IsNullOrWhiteSpace(exceptFolder) ? null : PrefixOf(exceptFolder);
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using var tx = conn.BeginTransaction();
+                var removed = 0;
+
+                foreach (var (table, column) in new[] { ("tracks", "file_path"), ("track_overrides", "track_path") })
+                {
+                    using var del = conn.CreateCommand();
+                    del.Transaction = tx;
+                    del.CommandText = except == null
+                        ? $"DELETE FROM {table} WHERE substr({column}, 1, length($prefix)) COLLATE NOCASE = $prefix;"
+                        : $"DELETE FROM {table} WHERE substr({column}, 1, length($prefix)) COLLATE NOCASE = $prefix AND substr({column}, 1, length($except)) COLLATE NOCASE <> $except;";
+                    del.Parameters.AddWithValue("$prefix", prefix);
+                    if (except != null)
+                        del.Parameters.AddWithValue("$except", except);
+                    var count = del.ExecuteNonQuery();
+                    if (table == "tracks")
+                        removed = count;
+                }
+
+                tx.Commit();
+                return removed;
             }
         }
 
@@ -349,10 +647,10 @@ INSERT INTO play_history (
 VALUES (
     $track_path, $title, $artist, $album, $duration_seconds, $listened_seconds, $played_at_utc
 );";
-                    insert.Parameters.AddWithValue("$track_path", entry.TrackPath);
-                    insert.Parameters.AddWithValue("$title", entry.Title);
-                    insert.Parameters.AddWithValue("$artist", entry.Artist);
-                    insert.Parameters.AddWithValue("$album", entry.Album);
+                    insert.Parameters.AddWithValue("$track_path", entry.TrackPath ?? string.Empty);
+                    insert.Parameters.AddWithValue("$title", entry.Title ?? string.Empty);
+                    insert.Parameters.AddWithValue("$artist", entry.Artist ?? string.Empty);
+                    insert.Parameters.AddWithValue("$album", entry.Album ?? string.Empty);
                     insert.Parameters.AddWithValue("$duration_seconds", entry.DurationSeconds);
                     insert.Parameters.AddWithValue("$listened_seconds", entry.ListenedSeconds);
                     insert.Parameters.AddWithValue("$played_at_utc", FormatUtc(entry.PlayedAtUtc));
@@ -362,8 +660,8 @@ VALUES (
                 using (var update = conn.CreateCommand())
                 {
                     update.Transaction = tx;
-                    update.CommandText = "UPDATE tracks SET play_count = play_count + 1 WHERE file_path = $path;";
-                    update.Parameters.AddWithValue("$path", entry.TrackPath);
+                    update.CommandText = "UPDATE tracks SET play_count = play_count + 1 WHERE file_path = $path COLLATE NOCASE;";
+                    update.Parameters.AddWithValue("$path", entry.TrackPath ?? string.Empty);
                     update.ExecuteNonQuery();
                 }
 
@@ -378,37 +676,36 @@ VALUES (
             {
                 using var conn = OpenConnection();
                 using var cmd = conn.CreateCommand();
-                if (startUtc.HasValue && endUtc.HasValue)
+                var conditions = new List<string>();
+                if (startUtc.HasValue)
                 {
-                    cmd.CommandText = @"
-SELECT id, track_path, title, artist, album, duration_seconds, listened_seconds, played_at_utc
-FROM play_history
-WHERE played_at_utc >= $start AND played_at_utc < $end
-ORDER BY played_at_utc ASC;";
+                    conditions.Add("played_at_utc >= $start");
                     cmd.Parameters.AddWithValue("$start", FormatUtc(startUtc.Value));
+                }
+                if (endUtc.HasValue)
+                {
+                    conditions.Add("played_at_utc < $end");
                     cmd.Parameters.AddWithValue("$end", FormatUtc(endUtc.Value));
                 }
-                else
-                {
-                    cmd.CommandText = @"
+                cmd.CommandText = @"
 SELECT id, track_path, title, artist, album, duration_seconds, listened_seconds, played_at_utc
-FROM play_history
-ORDER BY played_at_utc ASC;";
-                }
+FROM play_history"
+                    + (conditions.Count > 0 ? " WHERE " + string.Join(" AND ", conditions) : string.Empty)
+                    + "\nORDER BY played_at_utc ASC;";
 
                 using var reader = cmd.ExecuteReader();
                 while (reader.Read())
                 {
                     list.Add(new PlayHistoryEntry
                     {
-                        Id = reader.GetInt64(0),
-                        TrackPath = reader.GetString(1),
-                        Title = reader.GetString(2),
-                        Artist = reader.GetString(3),
-                        Album = reader.GetString(4),
-                        DurationSeconds = reader.GetDouble(5),
-                        ListenedSeconds = reader.GetDouble(6),
-                        PlayedAtUtc = ParseUtc(reader.GetString(7))
+                        Id = DbLong(reader, 0),
+                        TrackPath = DbStr(reader, 1),
+                        Title = DbStr(reader, 2),
+                        Artist = DbStr(reader, 3),
+                        Album = DbStr(reader, 4),
+                        DurationSeconds = DbDouble(reader, 5),
+                        ListenedSeconds = DbDouble(reader, 6),
+                        PlayedAtUtc = ParseUtc(DbStr(reader, 7))
                     });
                 }
             }
@@ -433,7 +730,7 @@ LIMIT $limit;";
 
                 using var reader = cmd.ExecuteReader();
                 while (reader.Read())
-                    paths.Add(reader.GetString(0));
+                    paths.Add(DbStr(reader, 0));
             }
             return paths;
         }
@@ -449,8 +746,11 @@ LIMIT $limit;";
                 using var reader = cmd.ExecuteReader();
                 while (reader.Read())
                 {
-                    var dt = ParseUtc(reader.GetString(0)).ToLocalTime();
-                    years.Add(dt.Year);
+                    DateTime dt;
+                    try { dt = ParseUtc(DbStr(reader, 0)).ToLocalTime(); }
+                    catch (ArgumentOutOfRangeException) { continue; }
+                    if (dt.Year >= 1 && dt.Year <= 9998)
+                        years.Add(dt.Year);
                 }
             }
             var list = new List<int>(years);
@@ -477,10 +777,10 @@ ORDER BY p.name COLLATE NOCASE ASC;";
                 {
                     playlists.Add(new Playlist
                     {
-                        Id = reader.GetInt64(0),
-                        Name = reader.GetString(1),
-                        CreatedUtc = ParseUtc(reader.GetString(2)),
-                        TrackCount = reader.GetInt32(3)
+                        Id = DbLong(reader, 0),
+                        Name = DbStr(reader, 1),
+                        CreatedUtc = ParseUtc(DbStr(reader, 2)),
+                        TrackCount = (int)Math.Min(DbLong(reader, 3), int.MaxValue)
                     });
                 }
             }
@@ -497,10 +797,11 @@ ORDER BY p.name COLLATE NOCASE ASC;";
                 cmd.CommandText = @"
 INSERT INTO playlists (name, created_utc) VALUES ($name, $created);
 SELECT last_insert_rowid();";
-                cmd.Parameters.AddWithValue("$name", name.Trim());
+                var trimmedName = name?.Trim() ?? string.Empty;
+                cmd.Parameters.AddWithValue("$name", trimmedName);
                 cmd.Parameters.AddWithValue("$created", FormatUtc(now));
                 var id = Convert.ToInt64(cmd.ExecuteScalar());
-                return new Playlist { Id = id, Name = name.Trim(), CreatedUtc = now, TrackCount = 0 };
+                return new Playlist { Id = id, Name = trimmedName, CreatedUtc = now, TrackCount = 0 };
             }
         }
 
@@ -511,7 +812,7 @@ SELECT last_insert_rowid();";
                 using var conn = OpenConnection();
                 using var cmd = conn.CreateCommand();
                 cmd.CommandText = "UPDATE playlists SET name = $name WHERE id = $id;";
-                cmd.Parameters.AddWithValue("$name", newName.Trim());
+                cmd.Parameters.AddWithValue("$name", newName?.Trim() ?? string.Empty);
                 cmd.Parameters.AddWithValue("$id", playlistId);
                 cmd.ExecuteNonQuery();
             }
@@ -697,16 +998,23 @@ VALUES (
                     using var reader = cmd.ExecuteReader();
                     while (reader.Read())
                     {
-                        state.TrackPaths.Add(reader.GetString(0));
+                        state.TrackPaths.Add(DbStr(reader, 0));
                     }
                 }
-            }
 
-            var raw = GetAllSettings();
-            if (raw.TryGetValue("queue_index", out var idx) && int.TryParse(idx, out var iVal))
-                state.CurrentIndex = iVal;
-            if (raw.TryGetValue("queue_position", out var pos) && double.TryParse(pos, NumberStyles.Float, CultureInfo.InvariantCulture, out var dVal))
-                state.PositionSeconds = Math.Max(0, dVal);
+                using var settingsCmd = conn.CreateCommand();
+                settingsCmd.CommandText = "SELECT key, value FROM settings WHERE key IN ('queue_index', 'queue_position');";
+                using var settingsReader = settingsCmd.ExecuteReader();
+                while (settingsReader.Read())
+                {
+                    var key = DbStr(settingsReader, 0);
+                    var value = DbStr(settingsReader, 1);
+                    if (key == "queue_index" && int.TryParse(value, out var iVal))
+                        state.CurrentIndex = iVal;
+                    else if (key == "queue_position" && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var dVal))
+                        state.PositionSeconds = Math.Max(0, dVal);
+                }
+            }
             return state;
         }
 
@@ -790,7 +1098,7 @@ VALUES (
                 using (var del = conn.CreateCommand())
                 {
                     del.Transaction = tx;
-                    del.CommandText = "DELETE FROM track_overrides WHERE track_path = $path;";
+                    del.CommandText = "DELETE FROM track_overrides WHERE track_path = $path COLLATE NOCASE;";
                     del.Parameters.AddWithValue("$path", trackPath ?? string.Empty);
                     del.ExecuteNonQuery();
                 }
@@ -816,9 +1124,9 @@ VALUES (
             {
                 using var conn = OpenConnection();
                 using var cmd = conn.CreateCommand();
-                cmd.CommandText = "UPDATE tracks SET artwork_path = $art WHERE file_path = $path;";
+                cmd.CommandText = "UPDATE tracks SET artwork_path = $art WHERE file_path = $path COLLATE NOCASE;";
                 cmd.Parameters.AddWithValue("$art", (object?)artworkPath ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("$path", trackPath);
+                cmd.Parameters.AddWithValue("$path", trackPath ?? string.Empty);
                 cmd.ExecuteNonQuery();
             }
         }
@@ -838,19 +1146,28 @@ VALUES (
             lock (_lock)
             {
                 using var conn = OpenConnection();
-                using var cmd = conn.CreateCommand();
-                if (string.IsNullOrEmpty(path))
+                using var tx = conn.BeginTransaction();
+                var key = "artist_image:" + (artist ?? string.Empty);
+
+                using (var del = conn.CreateCommand())
                 {
-                    cmd.CommandText = "DELETE FROM settings WHERE key = $key;";
-                    cmd.Parameters.AddWithValue("$key", "artist_image:" + artist);
+                    del.Transaction = tx;
+                    del.CommandText = "DELETE FROM settings WHERE key = $key COLLATE NOCASE;";
+                    del.Parameters.AddWithValue("$key", key);
+                    del.ExecuteNonQuery();
                 }
-                else
+
+                if (!string.IsNullOrEmpty(path))
                 {
-                    cmd.CommandText = "INSERT INTO settings (key, value) VALUES ($key, $value) ON CONFLICT(key) DO UPDATE SET value = $value;";
-                    cmd.Parameters.AddWithValue("$key", "artist_image:" + artist);
-                    cmd.Parameters.AddWithValue("$value", path);
+                    using var ins = conn.CreateCommand();
+                    ins.Transaction = tx;
+                    ins.CommandText = "INSERT INTO settings (key, value) VALUES ($key, $value);";
+                    ins.Parameters.AddWithValue("$key", key);
+                    ins.Parameters.AddWithValue("$value", path);
+                    ins.ExecuteNonQuery();
                 }
-                cmd.ExecuteNonQuery();
+
+                tx.Commit();
             }
         }
 
@@ -865,7 +1182,7 @@ VALUES (
                 using var reader = cmd.ExecuteReader();
                 while (reader.Read())
                 {
-                    dict[reader.GetString(0)] = reader.IsDBNull(1) ? string.Empty : reader.GetString(1);
+                    dict[DbStr(reader, 0)] = DbStr(reader, 1);
                 }
             }
             return dict;
@@ -880,7 +1197,7 @@ VALUES (
                 cmd.CommandText = "SELECT value FROM settings WHERE key = $key;";
                 cmd.Parameters.AddWithValue("$key", key);
                 var value = cmd.ExecuteScalar();
-                return value == null || value == DBNull.Value ? string.Empty : (string)value;
+                return value as string ?? string.Empty;
             }
         }
 
@@ -911,27 +1228,35 @@ ON CONFLICT(key) DO UPDATE SET value = excluded.value;";
 
         #endregion
 
+        private static string DbStr(SqliteDataReader r, int i) => r.IsDBNull(i) ? string.Empty : r.GetString(i);
+
+        private static long DbLong(SqliteDataReader r, int i) => r.IsDBNull(i) ? 0 : r.GetInt64(i);
+
+        private static int DbInt(SqliteDataReader r, int i) => r.IsDBNull(i) ? 0 : r.GetInt32(i);
+
+        private static double DbDouble(SqliteDataReader r, int i) => r.IsDBNull(i) ? 0 : r.GetDouble(i);
+
         private static Track ReadTrack(SqliteDataReader r)
         {
             return new Track
             {
-                Id = r.GetInt64(0),
-                FilePath = r.GetString(1),
-                Title = r.GetString(2),
-                Artist = r.GetString(3),
-                Album = r.GetString(4),
-                FolderPath = r.GetString(5),
-                TrackNumber = r.GetInt32(6),
-                DurationSeconds = r.GetDouble(7),
-                FileSize = r.GetInt64(8),
-                LastModifiedUtc = ParseUtc(r.GetString(9)),
-                DateAddedUtc = ParseUtc(r.GetString(10)),
+                Id = DbLong(r, 0),
+                FilePath = DbStr(r, 1),
+                Title = DbStr(r, 2),
+                Artist = DbStr(r, 3),
+                Album = DbStr(r, 4),
+                FolderPath = DbStr(r, 5),
+                TrackNumber = DbInt(r, 6),
+                DurationSeconds = DbDouble(r, 7),
+                FileSize = DbLong(r, 8),
+                LastModifiedUtc = ParseUtc(DbStr(r, 9)),
+                DateAddedUtc = ParseUtc(DbStr(r, 10)),
                 ArtworkPath = r.IsDBNull(11) ? null : r.GetString(11),
-                IsFavorite = r.GetInt32(12) == 1,
-                PlayCount = r.GetInt32(13),
-                Isrc = r.IsDBNull(14) ? string.Empty : r.GetString(14),
-                MusicBrainzRecordingId = r.IsDBNull(15) ? string.Empty : r.GetString(15),
-                MusicBrainzReleaseId = r.IsDBNull(16) ? string.Empty : r.GetString(16)
+                IsFavorite = DbInt(r, 12) == 1,
+                PlayCount = DbInt(r, 13),
+                Isrc = DbStr(r, 14),
+                MusicBrainzRecordingId = DbStr(r, 15),
+                MusicBrainzReleaseId = DbStr(r, 16)
             };
         }
 

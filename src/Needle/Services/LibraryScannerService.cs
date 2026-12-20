@@ -110,11 +110,14 @@ namespace Needle.Services
                             .ToList();
 
                         if (removedPaths.Count > 0)
+                        {
+                            _db.AdoptRenamedTracks(removedPaths);
                             _db.DeleteTracksByPaths(removedPaths);
+                        }
                         removedCount = removedPaths.Count;
                     }
 
-                    if (refreshIds)
+                    if (refreshIds && complete)
                         _db.SetSettingValue(backfillKey, "1");
 
                     return (added, updated, removedCount, complete);
@@ -233,7 +236,6 @@ namespace Needle.Services
             try
             {
                 using var tagFile = TagLib.File.Create(filePath);
-                tagsRead = true;
                 var tag = tagFile.Tag;
 
                 if (!string.IsNullOrWhiteSpace(tag.Title))
@@ -252,6 +254,7 @@ namespace Needle.Services
                 isrc = SafeTag(() => tag.ISRC);
                 recordingId = SafeTag(() => tag.MusicBrainzTrackId);
                 releaseId = SafeTag(() => tag.MusicBrainzReleaseId);
+                tagsRead = true;
                 artworkPath = _artwork.ResolveAndCacheArtwork(filePath, tagFile);
             }
             catch
@@ -307,7 +310,9 @@ namespace Needle.Services
 
                 foreach (var dir in subDirs)
                 {
-                    if (!IsReparsePoint(dir))
+                    if (IsReparsePoint(dir))
+                        complete = false;
+                    else
                         stack.Push(dir);
                 }
 
