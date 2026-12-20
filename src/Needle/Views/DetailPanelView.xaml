@@ -46,10 +46,26 @@
                                 AutomationProperties.Name="Open album" Command="{Binding OpenAlbumNamedCommand}" CommandParameter="{Binding CurrentAlbum}" />
                     </StackPanel>
 
-                    <!-- Lyrics -->
-                    <TextBlock Text="LYRICS" Style="{StaticResource Eyebrow}" Margin="0,20,0,6" />
-                    <ItemsControl x:Name="PanelLyricsList" ItemsSource="{Binding Lyrics}" ItemTemplate="{StaticResource LyricLineTemplate}"
-                                  Visibility="{Binding HasLyrics, Converter={StaticResource BoolToVis}}" />
+                    <!-- Lyrics: a short preview window around the active line; the full text lives in the full-screen view -->
+                    <Grid Margin="0,20,0,6">
+                        <TextBlock Text="LYRICS" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" />
+                        <Button Content="Full-screen lyrics" Style="{StaticResource LinkButton}" FontSize="11.5" Foreground="{StaticResource TextTertiary}"
+                                HorizontalAlignment="Right" VerticalAlignment="Center" AutomationProperties.Name="Open full-screen lyrics"
+                                Command="{Binding ToggleNowPlayingCommand}" Visibility="{Binding HasLyrics, Converter={StaticResource BoolToVis}}" />
+                    </Grid>
+                    <ScrollViewer x:Name="PanelLyricsScroller" Height="120" VerticalScrollBarVisibility="Hidden" PanningMode="None"
+                                  PreviewMouseWheel="PanelLyricsScroller_PreviewMouseWheel"
+                                  Visibility="{Binding HasLyrics, Converter={StaticResource BoolToVis}}">
+                        <ScrollViewer.OpacityMask>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="#00000000" Offset="0" />
+                                <GradientStop Color="#FFFFFFFF" Offset="0.28" />
+                                <GradientStop Color="#FFFFFFFF" Offset="0.72" />
+                                <GradientStop Color="#00000000" Offset="1" />
+                            </LinearGradientBrush>
+                        </ScrollViewer.OpacityMask>
+                        <ItemsControl x:Name="PanelLyricsList" ItemsSource="{Binding Lyrics}" ItemTemplate="{StaticResource LyricLineTemplate}" Margin="0,4,0,6" />
+                    </ScrollViewer>
                     <StackPanel Margin="0,4,0,0" Visibility="{Binding HasLyrics, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
                         <TextBlock Text="No lyrics for this track yet. Needle reads .lrc files saved next to the audio, or you can look online — found lyrics are saved on this computer."
                                    Style="{StaticResource Caption}" FontSize="12.5" TextWrapping="Wrap" />

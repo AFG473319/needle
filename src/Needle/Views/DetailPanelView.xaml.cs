@@ -43,18 +43,17 @@ namespace Needle.Views
                 if (PanelLyricsList.ItemContainerGenerator.ContainerFromIndex(index) is not FrameworkElement line)
                     return;
 
-                var top = line.TransformToVisual(PanelScroller).Transform(new Point(0, 0)).Y + PanelScroller.VerticalOffset;
-
-                // Follow the active line only while it is already on screen: yanking the
-                // whole panel back to the lyrics would fight the user browsing Up Next
-                // (or reading the artwork at the top of the panel).
-                if (top < PanelScroller.VerticalOffset - line.ActualHeight
-                    || top > PanelScroller.VerticalOffset + PanelScroller.ViewportHeight)
-                    return;
-
-                PanelScroller.ScrollToVerticalOffset(top - PanelScroller.ViewportHeight / 2 + line.ActualHeight / 2);
+                // The preview window follows the active line on its own; it never moves
+                // the panel itself, so browsing artwork or Up Next is unaffected.
+                var top = line.TransformToVisual(PanelLyricsScroller).Transform(new Point(0, 0)).Y + PanelLyricsScroller.VerticalOffset;
+                PanelLyricsScroller.ScrollToVerticalOffset(top - PanelLyricsScroller.ViewportHeight / 2 + line.ActualHeight / 2);
             }), DispatcherPriority.Background);
         }
+
+        // The panel lyrics are a preview window, not a second full lyrics view:
+        // wheel scrolling must not let the user walk through the whole text here.
+        private void PanelLyricsScroller_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+            => e.Handled = true;
 
         private void PanelQueueList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
