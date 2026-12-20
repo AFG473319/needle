@@ -1,0 +1,262 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:c="clr-namespace:Needle.Controls"
+                    xmlns:conv="clr-namespace:Needle.Converters"
+                    xmlns:m="clr-namespace:Needle.Models">
+
+    <!-- Tiles: square art, two lines of text. Albums also get a play button on hover. -->
+    <DataTemplate x:Key="AlbumTileTemplate" DataType="{x:Type m:AlbumGroup}">
+        <Button Style="{StaticResource TileButton}"
+                Command="{Binding DataContext.OpenAlbumCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                CommandParameter="{Binding}">
+            <StackPanel>
+                <Grid>
+                    <Border Style="{StaticResource CoverTile}" VerticalAlignment="Top">
+                        <Border.Height>
+                            <Binding Path="ActualWidth" RelativeSource="{RelativeSource Self}" Mode="OneWay" />
+                        </Border.Height>
+                        <Grid>
+                            <c:Icon Data="{StaticResource I.Disc}" Width="36" Height="36" StrokeThickness="1.3" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Image Source="{Binding CoverImage}" />
+                            <Border x:Name="Shade" Background="#3D000000" Opacity="0" IsHitTestVisible="False" />
+                        </Grid>
+                    </Border>
+                    <Button x:Name="TilePlay" Style="{StaticResource PlayCircleButton}" Opacity="0"
+                            HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,10,10"
+                            Background="{StaticResource Accent}" Foreground="{StaticResource Ink}"
+                            Tag="{StaticResource I.Play}" c:IconState.Filled="True" ToolTip="Play"
+                            Command="{Binding DataContext.PlayAlbumCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                            CommandParameter="{Binding}" />
+                </Grid>
+                <TextBlock Text="{Binding Album}" FontSize="13.5" Margin="6,10,4,0" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Artist}" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="6,2,4,0" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+        </Button>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                <Setter TargetName="TilePlay" Property="Opacity" Value="1" />
+                <Setter TargetName="Shade" Property="Opacity" Value="1" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <DataTemplate x:Key="ArtistTileTemplate" DataType="{x:Type m:ArtistGroup}">
+        <Button Style="{StaticResource TileButton}"
+                Command="{Binding DataContext.OpenArtistCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                CommandParameter="{Binding}">
+            <StackPanel>
+                <Border VerticalAlignment="Top" CornerRadius="1000" c:CornerClip.IsEnabled="True"
+                        Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1">
+                    <Border.Height>
+                        <Binding Path="ActualWidth" RelativeSource="{RelativeSource Self}" Mode="OneWay" />
+                    </Border.Height>
+                    <TextBlock Text="{Binding Artist, Converter={StaticResource Initials}}" FontFamily="{StaticResource DisplayFont}" FontWeight="Light"
+                               FontSize="56" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <TextBlock Text="{Binding Artist}" FontSize="13.5" Margin="6,10,4,0" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding SummaryText}" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="6,2,4,0" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+        </Button>
+    </DataTemplate>
+
+    <DataTemplate x:Key="ShelfItemTemplate" DataType="{x:Type m:ShelfItem}">
+        <Button Style="{StaticResource TileButton}"
+                Command="{Binding DataContext.OpenShelfItemCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                CommandParameter="{Binding}">
+            <StackPanel>
+                <Border Style="{StaticResource CoverTile}" VerticalAlignment="Top">
+                    <Border.Height>
+                        <Binding Path="ActualWidth" RelativeSource="{RelativeSource Self}" Mode="OneWay" />
+                    </Border.Height>
+                    <Grid>
+                        <c:Icon Data="{StaticResource I.Disc}" Width="36" Height="36" StrokeThickness="1.3" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <Image Source="{Binding Artwork}" />
+                        <Border x:Name="Shade" Background="#3D000000" Opacity="0" IsHitTestVisible="False" />
+                    </Grid>
+                </Border>
+                <TextBlock Text="{Binding Title}" FontSize="13.5" Margin="6,10,4,0" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Subtitle}" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="6,2,4,0" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+        </Button>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                <Setter TargetName="Shade" Property="Opacity" Value="1" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <DataTemplate x:Key="FolderRowTemplate" DataType="{x:Type m:FolderGroup}">
+        <Button Style="{StaticResource GhostButton}" HorizontalContentAlignment="Stretch" Padding="8,6" Margin="0,1"
+                Command="{Binding DataContext.OpenFolderCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                CommandParameter="{Binding}" ToolTip="{Binding FolderPath}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Border Width="46" Height="46" CornerRadius="10" Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1">
+                    <c:Icon Data="{StaticResource I.Folder}" Width="20" Height="20" Foreground="{StaticResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <StackPanel Grid.Column="1" Margin="14,0,12,0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding DisplayName}" FontSize="13.5" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding FolderPath}" FontSize="11.5" Foreground="{StaticResource TextTertiary}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                </StackPanel>
+                <TextBlock Grid.Column="2" Text="{Binding TrackCountText}" FontSize="12.5" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" />
+                <c:Icon Grid.Column="3" Data="{StaticResource I.ChevronRight}" Width="14" Height="14" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" Margin="14,0,4,0" />
+            </Grid>
+        </Button>
+    </DataTemplate>
+
+    <!-- Track row: its number, or a play button on hover, or moving bars while it plays -->
+    <DataTemplate x:Key="TrackRowTemplate" DataType="{x:Type m:Track}">
+        <Grid Height="50">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="34" />
+                <ColumnDefinition Width="44" />
+                <ColumnDefinition Width="*" MinWidth="150" />
+                <ColumnDefinition Width="*" MinWidth="110" />
+                <ColumnDefinition Width="64" />
+                <ColumnDefinition Width="36" />
+            </Grid.ColumnDefinitions>
+
+            <Grid Grid.Column="0" VerticalAlignment="Center">
+                <TextBlock x:Name="RowNumber" Text="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=(ItemsControl.AlternationIndex), Converter={StaticResource RowNumber}}"
+                           FontSize="12.5" Foreground="{StaticResource TextTertiary}" HorizontalAlignment="Center" />
+                <Button x:Name="RowPlay" Style="{StaticResource IconButton}" Width="28" Height="28" Padding="0" Visibility="Hidden"
+                        Tag="{StaticResource I.Play}" c:IconState.Filled="True" Foreground="{StaticResource TextPrimary}" ToolTip="Play"
+                        Command="{Binding DataContext.PlayTrackCommand, RelativeSource={RelativeSource AncestorType=ListView}}"
+                        CommandParameter="{Binding}" />
+                <c:EqualizerBars x:Name="Bars" Visibility="Hidden" Foreground="{StaticResource Accent}" IsPlaying="{Binding IsPlaying}" />
+            </Grid>
+
+            <Border Grid.Column="1" Width="34" Height="34" Style="{StaticResource CoverTile}" VerticalAlignment="Center">
+                <Grid>
+                    <c:Icon Data="{StaticResource I.Note}" Width="15" Height="15" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <Image Source="{Binding Thumbnail}" />
+                </Grid>
+            </Border>
+
+            <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,12,0">
+                <TextBlock x:Name="TitleText" Text="{Binding Title}" FontSize="13.5" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Artist}" FontSize="12" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+            </StackPanel>
+
+            <TextBlock Grid.Column="3" Text="{Binding Album}" FontSize="12.5" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
+            <TextBlock Grid.Column="4" Text="{Binding DurationText}" FontSize="12" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center"
+                       HorizontalAlignment="Right" Margin="0,0,6,0" />
+
+            <Button x:Name="Heart" Grid.Column="5" Style="{StaticResource IconButton}" Width="30" Height="30" Padding="0" Visibility="Hidden"
+                    Tag="{StaticResource I.Heart}" Foreground="{StaticResource TextTertiary}" ToolTip="Favorite"
+                    Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=ListView}}"
+                    CommandParameter="{Binding}" />
+        </Grid>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                <Setter TargetName="Bars" Property="Visibility" Value="Visible" />
+                <Setter TargetName="RowNumber" Property="Visibility" Value="Collapsed" />
+                <Setter TargetName="RowPlay" Property="Visibility" Value="Collapsed" />
+                <Setter TargetName="TitleText" Property="Foreground" Value="{StaticResource Accent}" />
+            </DataTrigger>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True" />
+                    <Condition Binding="{Binding IsPlaying}" Value="False" />
+                </MultiDataTrigger.Conditions>
+                <Setter TargetName="RowNumber" Property="Visibility" Value="Collapsed" />
+                <Setter TargetName="RowPlay" Property="Visibility" Value="Visible" />
+            </MultiDataTrigger>
+            <DataTrigger Binding="{Binding IsFavorite}" Value="True">
+                <Setter TargetName="Heart" Property="Visibility" Value="Visible" />
+                <Setter TargetName="Heart" Property="Foreground" Value="{StaticResource Accent}" />
+                <Setter TargetName="Heart" Property="c:IconState.Filled" Value="True" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                <Setter TargetName="Heart" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <DataTemplate x:Key="QueueRowTemplate" DataType="{x:Type m:Track}">
+        <Grid Height="46">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="42" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="30" />
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Width="32" Height="32" Style="{StaticResource CoverTile}" VerticalAlignment="Center">
+                <Grid>
+                    <c:Icon Data="{StaticResource I.Note}" Width="14" Height="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <Image Source="{Binding Thumbnail}" />
+                </Grid>
+            </Border>
+            <StackPanel Grid.Column="1" Margin="4,0,8,0" VerticalAlignment="Center">
+                <TextBlock x:Name="TitleText" Text="{Binding Title}" FontSize="13" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Artist}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0" />
+            </StackPanel>
+            <Button x:Name="Remove" Grid.Column="2" Style="{StaticResource IconButton}" Width="26" Height="26" Padding="0" Visibility="Hidden"
+                    Tag="{StaticResource I.Close}" ToolTip="Remove from queue"
+                    Command="{Binding DataContext.RemoveFromQueueCommand, RelativeSource={RelativeSource AncestorType=ListView}}"
+                    CommandParameter="{Binding}" />
+        </Grid>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                <Setter TargetName="Remove" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                <Setter TargetName="TitleText" Property="Foreground" Value="{StaticResource Accent}" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <DataTemplate x:Key="LyricLineTemplate" DataType="{x:Type m:LyricLine}">
+        <Button Command="{Binding DataContext.SeekToLyricCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                Cursor="Hand" Focusable="False" Margin="0,3">
+            <Button.Template>
+                <ControlTemplate TargetType="{x:Type Button}">
+                    <ContentPresenter />
+                </ControlTemplate>
+            </Button.Template>
+            <TextBlock Text="{Binding Text}" FontSize="18" TextWrapping="Wrap" Foreground="{StaticResource TextPrimary}">
+                <TextBlock.Style>
+                    <Style TargetType="{x:Type TextBlock}">
+                        <Setter Property="Opacity" Value="0.4" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                <Setter Property="Opacity" Value="1" />
+                                <Setter Property="FontSize" Value="21" />
+                            </DataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsActive}" Value="False" />
+                                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="Opacity" Value="0.8" />
+                            </MultiDataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+        </Button>
+    </DataTemplate>
+
+    <DataTemplate x:Key="RankedItemTemplate" DataType="{x:Type m:RankedItem}">
+        <Grid Height="46" Margin="0,1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="36" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="{Binding Rank}" FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="21" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Title}" FontSize="13.5" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Subtitle}" FontSize="12" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0" />
+            </StackPanel>
+            <TextBlock Grid.Column="2" Text="{Binding PlayCount, Converter={StaticResource CountText}, ConverterParameter=play}" FontSize="12"
+                       Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" Margin="14,0,0,0" />
+        </Grid>
+    </DataTemplate>
+
+</ResourceDictionary>

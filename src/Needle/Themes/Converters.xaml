@@ -1,0 +1,21 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:c="clr-namespace:Needle.Controls"
+                    xmlns:conv="clr-namespace:Needle.Converters">
+
+
+    <!-- Converters -->
+    <conv:BoolToVisibilityConverter x:Key="BoolToVis" />
+    <conv:NullToVisibilityConverter x:Key="NullToVis" />
+    <conv:EnumEqualsConverter x:Key="EnumEquals" />
+    <conv:TimeSecondsConverter x:Key="TimeSec" />
+    <conv:CountToVisibilityConverter x:Key="CountToVis" />
+    <conv:TextEqualsToVisibilityConverter x:Key="TextIs" />
+    <conv:RepeatModeTooltipConverter x:Key="RepeatTooltip" />
+    <conv:BarFractionToWidthConverter x:Key="BarWidth" />
+    <conv:RowNumberConverter x:Key="RowNumber" />
+    <conv:TileWidthConverter x:Key="TileWidth" />
+    <conv:InitialsConverter x:Key="Initials" />
+    <conv:CountTextConverter x:Key="CountText" />
+
+</ResourceDictionary>
