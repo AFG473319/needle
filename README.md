@@ -2,6 +2,20 @@
 
 Fast, lightweight, offline Windows desktop music player built with C#, .NET 8, WPF, and NAudio.
 
+## Screenshots
+
+![Needle home screen](docs/screenshots/home.png)
+
+Home shelves for recently played and recently added music.
+
+![Needle albums view](docs/screenshots/albums.png)
+
+Album covers in a grid; open one to browse its tracks.
+
+![Needle now playing view](docs/screenshots/now-playing.png)
+
+Now Playing with synced `.lrc` lyrics.
+
 ## Features
 
 - **Offline & non-destructive:** Zero telemetry, zero logins, and no network call unless you start one yourself (see *Metadata editing* below). Audio files are never renamed, moved, or deleted, and are modified only if you tick **Also write tags to audio file(s)** in the Edit Info dialog.
@@ -31,7 +45,9 @@ Unsupported or corrupt files are skipped cleanly with a status message instead o
 
 ### GitHub Actions (Windows runner)
 
-Push to `main` or run the **Build Needle** workflow manually from the Actions tab. It restores, compiles, and uploads the portable single-file `Needle.exe` artifact (`Needle-win-x64`).
+Push to `main` or run the **Build Needle** workflow manually from the Actions tab. It restores, compiles, smoke-tests, and uploads both the portable single-file executable (`Needle-win-x64`) and the per-user installer (`Needle-setup-win-x64`, built with Inno Setup from `installer/Needle.iss`).
+
+Pushing a `v*` tag such as `v1.0.0` additionally creates a GitHub Release with both files attached as `Needle-<version>-portable.exe` and `Needle-<version>-setup.exe`.
 
 ### Local (.NET 8 SDK)
 
@@ -41,3 +57,11 @@ dotnet publish src/Needle/Needle.csproj -c Release -r win-x64 --self-contained t
 ```
 
 The resulting `publish/win-x64/Needle.exe` is a single file of about 74 MB and runs portably with no separate .NET runtime installation required.
+
+To build the installer instead (requires [Inno Setup 6](https://jrsoftware.org/isdl.php)):
+
+```powershell
+.\installer\build-installer.ps1
+```
+
+This publishes the app and writes `publish\installer\NeedleSetup.exe`, a per-user installer that needs no administrator rights.
