@@ -347,14 +347,18 @@ namespace Needle.Services
                     if (wantTwoRow != true && el.TryGetProperty("musicResponsiveListItemRenderer", out var responsive))
                     {
                         if (responsive.ValueKind == JsonValueKind.Object)
+                        {
                             into.Add(responsive.Clone());
-                        return;
+                            return;
+                        }
                     }
                     if (wantTwoRow != false && el.TryGetProperty("musicTwoRowItemRenderer", out var two))
                     {
                         if (two.ValueKind == JsonValueKind.Object)
+                        {
                             into.Add(two.Clone());
-                        return;
+                            return;
+                        }
                     }
                     foreach (var prop in el.EnumerateObject())
                         Collect(prop.Value, wantTwoRow, into);

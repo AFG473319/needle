@@ -4,6 +4,8 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -353,17 +355,22 @@ namespace Needle.ViewModels
             {
                 var newFolder = dialog.FolderName;
 
-                if (IsScanning)
-                {
-                    StatusMessage = "Wait for the current scan to finish, then change the folder.";
-                    return;
-                }
+                await WaitForScanToFinishAsync();
 
                 var oldFolder = MusicFolder;
                 var hasOldFolder = !string.IsNullOrWhiteSpace(oldFolder);
-                var sameFolder = hasOldFolder && IsSameFolder(oldFolder!, newFolder);
+                var textualSame = hasOldFolder && TextualSameFolder(oldFolder!, newFolder);
+                var canonicalSame = hasOldFolder && IsSameFolder(oldFolder!, newFolder);
 
-                if (hasOldFolder && !sameFolder)
+                if (canonicalSame && !textualSame)
+                {
+                    // Same physical folder reached through a link: keeping the stored
+                    // textual root avoids re-indexing every file under the alias path.
+                    StatusMessage = "That is already your music folder, reached through a link. Nothing changed.";
+                    return;
+                }
+
+                if (hasOldFolder && !canonicalSame)
                 {
                     var confirm = new Needle.Views.ConfirmDialog(
                         "Change music folder?",
@@ -374,14 +381,24 @@ namespace Needle.ViewModels
                     if (confirm.ShowDialog() != true)
                         return;
 
-                    if (IsScanning)
+                    await WaitForScanToFinishAsync();
+
+                    // One transaction purges the old folder and stores the new one, so a
+                    // crash or failure cannot leave the setting and the library diverged.
+                    try { _db.RemoveTracksUnderFolder(oldFolder!, newFolder, newFolder); }
+                    catch (Exception ex)
                     {
-                        StatusMessage = "Wait for the current scan to finish, then change the folder.";
+                        StatusMessage = $"Could not change the music folder: {ex.Message}";
                         return;
                     }
 
-                    // Persist the new folder before the irreversible purge, so a failed save
-                    // cannot leave the old setting pointing at tracks that are already gone.
+                    _settings.MusicFolder = newFolder;
+                    OnPropertyChanged(nameof(MusicFolder));
+                    UpdatePageState();
+                }
+                else
+                {
+                    // First folder, or the same folder re-picked: persist with a checked save.
                     _settings.MusicFolder = newFolder;
                     try { _db.SaveSettings(_settings); }
                     catch (Exception ex)
@@ -392,21 +409,6 @@ namespace Needle.ViewModels
                     }
                     OnPropertyChanged(nameof(MusicFolder));
                     UpdatePageState();
-
-                    try { _db.RemoveTracksUnderFolder(oldFolder!, newFolder); }
-                    catch (Exception ex)
-                    {
-                        _settings.MusicFolder = oldFolder;
-                        try { _db.SaveSettings(_settings); } catch { }
-                        OnPropertyChanged(nameof(MusicFolder));
-                        UpdatePageState();
-                        StatusMessage = $"Could not remove the old folder from the library: {ex.Message}";
-                        return;
-                    }
-                }
-                else
-                {
-                    MusicFolder = newFolder;
                 }
 
                 _scanner.ConfigureWatcher(MusicFolder, WatchFolderChanges);
@@ -414,7 +416,16 @@ namespace Needle.ViewModels
             }
         }
 
-        private static bool IsSameFolder(string a, string b)
+        private async Task WaitForScanToFinishAsync()
+        {
+            while (IsScanning)
+            {
+                StatusMessage = "Waiting for the current scan to finish…";
+                await Task.Delay(200);
+            }
+        }
+
+        private static bool TextualSameFolder(string a, string b)
         {
             static string Textual(string p)
             {
@@ -422,7 +433,12 @@ namespace Needle.ViewModels
                 catch { return p.TrimEnd('\\', '/'); }
             }
 
-            if (string.Equals(Textual(a), Textual(b), StringComparison.OrdinalIgnoreCase))
+            return string.Equals(Textual(a), Textual(b), StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsSameFolder(string a, string b)
+        {
+            if (TextualSameFolder(a, b))
                 return true;
             return string.Equals(CanonicalFolderPath(a), CanonicalFolderPath(b), StringComparison.OrdinalIgnoreCase);
         }
@@ -432,11 +448,28 @@ namespace Needle.ViewModels
             try
             {
                 var final = new DirectoryInfo(path).ResolveLinkTarget(returnFinalTarget: true);
-                return (final?.FullName ?? path).TrimEnd('\\', '/');
+                return LongFolderPath(final?.FullName ?? path).TrimEnd('\\', '/');
             }
             catch
             {
-                return path.TrimEnd('\\', '/');
+                return LongFolderPath(path).TrimEnd('\\', '/');
+            }
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern int GetLongPathNameW(string shortPath, StringBuilder? longPath, int bufferLength);
+
+        private static string LongFolderPath(string path)
+        {
+            try
+            {
+                var buffer = new StringBuilder(1024);
+                var length = GetLongPathNameW(path, buffer, buffer.Capacity);
+                return length > 0 && length < buffer.Capacity ? buffer.ToString() : path;
+            }
+            catch
+            {
+                return path;
             }
         }
 

@@ -33,7 +33,8 @@ namespace Needle.Services
             {
                 DataSource = _dbPath,
                 Mode = SqliteOpenMode.ReadWriteCreate,
-                Cache = SqliteCacheMode.Shared
+                Cache = SqliteCacheMode.Shared,
+                Pooling = false
             }.ToString();
 
             var dbExisted = File.Exists(_dbPath) && new FileInfo(_dbPath).Length > 0;
@@ -78,6 +79,10 @@ namespace Needle.Services
                     return false;
                 }
 
+                // Pooled handles would keep the live files (or the staged copy) open and
+                // defeat the moves below; our connections are unpooled, this is a belt-and-braces sweep.
+                try { SqliteConnection.ClearAllPools(); } catch { }
+
                 foreach (var suffix in new[] { "", "-wal", "-shm" })
                 {
                     var path = _dbPath + suffix;
@@ -93,16 +98,18 @@ namespace Needle.Services
             }
             catch
             {
-                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
-                try
+                // Roll back each moved-aside file independently, the main database first,
+                // so one locked sidecar cannot strand the whole library without a live DB file.
+                foreach (var (live, broken) in movedAside.OrderBy(m => m.Live == _dbPath ? 0 : 1))
                 {
-                    if (!File.Exists(_dbPath))
+                    try
                     {
-                        for (var i = movedAside.Count - 1; i >= 0; i--)
-                            File.Move(movedAside[i].Broken, movedAside[i].Live);
+                        if (File.Exists(broken))
+                            File.Move(broken, live, overwrite: true);
                     }
+                    catch { }
                 }
-                catch { }
+                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
                 return false;
             }
         }
@@ -114,7 +121,8 @@ namespace Needle.Services
                 var builder = new SqliteConnectionStringBuilder
                 {
                     DataSource = path,
-                    Mode = SqliteOpenMode.ReadOnly
+                    Mode = SqliteOpenMode.ReadOnly,
+                    Pooling = false
                 };
                 using var conn = new SqliteConnection(builder.ToString());
                 conn.Open();
@@ -335,34 +343,32 @@ CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
                 cmd.CommandText = "SELECT track_path, title, artist, album FROM track_overrides WHERE track_path = $path COLLATE UNICASE;";
                 cmd.Parameters.AddWithValue("$path", keeper.Path);
                 using var r = cmd.ExecuteReader();
+                // Capture every override in the group up front, in priority order: the keeper's
+                // own casing, then each duplicate's own casing, then any remaining row. The
+                // in-loop UNICASE deletes below would otherwise destroy later duplicates' rows
+                // before they could be considered.
+                var groupOverrides = new List<(string Path, string[] Values)>();
                 while (r.Read())
+                    groupOverrides.Add((DbStr(r, 0), new[] { DbStr(r, 1), DbStr(r, 2), DbStr(r, 3) }));
+
+                keeperOverride = groupOverrides.FirstOrDefault(o => string.Equals(o.Path, keeper.Path, StringComparison.Ordinal)).Values;
+                if (keeperOverride == null)
                 {
-                    // Only the keeper's own casing counts as the keeper override; other casings are spares.
-                    if (string.Equals(DbStr(r, 0), keeper.Path, StringComparison.Ordinal))
-                        keeperOverride = new[] { DbStr(r, 1), DbStr(r, 2), DbStr(r, 3) };
+                    foreach (var dup in rows.Skip(1))
+                    {
+                        var exact = groupOverrides.FirstOrDefault(o => string.Equals(o.Path, dup.Path, StringComparison.Ordinal));
+                        if (exact.Values != null)
+                        {
+                            spareOverride = exact.Values;
+                            break;
+                        }
+                    }
+                    spareOverride ??= groupOverrides.FirstOrDefault().Values;
                 }
             }
 
             foreach (var dup in rows.Skip(1))
             {
-                if (keeperOverride == null && spareOverride == null)
-                {
-                    using var cmd = conn.CreateCommand();
-                    cmd.Transaction = tx;
-                    cmd.CommandText = "SELECT track_path, title, artist, album FROM track_overrides WHERE track_path = $path COLLATE UNICASE;";
-                    cmd.Parameters.AddWithValue("$path", dup.Path);
-                    using var r = cmd.ExecuteReader();
-                    string[]? fallbackOverride = null;
-                    while (r.Read())
-                    {
-                        var values = new[] { DbStr(r, 1), DbStr(r, 2), DbStr(r, 3) };
-                        if (string.Equals(DbStr(r, 0), dup.Path, StringComparison.Ordinal))
-                            spareOverride = values;
-                        fallbackOverride ??= values;
-                    }
-                    spareOverride ??= fallbackOverride;
-                }
-
                 var affectedPlaylists = new List<long>();
                 using (var listCmd = conn.CreateCommand())
                 {
@@ -553,23 +559,67 @@ ORDER BY title COLLATE UNICASE ASC;";
                 using var conn = OpenConnection();
                 using var tx = conn.BeginTransaction();
 
+                // A legacy case-duplicate twin would collide with the plain UPDATE below;
+                // merge the group first (as UpsertTracks does), then recase the survivor.
+                MergeCaseDuplicateTracks(conn, tx, newPath);
+
+                long effectiveId;
+                using (var findId = conn.CreateCommand())
+                {
+                    findId.Transaction = tx;
+                    findId.CommandText = "SELECT id FROM tracks WHERE file_path = $path COLLATE UNICASE LIMIT 1;";
+                    findId.Parameters.AddWithValue("$path", newPath);
+                    var foundId = findId.ExecuteScalar();
+                    if (foundId == null)
+                        return;
+                    effectiveId = Convert.ToInt64(foundId);
+                }
+
                 using (var upd = conn.CreateCommand())
                 {
                     upd.Transaction = tx;
                     upd.CommandText = "UPDATE tracks SET file_path = $new, folder_path = $folder WHERE id = $id;";
                     upd.Parameters.AddWithValue("$new", newPath);
                     upd.Parameters.AddWithValue("$folder", Path.GetDirectoryName(newPath) ?? string.Empty);
-                    upd.Parameters.AddWithValue("$id", trackId);
+                    upd.Parameters.AddWithValue("$id", effectiveId);
                     upd.ExecuteNonQuery();
                 }
 
-                using (var updOverride = conn.CreateCommand())
+                using (var findOverrides = conn.CreateCommand())
                 {
-                    updOverride.Transaction = tx;
-                    updOverride.CommandText = "UPDATE OR IGNORE track_overrides SET track_path = $new WHERE track_path = $old COLLATE UNICASE;";
-                    updOverride.Parameters.AddWithValue("$new", newPath);
-                    updOverride.Parameters.AddWithValue("$old", oldPath);
-                    updOverride.ExecuteNonQuery();
+                    findOverrides.Transaction = tx;
+                    findOverrides.CommandText = "SELECT track_path, title, artist, album FROM track_overrides WHERE track_path = $old COLLATE UNICASE;";
+                    findOverrides.Parameters.AddWithValue("$old", oldPath);
+                    var casingOverrides = new List<(string Path, string[] Values)>();
+                    using (var ordr = findOverrides.ExecuteReader())
+                    {
+                        while (ordr.Read())
+                            casingOverrides.Add((DbStr(ordr, 0), new[] { DbStr(ordr, 1), DbStr(ordr, 2), DbStr(ordr, 3) }));
+                    }
+
+                    if (casingOverrides.Count > 0)
+                    {
+                        // Collapse any casing variants to the single row stored under the new
+                        // casing (preferring a row already at the new casing), so override
+                        // lookups never depend on scan order between duplicate rows.
+                        var chosen = casingOverrides.FirstOrDefault(o => string.Equals(o.Path, newPath, StringComparison.Ordinal)).Values
+                                     ?? casingOverrides[0].Values;
+
+                        using var delOverride = conn.CreateCommand();
+                        delOverride.Transaction = tx;
+                        delOverride.CommandText = "DELETE FROM track_overrides WHERE track_path = $old COLLATE UNICASE;";
+                        delOverride.Parameters.AddWithValue("$old", oldPath);
+                        delOverride.ExecuteNonQuery();
+
+                        using var insOverride = conn.CreateCommand();
+                        insOverride.Transaction = tx;
+                        insOverride.CommandText = "INSERT INTO track_overrides (track_path, title, artist, album) VALUES ($path, $title, $artist, $album);";
+                        insOverride.Parameters.AddWithValue("$path", newPath);
+                        insOverride.Parameters.AddWithValue("$title", chosen[0]);
+                        insOverride.Parameters.AddWithValue("$artist", chosen[1]);
+                        insOverride.Parameters.AddWithValue("$album", chosen[2]);
+                        insOverride.ExecuteNonQuery();
+                    }
                 }
 
                 foreach (var table in new[] { "queue_items", "play_history" })
@@ -898,12 +948,34 @@ WHERE (TRIM(isrc) COLLATE UNICASE = $isrc AND $isrc <> '') OR (TRIM(musicbrainz_
                     }
                 }
 
+                // Delete the adopted-from rows in the SAME transaction, so a crash between
+                // adoption and the caller's separate delete cannot re-adopt (and re-add
+                // play counts) on the next scan.
+                using (var delTracks = conn.CreateCommand())
+                {
+                    delTracks.Transaction = tx;
+                    delTracks.CommandText = "DELETE FROM tracks WHERE file_path = $path COLLATE UNICASE;";
+                    var pDelPath = delTracks.Parameters.Add("$path", SqliteType.Text);
+                    using var delOverrides = conn.CreateCommand();
+                    delOverrides.Transaction = tx;
+                    delOverrides.CommandText = "DELETE FROM track_overrides WHERE track_path = $path COLLATE UNICASE;";
+                    var pDelOverridePath = delOverrides.Parameters.Add("$path", SqliteType.Text);
+                    foreach (var removedPath in removedPaths)
+                    {
+                        pDelPath.Value = removedPath;
+                        delTracks.ExecuteNonQuery();
+                        pDelOverridePath.Value = removedPath;
+                        delOverrides.ExecuteNonQuery();
+                    }
+                }
+
                 tx.Commit();
             }
         }
 
-        /// <summary>Deletes every track stored under a folder, and its overrides. Used when the music folder changes.</summary>
-        public int RemoveTracksUnderFolder(string folder, string? exceptFolder = null)
+        /// <summary>Deletes every track stored under a folder, and its overrides. Used when the music folder changes.
+        /// When <paramref name="musicFolderSetting"/> is given, the stored music folder is switched in the same transaction.</summary>
+        public int RemoveTracksUnderFolder(string folder, string? exceptFolder = null, string? musicFolderSetting = null)
         {
             static string PrefixOf(string path) => Path.GetFullPath(path).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
 
@@ -914,6 +986,27 @@ WHERE (TRIM(isrc) COLLATE UNICASE = $isrc AND $isrc <> '') OR (TRIM(musicbrainz_
                 using var conn = OpenConnection();
                 using var tx = conn.BeginTransaction();
                 var removed = 0;
+
+                // Remember which queue entry is current before rows are deleted, so the
+                // saved queue_index can be repointed at the same track afterwards.
+                var queuePaths = new List<string>();
+                var savedQueueIndex = -1;
+                using (var qCmd = conn.CreateCommand())
+                {
+                    qCmd.Transaction = tx;
+                    qCmd.CommandText = "SELECT track_path FROM queue_items ORDER BY position ASC;";
+                    using var qr = qCmd.ExecuteReader();
+                    while (qr.Read())
+                        queuePaths.Add(DbStr(qr, 0));
+                }
+                using (var sCmd = conn.CreateCommand())
+                {
+                    sCmd.Transaction = tx;
+                    sCmd.CommandText = "SELECT value FROM settings WHERE key = 'queue_index';";
+                    if (sCmd.ExecuteScalar() is string rawIndex && int.TryParse(rawIndex, out var parsedIndex))
+                        savedQueueIndex = parsedIndex;
+                }
+                var currentQueuePath = savedQueueIndex >= 0 && savedQueueIndex < queuePaths.Count ? queuePaths[savedQueueIndex] : null;
 
                 foreach (var (table, column) in new[] { ("tracks", "file_path"), ("track_overrides", "track_path"), ("queue_items", "track_path") })
                 {
@@ -929,6 +1022,30 @@ WHERE (TRIM(isrc) COLLATE UNICASE = $isrc AND $isrc <> '') OR (TRIM(musicbrainz_
                     if (table == "tracks")
                         removed = count;
                 }
+
+                if (currentQueuePath != null)
+                {
+                    var remainingQueuePaths = new List<string>();
+                    using (var qCmd = conn.CreateCommand())
+                    {
+                        qCmd.Transaction = tx;
+                        qCmd.CommandText = "SELECT track_path FROM queue_items ORDER BY position ASC;";
+                        using var qr = qCmd.ExecuteReader();
+                        while (qr.Read())
+                            remainingQueuePaths.Add(DbStr(qr, 0));
+                    }
+
+                    var newQueueIndex = remainingQueuePaths.FindIndex(p => string.Equals(p, currentQueuePath, StringComparison.OrdinalIgnoreCase));
+                    if (newQueueIndex < 0)
+                    {
+                        newQueueIndex = 0;
+                        UpsertSettingInTx(conn, tx, "queue_position", "0");
+                    }
+                    UpsertSettingInTx(conn, tx, "queue_index", newQueueIndex.ToString(CultureInfo.InvariantCulture));
+                }
+
+                if (musicFolderSetting != null)
+                    UpsertSettingInTx(conn, tx, "music_folder", musicFolderSetting);
 
                 tx.Commit();
                 return removed;

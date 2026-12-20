@@ -316,7 +316,11 @@ namespace Needle.ViewModels
                 IsPlaying = false;
                 _loadFailureStreak++;
                 if (autoPlay && _loadFailureStreak < Math.Max(1, QueueTracks.Count))
-                    SafeBeginInvoke(() => SkipAfterLoadFailure());
+                {
+                    var failedLoadGeneration = _trackLoadGeneration;
+                    var failureStopGeneration = _stopGeneration;
+                    SafeBeginInvoke(() => SkipAfterLoadFailure(failedLoadGeneration, failureStopGeneration));
+                }
             }
 
             SaveQueueState();
@@ -343,8 +347,17 @@ namespace Needle.ViewModels
 
             if (_player.IsPlaying)
             {
+                unchecked { _stopGeneration++; }
                 _player.Pause();
                 _history.NotifyPaused();
+            }
+            else if (IsPlaying)
+            {
+                // The device already ended the track but its end callback is still queued;
+                // treat this as a pause so the queued callback cannot advance past it.
+                unchecked { _stopGeneration++; }
+                _player.Pause();
+                IsPlaying = false;
             }
             else
             {
@@ -364,9 +377,9 @@ namespace Needle.ViewModels
 
         public void Pause()
         {
+            unchecked { _stopGeneration++; }
             if (_player.IsPlaying)
             {
-                unchecked { _stopGeneration++; }
                 _player.Pause();
                 _history.NotifyPaused();
             }
@@ -385,10 +398,17 @@ namespace Needle.ViewModels
         public void SkipNext(bool isAutoAdvance) => SkipNextCore(isAutoAdvance, consumeSleepTimer: true);
 
         // A track that could not be loaded is skipped with auto-advance semantics (so shuffle
-        // respects Repeat Off at the end of the queue) without spending the sleep timer.
-        private void SkipAfterLoadFailure() => SkipNextCore(isAutoAdvance: true, consumeSleepTimer: false);
+        // respects Repeat Off at the end of the queue) without spending the sleep timer and
+        // without repeating the broken track under Repeat One. Skipped entirely when a newer
+        // load, stop, or pause has superseded the failure that queued it.
+        private void SkipAfterLoadFailure(int loadGeneration, int stopGeneration)
+        {
+            if (loadGeneration != _trackLoadGeneration || stopGeneration != _stopGeneration)
+                return;
+            SkipNextCore(isAutoAdvance: true, consumeSleepTimer: false, ignoreRepeatOne: true);
+        }
 
-        private void SkipNextCore(bool isAutoAdvance, bool consumeSleepTimer)
+        private void SkipNextCore(bool isAutoAdvance, bool consumeSleepTimer, bool ignoreRepeatOne = false)
         {
             if (consumeSleepTimer && isAutoAdvance && _sleepTimer.ConsumeEndOfTrack())
             {
@@ -400,7 +420,7 @@ namespace Needle.ViewModels
             }
 
             _history.Flush();
-            var next = _queue.Next(isAutoAdvance);
+            var next = _queue.Next(isAutoAdvance, ignoreRepeatOne);
             if (next != null)
             {
                 LoadAndPlay(next, 0, autoPlay: true);
@@ -628,8 +648,16 @@ namespace Needle.ViewModels
 
             if (restored.Count == 0) return;
             var idx = restoredFrom.IndexOf(state.CurrentIndex);
-            if (idx < 0)
-                idx = Math.Clamp(state.CurrentIndex, 0, restored.Count - 1);
+            var exactCurrent = idx >= 0;
+            if (!exactCurrent)
+            {
+                // The saved current track is gone: resume at its successor (or the last
+                // surviving entry), from the start rather than the saved position.
+                idx = restoredFrom.FindIndex(i => i > state.CurrentIndex);
+                if (idx < 0)
+                    idx = restored.Count - 1;
+            }
+            var resumePosition = exactCurrent ? state.PositionSeconds : 0;
             _queue.SetQueue(restored, idx);
             SyncQueueObservable();
 
@@ -639,10 +667,10 @@ namespace Needle.ViewModels
                 MarkPlayingTrack(track);
                 CurrentTrack = track;
                 CurrentArtwork = _artwork.LoadImage(track.ArtworkPath, 600);
-                PositionSeconds = state.PositionSeconds;
+                PositionSeconds = resumePosition;
                 DurationSeconds = track.DurationSeconds;
                 LoadLyrics(track);
-                _player.Load(track.FilePath, state.PositionSeconds, autoPlay: false);
+                _player.Load(track.FilePath, resumePosition, autoPlay: false);
             }
         }
 

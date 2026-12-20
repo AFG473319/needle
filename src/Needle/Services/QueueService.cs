@@ -205,11 +205,11 @@ namespace Needle.Services
             return _items[_currentIndex];
         }
 
-        public Track? Next(bool isAutoAdvance)
+        public Track? Next(bool isAutoAdvance, bool ignoreRepeatOne = false)
         {
             if (_items.Count == 0) return null;
 
-            if (isAutoAdvance && _repeatMode == RepeatMode.One && _currentIndex >= 0)
+            if (isAutoAdvance && !ignoreRepeatOne && _repeatMode == RepeatMode.One && _currentIndex >= 0)
                 return _items[_currentIndex];
 
             if (_isShuffle)
