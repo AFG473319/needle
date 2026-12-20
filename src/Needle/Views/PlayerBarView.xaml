@@ -31,6 +31,20 @@
             </Style.Triggers>
         </Style>
 
+        <Style x:Key="DetailPanelButton" TargetType="{x:Type Button}" BasedOn="{StaticResource IconButton}">
+            <Setter Property="Tag" Value="{StaticResource I.PanelRight}" />
+            <Setter Property="ToolTip" Value="Now playing panel" />
+            <Setter Property="AutomationProperties.Name" Value="Now playing panel" />
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Padding" Value="0" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsDetailPanelOpen}" Value="True">
+                    <Setter Property="Foreground" Value="{StaticResource Accent}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
         <Style x:Key="VolumeButton" TargetType="{x:Type Button}" BasedOn="{StaticResource IconButton}">
             <Setter Property="Tag" Value="{StaticResource I.VolumeHigh}" />
             <Setter Property="ToolTip" Value="Mute (M)" />
@@ -130,6 +144,8 @@
 
                 <!-- Queue, sleep timer, volume, now playing -->
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource DetailPanelButton}" Command="{Binding ToggleDetailPanelCommand}" Margin="0,0,2,0" VerticalAlignment="Center" />
+
                     <Button x:Name="QueueButton" Style="{StaticResource IconButton}" Tag="{StaticResource I.Queue}" ToolTip="Up next" AutomationProperties.Name="Up next" Margin="0,0,2,0"
                             PreviewMouseLeftButtonDown="QueueButton_PreviewMouseLeftButtonDown" Click="QueueButton_Click" />
 

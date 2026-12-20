@@ -38,6 +38,7 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
             <v:SidebarView Grid.Column="0" />
@@ -58,8 +59,11 @@
                 </Grid>
             </DockPanel>
 
-            <!-- Now Playing covers the sidebar and the page underneath -->
-            <v:NowPlayingView Grid.Column="0" Grid.ColumnSpan="2" />
+            <!-- Right-hand detail panel: current track, lyrics, up next -->
+            <v:DetailPanelView Grid.Column="2" />
+
+            <!-- Now Playing covers the sidebar, the page and the panel underneath -->
+            <v:NowPlayingView Grid.Column="0" Grid.ColumnSpan="3" />
         </Grid>
 
         <!-- Transport, queue, volume -->

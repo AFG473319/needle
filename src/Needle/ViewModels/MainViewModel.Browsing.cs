@@ -111,6 +111,15 @@ namespace Needle.ViewModels
             set => SetProperty(ref _isQueueOpen, value);
         }
 
+        private bool _isDetailPanelOpen;
+
+        /// <summary>The right-hand panel with the current track, its lyrics and what is up next (session-only, like Spotify's).</summary>
+        public bool IsDetailPanelOpen
+        {
+            get => _isDetailPanelOpen;
+            set => SetProperty(ref _isDetailPanelOpen, value);
+        }
+
         public string Greeting
         {
             get

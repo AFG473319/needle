@@ -31,6 +31,7 @@
     <PathGeometry x:Key="I.Heart" Figures="M12,20 C10.1,18.3 3.5,13.3 3.5,8.9 C3.5,6.2 5.6,4.1 8.1,4.1 C9.7,4.1 11.2,5 12,6.3 C12.8,5 14.3,4.1 15.9,4.1 C18.4,4.1 20.5,6.2 20.5,8.9 C20.5,13.3 13.9,18.3 12,20 Z" />
     <PathGeometry x:Key="I.List" Figures="M4.5,6.5 H19.5 M4.5,12 H19.5 M4.5,17.5 H12.5" />
     <PathGeometry x:Key="I.Queue" Figures="M4.5,5.5 H19.5 M4.5,10.5 H15 M4.5,15.5 H11.5 M15.5,13.5 V21 L21,17.25 Z" />
+    <PathGeometry x:Key="I.PanelRight" Figures="M4.5,4.5 H19.5 C20.05,4.5 20.5,4.95 20.5,5.5 V18.5 C20.5,19.05 20.05,19.5 19.5,19.5 H4.5 C3.95,19.5 3.5,19.05 3.5,18.5 V5.5 C3.5,4.95 3.95,4.5 4.5,4.5 Z M14.5,4.5 V19.5" />
     <PathGeometry x:Key="I.PlayNext" Figures="M4.5,6 H19.5 M4.5,11 H15 M4.5,16 H11.5 M14.5,13.5 L20.5,17.25 L14.5,21 Z" />
     <PathGeometry x:Key="I.AddToQueue" Figures="M4.5,6 H19.5 M4.5,11 H15 M4.5,16 H11.5 M17,13.5 V20.5 M13.5,17 H20.5" />
     <PathGeometry x:Key="I.Sparkle" Figures="M12,3 C12.9,8 15.5,10.9 21,12 C15.5,13.1 12.9,16 12,21 C11.1,16 8.5,13.1 3,12 C8.5,10.9 11.1,8 12,3 Z" />

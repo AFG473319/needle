@@ -451,6 +451,12 @@ namespace Needle.Views
                 return true;
             }
 
+            if (_vm.IsDetailPanelOpen)
+            {
+                _vm.IsDetailPanelOpen = false;
+                return true;
+            }
+
             if (_vm.IsSearching)
             {
                 _vm.SearchQuery = string.Empty;
