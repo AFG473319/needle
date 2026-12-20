@@ -1,0 +1,188 @@
+<UserControl x:Class="Needle.Views.Pages.ListPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:Needle.Controls"
+             xmlns:m="clr-namespace:Needle.Models"
+             Style="{StaticResource PageHost}" Visibility="{Binding ShowListPage, Converter={StaticResource BoolToVis}}">
+
+    <!-- List page: header, actions, then the tracks -->
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Margin="28,12,28,0" Height="150" Visibility="{Binding IsSearching, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Grid Width="140" Height="140" VerticalAlignment="Bottom">
+                <!-- Album cover -->
+                <Border Visibility="{Binding PageTile, Converter={StaticResource TextIs}, ConverterParameter=cover}">
+                    <Border.Effect>
+                        <DropShadowEffect BlurRadius="26" ShadowDepth="6" Opacity="0.5" RenderingBias="Performance" />
+                    </Border.Effect>
+                    <Border Style="{StaticResource CoverTile}">
+                        <Grid>
+                            <c:Icon Data="{StaticResource I.DiscLarge}" Width="46" Height="46" StrokeThickness="1.2" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Image Source="{Binding PageArtwork}" />
+                        </Grid>
+                    </Border>
+                </Border>
+
+                <!-- Playlist: a 2x2 mosaic of its covers -->
+                <Border Style="{StaticResource CoverTile}" Background="{StaticResource BgSidebar}" Padding="1"
+                        Visibility="{Binding PageTile, Converter={StaticResource TextIs}, ConverterParameter=mosaic}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition />
+                            <RowDefinition />
+                        </Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition />
+                            <ColumnDefinition />
+                        </Grid.ColumnDefinitions>
+                        <Image Source="{Binding PlaylistCovers[0]}" Margin="0,0,1,1" />
+                        <Image Grid.Column="1" Source="{Binding PlaylistCovers[1]}" Margin="0,0,0,1" />
+                        <Image Grid.Row="1" Source="{Binding PlaylistCovers[2]}" Margin="0,1,1,0" />
+                        <Image Grid.Row="1" Grid.Column="1" Source="{Binding PlaylistCovers[3]}" Margin="0,1,0,0" />
+                    </Grid>
+                </Border>
+
+                <!-- Artist: initials on a disc -->
+                <Border Visibility="{Binding PageTile, Converter={StaticResource TextIs}, ConverterParameter=initials}">
+                    <Border.Effect>
+                        <DropShadowEffect BlurRadius="26" ShadowDepth="6" Opacity="0.5" RenderingBias="Performance" />
+                    </Border.Effect>
+                    <Border Width="140" Height="140" CornerRadius="70" c:CornerClip.IsEnabled="True"
+                            Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1">
+                        <TextBlock Text="{Binding SelectedArtist.Artist, Converter={StaticResource Initials}}" FontFamily="{StaticResource DisplayFont}" FontWeight="Light"
+                                   FontSize="56" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                </Border>
+
+                <!-- Everything else: a warm tile with one glyph -->
+                <Border x:Name="GlyphTile" Width="140" Height="140" CornerRadius="8">
+                    <Border.Style>
+                        <Style TargetType="{x:Type Border}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Setter Property="Background">
+                                <Setter.Value>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                        <GradientStop Color="{StaticResource BgElevatedColor}" Offset="0" />
+                                        <GradientStop Color="{StaticResource BgActiveColor}" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Setter.Value>
+                            </Setter>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding PageTile}" Value="disc">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding PageTile}" Value="heart">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding PageTile}" Value="folder">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding PageTile}" Value="playlist">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <Grid>
+                        <c:Icon Data="{StaticResource I.DiscLarge}" Width="60" Height="60" StrokeThickness="1.1" Foreground="{StaticResource Accent}"
+                                HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding PageTile, Converter={StaticResource TextIs}, ConverterParameter=disc}" />
+                        <c:Icon Data="{StaticResource I.Heart}" Width="60" Height="60" StrokeThickness="1.1" Foreground="{StaticResource Accent}" c:IconState.Filled="True"
+                                HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding PageTile, Converter={StaticResource TextIs}, ConverterParameter=heart}" />
+                        <c:Icon Data="{StaticResource I.Folder}" Width="60" Height="60" StrokeThickness="1.1" Foreground="{StaticResource Accent}"
+                                HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding PageTile, Converter={StaticResource TextIs}, ConverterParameter=folder}" />
+                        <c:Icon Data="{StaticResource I.PlaylistPlus}" Width="60" Height="60" StrokeThickness="1.1" Foreground="{StaticResource Accent}"
+                                HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding PageTile, Converter={StaticResource TextIs}, ConverterParameter=playlist}" />
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <Grid Grid.Column="1" Margin="26,0,0,0">
+                <StackPanel VerticalAlignment="Top" Margin="0,2,0,0">
+                <TextBlock Text="{Binding PageEyebrow}" Style="{StaticResource Eyebrow}" />
+                <TextBlock Text="{Binding PageTitle}" Style="{StaticResource PageTitle}" FontSize="32" TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding PageTitle}" Margin="0,4,0,0" />
+                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                    <Button Content="{Binding PageArtist}" Style="{StaticResource GhostButton}" Padding="2,3" MinHeight="0" FontSize="14" Margin="-2,0,0,0"
+                            Foreground="{StaticResource TextSecondary}"
+                            Command="{Binding OpenArtistNamedCommand}" CommandParameter="{Binding PageArtist}"
+                            Visibility="{Binding PageArtist, Converter={StaticResource NullToVis}}" />
+                    <TextBlock Text="·" FontSize="14" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" Margin="6,0"
+                               Visibility="{Binding PageArtist, Converter={StaticResource NullToVis}}" />
+                    <TextBlock Text="{Binding PageSubtitle}" Style="{StaticResource Caption}" FontSize="14" VerticalAlignment="Center" />
+                </StackPanel>
+                </StackPanel>
+
+                <!-- Actions -->
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
+                    <Button Style="{StaticResource PlayCircleButton}" Width="46" Height="46" Background="{StaticResource Accent}" Foreground="{StaticResource Ink}"
+                            Tag="{StaticResource I.Play}" c:IconState.Filled="True" ToolTip="Play" AutomationProperties.Name="Play" Command="{Binding PlayAllDisplayedCommand}" />
+                    <Button Style="{StaticResource IconButton}" Tag="{StaticResource I.Shuffle}" ToolTip="Shuffle" AutomationProperties.Name="Shuffle"
+                            Command="{Binding ShufflePlayDisplayedCommand}" Margin="8,0,0,0" />
+                    <Button x:Name="PageMoreButton" Style="{StaticResource IconButton}" c:IconState.Filled="True" Tag="{StaticResource I.More}" ToolTip="More" AutomationProperties.Name="More"
+                            Click="PageMoreButton_Click" Visibility="{Binding ShowPageMore, Converter={StaticResource BoolToVis}}" />
+                </StackPanel>
+            </Grid>
+        </Grid>
+
+        <!-- Header while searching -->
+        <Grid Margin="26,16,28,14" Visibility="{Binding IsSearching, Converter={StaticResource BoolToVis}}">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <c:Icon Data="{StaticResource I.Search}" Width="22" Height="22" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding PageTitle}" FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="28" VerticalAlignment="Center" Margin="14,0,0,0" />
+                <TextBlock Text="{Binding PageSubtitle}" Style="{StaticResource Caption}" FontSize="13.5" VerticalAlignment="Center" Margin="14,0,0,3" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Button Style="{StaticResource PlayCircleButton}" Width="44" Height="44" Background="{StaticResource Accent}" Foreground="{StaticResource Ink}"
+                        Tag="{StaticResource I.Play}" c:IconState.Filled="True" ToolTip="Play results" AutomationProperties.Name="Play" Command="{Binding PlayAllDisplayedCommand}" />
+                <Button Style="{StaticResource IconButton}" Tag="{StaticResource I.Shuffle}" ToolTip="Shuffle" AutomationProperties.Name="Shuffle"
+                        Command="{Binding ShufflePlayDisplayedCommand}" Margin="8,0,0,0" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Column headings, aligned with the rows below -->
+        <Grid Grid.Row="1" Margin="20,14,18,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Grid Height="28" Margin="8,0,10,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="34" />
+                    <ColumnDefinition Width="44" />
+                    <ColumnDefinition Width="*" MinWidth="150" />
+                    <ColumnDefinition Width="*" MinWidth="110" />
+                    <ColumnDefinition Width="64" />
+                    <ColumnDefinition Width="36" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="#" Style="{StaticResource ListHeader}" HorizontalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="TITLE" Style="{StaticResource ListHeader}" />
+                <TextBlock Grid.Column="3" Text="ALBUM" Style="{StaticResource ListHeader}" />
+                <c:Icon Grid.Column="4" Data="{StaticResource I.Clock}" Width="13" Height="13" Foreground="{StaticResource TextTertiary}"
+                        HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,20,0" />
+            </Grid>
+
+            <ListView x:Name="TrackList" Grid.Row="1" ItemsSource="{Binding DisplayedTracks}" ItemTemplate="{StaticResource TrackRowTemplate}"
+                      SelectionMode="Extended" AlternationCount="{Binding DisplayedTracks.Count}"
+                      VirtualizingPanel.ScrollUnit="Pixel" BorderThickness="0" Background="Transparent"
+                      MouseDoubleClick="TrackList_MouseDoubleClick" PreviewKeyDown="TrackList_PreviewKeyDown"
+                      ContextMenuOpening="TrackList_ContextMenuOpening" />
+
+            <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,-30,0,0"
+                        Visibility="{Binding DisplayedTracks.Count, Converter={StaticResource CountToVis}, ConverterParameter=invert}">
+                <c:Icon Data="{StaticResource I.Note}" Width="40" Height="40" StrokeThickness="1.2" Foreground="{StaticResource TextTertiary}" HorizontalAlignment="Center" />
+                <TextBlock Text="{Binding EmptyListTitle}" FontFamily="{StaticResource DisplayFont}" FontSize="20" TextAlignment="Center" Margin="0,16,0,0" />
+                <TextBlock Text="{Binding EmptyListMessage}" Style="{StaticResource EmptyHint}" Margin="0,6,0,0" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+
+</UserControl>

@@ -1,0 +1,18 @@
+<UserControl x:Class="Needle.Views.Pages.PlaylistsHomePage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:Needle.Controls"
+             xmlns:m="clr-namespace:Needle.Models"
+             Style="{StaticResource PageHost}" Visibility="{Binding ShowPlaylistsHome, Converter={StaticResource BoolToVis}}">
+
+    <!-- Playlists page with nothing open -->
+    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+        <Border Width="86" Height="86" CornerRadius="14" Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" HorizontalAlignment="Center">
+            <c:Icon Data="{StaticResource I.PlaylistPlus}" Width="38" Height="38" StrokeThickness="1.3" Foreground="{StaticResource TextTertiary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+        <TextBlock Text="No playlists yet" FontFamily="{StaticResource DisplayFont}" FontSize="22" TextAlignment="Center" Margin="0,20,0,0" />
+        <TextBlock Text="Playlists keep albums, moods and road trips in order. They live on this computer only." Style="{StaticResource EmptyHint}" Margin="0,8,0,0" />
+        <Button Content="New playlist" Tag="{StaticResource I.Plus}" Style="{StaticResource PrimaryButton}" Margin="0,22,0,0" HorizontalAlignment="Center" Command="{Binding CreatePlaylistCommand}" />
+    </StackPanel>
+
+</UserControl>

@@ -1,0 +1,127 @@
+<UserControl x:Class="Needle.Views.Pages.WrappedPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:Needle.Controls"
+             xmlns:m="clr-namespace:Needle.Models"
+             Style="{StaticResource PageHost}" Visibility="{Binding ShowWrapped, Converter={StaticResource BoolToVis}}">
+    <UserControl.Resources>
+        <!-- Month / Year switch on the Wrapped page -->
+        <Style x:Key="SegmentButton" TargetType="{x:Type RadioButton}">
+            <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Padding" Value="16,0" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type RadioButton}">
+                        <Border x:Name="Pill" Background="Transparent" CornerRadius="7" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Pill" Property="Background" Value="{StaticResource BgElevated}" />
+                                <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <!-- Wrapped -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="28,4,28,32" MaxWidth="1040" HorizontalAlignment="Left">
+
+            <Grid>
+                <StackPanel>
+                    <TextBlock Text="Wrapped" Style="{StaticResource PageTitle}" FontSize="30" />
+                    <TextBlock Text="Your listening, in review. All of it counted on this computer." Style="{StaticResource Caption}" FontSize="13" Margin="0,6,0,0" />
+                </StackPanel>
+                <Button Content="Export card" Tag="{StaticResource I.Download}" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Right" VerticalAlignment="Top"
+                        Command="{Binding ExportWrappedPngCommand}" Margin="0,4,0,0" />
+            </Grid>
+
+            <!-- Range -->
+            <Border Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" CornerRadius="10" Padding="6" HorizontalAlignment="Left" Margin="0,22,0,0">
+                <StackPanel Orientation="Horizontal">
+                    <Border Background="{StaticResource BgBase}" CornerRadius="7" Padding="3">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton Style="{StaticResource SegmentButton}" Content="Monthly" GroupName="WrappedRange" Click="WrappedMonthly_Click"
+                                         IsChecked="{Binding WrappedRangeType, Converter={StaticResource EnumEquals}, ConverterParameter=Month, Mode=OneWay}" />
+                            <RadioButton Style="{StaticResource SegmentButton}" Content="Yearly" GroupName="WrappedRange" Click="WrappedYearly_Click"
+                                         IsChecked="{Binding WrappedRangeType, Converter={StaticResource EnumEquals}, ConverterParameter=Year, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                    <ComboBox ItemsSource="{Binding AvailableYears}" SelectedItem="{Binding WrappedYear}" Width="104" Margin="8,0,0,0" ToolTip="Year" />
+                    <ComboBox ItemsSource="{Binding MonthNames}" SelectedIndex="{Binding WrappedMonthIndex}" Width="132" Margin="6,0,0,0" ToolTip="Month"
+                              Visibility="{Binding IsWrappedMonth, Converter={StaticResource BoolToVis}}" />
+                </StackPanel>
+            </Border>
+
+            <!-- Report -->
+            <StackPanel Margin="0,26,0,0" Visibility="{Binding WrappedReport.HasData, Converter={StaticResource BoolToVis}}">
+                <Border Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" CornerRadius="14" Padding="28,24">
+                    <StackPanel>
+                        <TextBlock Text="{Binding WrappedReport.PeriodLabel}" Style="{StaticResource Eyebrow}" />
+                        <TextBlock Text="{Binding WrappedReport.TotalTimeFormatted}" FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="64"
+                                   Foreground="{StaticResource Accent}" Margin="0,8,0,-4" />
+                        <TextBlock Text="listened" Style="{StaticResource Caption}" FontSize="14.5" />
+                        <Grid Margin="0,26,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="{Binding WrappedReport.TotalPlays, Converter={StaticResource CountText}, ConverterParameter=play}" FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="26" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="total plays" Style="{StaticResource Caption}" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="{Binding WrappedReport.StreakLabel}" FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="26" />
+                                <TextBlock Text="longest streak" Style="{StaticResource Caption}" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{Binding WrappedReport.TopDayLabel}" FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="26" />
+                                <TextBlock Text="favorite day" Style="{StaticResource Caption}" Margin="0,2,0,0" />
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <Grid Margin="0,24,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,28,0">
+                        <TextBlock Text="TOP TRACKS" Style="{StaticResource Eyebrow}" />
+                        <ItemsControl ItemsSource="{Binding WrappedReport.TopTracks}" ItemTemplate="{StaticResource RankedItemTemplate}" Margin="0,10,0,0" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Margin="0,0,28,0">
+                        <TextBlock Text="TOP ARTISTS" Style="{StaticResource Eyebrow}" />
+                        <ItemsControl ItemsSource="{Binding WrappedReport.TopArtists}" ItemTemplate="{StaticResource RankedItemTemplate}" Margin="0,10,0,0" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="TOP ALBUMS" Style="{StaticResource Eyebrow}" />
+                        <ItemsControl ItemsSource="{Binding WrappedReport.TopAlbums}" ItemTemplate="{StaticResource RankedItemTemplate}" Margin="0,10,0,0" />
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+
+            <StackPanel Margin="0,30,0,0" Visibility="{Binding WrappedReport.HasData, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                <c:Icon Data="{StaticResource I.Sparkle}" Width="40" Height="40" StrokeThickness="1.2" Foreground="{StaticResource TextTertiary}" HorizontalAlignment="Left" />
+                <TextBlock Text="Nothing to review yet" FontFamily="{StaticResource DisplayFont}" FontSize="22" Margin="0,16,0,0" />
+                <TextBlock Text="Play a few tracks in this range and Needle counts them here. The numbers never leave this computer." Style="{StaticResource EmptyHint}"
+                           TextAlignment="Left" MaxWidth="420" HorizontalAlignment="Left" Margin="0,8,0,0" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+
+</UserControl>

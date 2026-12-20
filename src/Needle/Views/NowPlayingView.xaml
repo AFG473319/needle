@@ -1,0 +1,72 @@
+<UserControl x:Class="Needle.Views.NowPlayingView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:Needle.Controls"
+             xmlns:m="clr-namespace:Needle.Models"
+             Style="{StaticResource PageHost}" Visibility="{Binding ShowNowPlaying, Converter={StaticResource BoolToVis}}">
+
+    <Grid>
+        <Border x:Name="NowPlayingBackdrop" Background="{StaticResource BgBase}" />
+        <Grid Margin="24,14,48,30">
+            <Button Style="{StaticResource IconButton}" Tag="{StaticResource I.ChevronDown}" ToolTip="Back (Esc)" AutomationProperties.Name="Close Now Playing" Command="{Binding ToggleNowPlayingCommand}"
+                    HorizontalAlignment="Left" VerticalAlignment="Top" />
+            <Grid VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="1000" Margin="40,40,40,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" MinWidth="320" />
+                </Grid.ColumnDefinitions>
+
+                <Border Width="380" Height="380" VerticalAlignment="Center">
+                    <Border.Effect>
+                        <DropShadowEffect BlurRadius="48" ShadowDepth="14" Opacity="0.6" RenderingBias="Performance" />
+                    </Border.Effect>
+                    <Border Style="{StaticResource CoverTile}" CornerRadius="10">
+                        <Grid>
+                            <c:Icon Data="{StaticResource I.DiscLarge}" Width="120" Height="120" StrokeThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Image Source="{Binding CurrentArtwork}" />
+                        </Grid>
+                    </Border>
+                </Border>
+
+                <StackPanel Grid.Column="1" Margin="48,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="NOW PLAYING" Style="{StaticResource Eyebrow}" />
+                    <TextBlock Text="{Binding CurrentTitle}" FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="36" TextWrapping="Wrap" MaxHeight="190" Margin="0,8,0,0" />
+                    <TextBlock Text="{Binding CurrentArtist}" FontSize="17" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,6,0,0" />
+                    <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                        <Button Width="36" Height="36" Padding="0" ToolTip="Favorite" Command="{Binding ToggleCurrentFavoriteCommand}">
+                            <Button.Style>
+                                <Style TargetType="{x:Type Button}" BasedOn="{StaticResource IconButton}">
+                                    <Setter Property="Tag" Value="{StaticResource I.Heart}" />
+                                    <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding CurrentTrack.IsFavorite}" Value="True">
+                                            <Setter Property="Foreground" Value="{StaticResource Accent}" />
+                                            <Setter Property="c:IconState.Filled" Value="True" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <TextBlock Text="{Binding CurrentAlbum}" FontSize="13" Foreground="{StaticResource TextTertiary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0,0,0" MaxWidth="420" />
+                    </StackPanel>
+
+                    <ScrollViewer x:Name="LyricsScroller" Margin="-8,22,0,0" MaxHeight="250" VerticalScrollBarVisibility="Hidden"
+                                  Visibility="{Binding HasLyrics, Converter={StaticResource BoolToVis}}">
+                        <ScrollViewer.OpacityMask>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="#00000000" Offset="0" />
+                                <GradientStop Color="#FFFFFFFF" Offset="0.14" />
+                                <GradientStop Color="#FFFFFFFF" Offset="0.82" />
+                                <GradientStop Color="#00000000" Offset="1" />
+                            </LinearGradientBrush>
+                        </ScrollViewer.OpacityMask>
+                        <ItemsControl x:Name="LyricsList" ItemsSource="{Binding Lyrics}" ItemTemplate="{StaticResource LyricLineTemplate}" Margin="8,14,8,14" />
+                    </ScrollViewer>
+                    <TextBlock Text="No lyrics for this track. Needle reads .lrc files saved next to the audio." Style="{StaticResource Caption}" FontSize="13" TextWrapping="Wrap" MaxWidth="420"
+                               Margin="0,22,0,0" Visibility="{Binding HasLyrics, Converter={StaticResource BoolToVis}, ConverterParameter=invert}" />
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Grid>
+
+</UserControl>

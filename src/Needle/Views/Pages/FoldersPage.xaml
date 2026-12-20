@@ -1,0 +1,16 @@
+<UserControl x:Class="Needle.Views.Pages.FoldersPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:Needle.Controls"
+             xmlns:m="clr-namespace:Needle.Models"
+             Style="{StaticResource PageHost}" Visibility="{Binding ShowFoldersGrid, Converter={StaticResource BoolToVis}}">
+
+    <!-- Folders -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="28,4,28,32">
+            <TextBlock Text="Folders" Style="{StaticResource PageTitle}" FontSize="30" />
+            <ItemsControl Margin="-8,20,-8,0" ItemsSource="{Binding Folders}" ItemTemplate="{StaticResource FolderRowTemplate}" MaxWidth="840" HorizontalAlignment="Left" />
+        </StackPanel>
+    </ScrollViewer>
+
+</UserControl>
