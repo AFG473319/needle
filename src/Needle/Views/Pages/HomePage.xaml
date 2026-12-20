@@ -7,27 +7,27 @@
 
     <!-- Home -->
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="28,6,20,32">
-            <TextBlock Text="{Binding Greeting}" Style="{StaticResource PageTitle}" FontSize="36" />
-            <TextBlock Text="{Binding HomeSummary}" Style="{StaticResource Caption}" FontSize="13" Margin="0,8,0,0" />
+        <StackPanel Margin="28,2,20,16">
+            <TextBlock Text="{Binding Greeting}" Style="{StaticResource PageTitle}" FontSize="32" />
+            <TextBlock Text="{Binding HomeSummary}" Style="{StaticResource Caption}" FontSize="13" Margin="0,4,0,0" />
 
-            <StackPanel Margin="0,34,0,0" Visibility="{Binding HasRecentlyPlayed, Converter={StaticResource BoolToVis}}">
+            <StackPanel Margin="0,22,0,0" Visibility="{Binding HasRecentlyPlayed, Converter={StaticResource BoolToVis}}">
                 <TextBlock Text="Jump back in" Style="{StaticResource SectionTitle}" />
-                <ItemsControl Margin="-6,12,-6,0" ItemsSource="{Binding RecentlyPlayed}" ItemTemplate="{StaticResource ShelfItemTemplate}">
+                <ItemsControl Margin="-6,10,-6,0" ItemsSource="{Binding RecentlyPlayed}" ItemTemplate="{StaticResource ShelfItemTemplate}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
-                            <WrapPanel ItemWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource TileWidth}, ConverterParameter=128;12}" />
+                            <WrapPanel ItemWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource TileWidth}, ConverterParameter=112;12}" />
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                 </ItemsControl>
             </StackPanel>
 
-            <StackPanel Margin="0,34,0,0" Visibility="{Binding HasRecentlyAdded, Converter={StaticResource BoolToVis}}">
+            <StackPanel Margin="0,22,0,0" Visibility="{Binding HasRecentlyAdded, Converter={StaticResource BoolToVis}}">
                 <TextBlock Text="Recently added" Style="{StaticResource SectionTitle}" />
-                <ItemsControl Margin="-6,12,-6,0" ItemsSource="{Binding RecentlyAdded}" ItemTemplate="{StaticResource ShelfItemTemplate}">
+                <ItemsControl Margin="-6,10,-6,0" ItemsSource="{Binding RecentlyAdded}" ItemTemplate="{StaticResource ShelfItemTemplate}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
-                            <WrapPanel ItemWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource TileWidth}, ConverterParameter=128;12}" />
+                            <WrapPanel ItemWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource TileWidth}, ConverterParameter=112;12}" />
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                 </ItemsControl>
