@@ -39,6 +39,10 @@
     <Style x:Key="ArtistInitials" TargetType="{x:Type TextBlock}">
         <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
         <Style.Triggers>
+            <!-- hidden once the artist has a picture -->
+            <DataTrigger Binding="{Binding HasImage}" Value="True">
+                <Setter Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
             <DataTrigger Binding="{Binding Path=(c:Tile.IsHot), RelativeSource={RelativeSource Self}}" Value="True">
                 <Setter Property="Foreground" Value="{StaticResource Accent}" />
             </DataTrigger>
@@ -84,8 +88,11 @@
                     <Border.Height>
                         <Binding Path="ActualWidth" RelativeSource="{RelativeSource Self}" Mode="OneWay" />
                     </Border.Height>
-                    <TextBlock Style="{StaticResource ArtistInitials}" Text="{Binding Artist, Converter={StaticResource Initials}}" FontFamily="{StaticResource DisplayFont}" FontWeight="Light"
-                               FontSize="56" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <Grid>
+    <Image Source="{Binding Image}" />
+                        <TextBlock Style="{StaticResource ArtistInitials}" Text="{Binding Artist, Converter={StaticResource Initials}}" FontFamily="{StaticResource DisplayFont}" FontWeight="Light"
+                                   FontSize="56" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Grid>
                 </Border>
                 <TextBlock x:Name="ArtistName" Text="{Binding Artist}" FontSize="13.5" Margin="6,10,4,0" TextTrimming="CharacterEllipsis" />
                 <TextBlock Text="{Binding SummaryText}" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="6,2,4,0" TextTrimming="CharacterEllipsis" />

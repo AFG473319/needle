@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 namespace Needle.Models
@@ -39,6 +40,8 @@ namespace Needle.Models
         public List<Track> Tracks { get; set; } = new List<Track>();
         public int TrackCount => Tracks.Count;
         public int AlbumCount { get; set; }
+        public ImageSource? Image { get; set; }
+        public bool HasImage => Image != null;
         public string SummaryText =>
             $"{AlbumCount} {(AlbumCount == 1 ? "album" : "albums")} · {TrackCount} {(TrackCount == 1 ? "track" : "tracks")}";
     }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.IO;
 using Microsoft.Data.Sqlite;
 using Needle.Models;
@@ -632,6 +633,35 @@ VALUES (
                 UpsertSettingInTx(conn, tx, "queue_index", currentIndex.ToString(CultureInfo.InvariantCulture));
                 UpsertSettingInTx(conn, tx, "queue_position", Math.Max(0, positionSeconds).ToString("0.00", CultureInfo.InvariantCulture));
                 tx.Commit();
+            }
+        }
+
+        /// <summary>Image files chosen for artists, keyed by artist name.</summary>
+        public Dictionary<string, string> GetArtistImages()
+        {
+            var raw = GetAllSettings();
+            return System.Linq.Enumerable.Where(raw,kv => kv.Key.StartsWith("artist_image:", StringComparison.OrdinalIgnoreCase))
+                       .ToDictionary(kv => kv.Key.Substring("artist_image:".Length), kv => kv.Value, StringComparer.OrdinalIgnoreCase);
+        }
+
+        public void SetArtistImage(string artist, string? path)
+        {
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using var cmd = conn.CreateCommand();
+                if (string.IsNullOrEmpty(path))
+                {
+                    cmd.CommandText = "DELETE FROM settings WHERE key = $key;";
+                    cmd.Parameters.AddWithValue("$key", "artist_image:" + artist);
+                }
+                else
+                {
+                    cmd.CommandText = "INSERT INTO settings (key, value) VALUES ($key, $value) ON CONFLICT(key) DO UPDATE SET value = $value;";
+                    cmd.Parameters.AddWithValue("$key", "artist_image:" + artist);
+                    cmd.Parameters.AddWithValue("$value", path);
+                }
+                cmd.ExecuteNonQuery();
             }
         }
 

@@ -1,9 +1,13 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Windows.Media.Imaging;
+using ImageSource = System.Windows.Media.ImageSource;
+using Media = System.Windows.Media;
 
 namespace Needle.Services
 {
@@ -102,6 +106,59 @@ namespace Needle.Services
                 return null;
             }
         }
+
+        #region Artist images
+
+        // An artist image is either a file the user picked (copied into the app's own folder) or
+        // a picture built from the covers of the artist's albums.
+        public string ArtistImageDirectory => Path.Combine(Path.GetDirectoryName(_cacheDirectory) ?? _cacheDirectory, "ArtistImages");
+
+        /// <summary>Copies a user-chosen picture into the app data folder and returns its path.</summary>
+        public string ImportArtistImage(string artist, string sourcePath)
+        {
+            Directory.CreateDirectory(ArtistImageDirectory);
+            var name = ComputeShortHash(Encoding.UTF8.GetBytes(artist.Trim().ToLowerInvariant())) + Path.GetExtension(sourcePath).ToLowerInvariant();
+            var target = Path.Combine(ArtistImageDirectory, name);
+            File.Copy(sourcePath, target, overwrite: true);
+            return target;
+        }
+
+        public void DeleteArtistImage(string artist, string? path)
+        {
+            if (string.IsNullOrEmpty(path)) return;
+            try { if (File.Exists(path)) File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+
+        /// <summary>A square picture for an artist: the chosen image if there is one, otherwise one cover or a 2x2 mosaic.</summary>
+        public ImageSource? LoadArtistImage(string artist, IReadOnlyList<string?> coverPaths, int size = 300)
+        {
+            var chosen = Path.Combine(ArtistImageDirectory, ComputeShortHash(Encoding.UTF8.GetBytes(artist.Trim().ToLowerInvariant())));
+            var picked = new[] { ".jpg", ".jpeg", ".png", ".webp" }.Select(ext => chosen + ext).FirstOrDefault(File.Exists);
+            if (picked != null)
+                return LoadImage(picked, size);
+
+            var covers = coverPaths.Where(p => !string.IsNullOrEmpty(p)).Select(p => p!).Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToList();
+            if (covers.Count == 0) return null;
+            if (covers.Count == 1) return LoadImage(covers[0], size);
+
+            // Mosaic: every tile decoded small, drawn once into a single bitmap.
+            var tile = size / 2;
+            var visual = new System.Windows.Media.DrawingVisual();
+            using (var dc = visual.RenderOpen())
+            {
+                for (var i = 0; i < 4; i++)
+                {
+                    dc.DrawRectangle(new Media.ImageBrush(LoadImage(covers[i % covers.Count], tile)) { Stretch = Media.Stretch.UniformToFill },
+                        null, new System.Windows.Rect((i % 2) * tile, (i / 2) * tile, tile, tile));
+                }
+            }
+            var bitmap = new RenderTargetBitmap(size, size, 96, 96, Media.PixelFormats.Pbgra32);
+            bitmap.Render(visual);
+            bitmap.Freeze();
+            return bitmap;
+        }
+
+        #endregion
 
         public void ClearMemoryCache() => _cache.Clear();
 

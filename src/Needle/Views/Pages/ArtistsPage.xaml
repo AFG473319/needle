@@ -9,7 +9,7 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="28,4,20,32">
             <TextBlock Text="Artists" Style="{StaticResource PageTitle}" FontSize="30" />
-            <ItemsControl Margin="-6,20,-6,0" ItemsSource="{Binding Artists}" ItemTemplate="{StaticResource ArtistTileTemplate}">
+            <ItemsControl Margin="-6,20,-6,0" ItemsSource="{Binding Artists}" ItemTemplate="{StaticResource ArtistTileTemplate}" ContextMenuOpening="Artists_ContextMenuOpening">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
                         <WrapPanel ItemWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource TileWidth}, ConverterParameter=150;12}" />

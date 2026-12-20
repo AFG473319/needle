@@ -150,6 +150,56 @@ namespace Needle.ViewModels
             RefreshHome();
         }
 
+        /// <summary>Gives every artist its picture: the chosen one, or one built from the artist's covers.</summary>
+        private void ApplyArtistImages()
+        {
+            var chosen = _db.GetArtistImages();
+            foreach (var artist in Artists)
+            {
+                var path = chosen.TryGetValue(artist.Artist, out var p) && File.Exists(p) ? p : null;
+                var covers = path == null
+                    ? _allTracks.Where(t => t.Artist.Equals(artist.Artist, StringComparison.OrdinalIgnoreCase))
+                                .Select(t => t.ArtworkPath).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+                    : new List<string?> { path };
+                artist.Image = _artwork.LoadArtistImage(artist.Artist, covers);
+            }
+        }
+
+        private void ChooseArtistImage(ArtistGroup? artist)
+        {
+            if (artist == null) return;
+            var dialog = new OpenFileDialog
+            {
+                Title = "Choose a picture for " + artist.Artist,
+                Filter = "Pictures|*.jpg;*.jpeg;*.png;*.webp;*.bmp|All files|*.*"
+            };
+            if (dialog.ShowDialog() != true) return;
+
+            try
+            {
+                var old = _db.GetArtistImages().GetValueOrDefault(artist.Artist);
+                var path = _artwork.ImportArtistImage(artist.Artist, dialog.FileName);
+                if (!string.Equals(old, path, StringComparison.OrdinalIgnoreCase))
+                    _artwork.DeleteArtistImage(artist.Artist, old);
+                _db.SetArtistImage(artist.Artist, path);
+                artist.Image = _artwork.LoadImage(path, 300);
+                OnPropertyChanged(nameof(PageArtwork));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+            {
+                StatusMessage = "That picture could not be used.";
+            }
+        }
+
+        private void ResetArtistImage(ArtistGroup? artist)
+        {
+            if (artist == null) return;
+            _artwork.DeleteArtistImage(artist.Artist, _db.GetArtistImages().GetValueOrDefault(artist.Artist));
+            _db.SetArtistImage(artist.Artist, null);
+            ApplyArtistImages();
+            OnPropertyChanged(nameof(PageArtwork));
+        }
+
         private void ReloadFromDatabase()
         {
             _allTracks.Clear();
@@ -202,6 +252,8 @@ namespace Needle.ViewModels
                     AlbumCount = list.Select(t => t.Album).Distinct(StringComparer.OrdinalIgnoreCase).Count()
                 });
             }
+
+            ApplyArtistImages();
 
             Folders.Clear();
             foreach (var g in _allTracks

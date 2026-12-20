@@ -58,8 +58,11 @@
                     </Border.Effect>
                     <Border Width="140" Height="140" CornerRadius="70" c:CornerClip.IsEnabled="True"
                             Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1">
-                        <TextBlock Text="{Binding SelectedArtist.Artist, Converter={StaticResource Initials}}" FontFamily="{StaticResource DisplayFont}" FontWeight="Light"
-                                   FontSize="56" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <Grid>
+    <Image Source="{Binding SelectedArtist.Image}" />
+                            <TextBlock Text="{Binding SelectedArtist.Artist, Converter={StaticResource Initials}}" FontFamily="{StaticResource DisplayFont}" FontWeight="Light"
+                                       FontSize="56" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Grid>
                     </Border>
                 </Border>
 

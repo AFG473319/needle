@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -208,6 +209,7 @@ namespace Needle.ViewModels
                 switch (CurrentPage)
                 {
                     case NavPage.Albums when SelectedAlbum != null: return "cover";
+                    case NavPage.Artists when SelectedArtist?.Image != null: return "cover";
                     case NavPage.Artists when SelectedArtist != null: return "initials";
                     case NavPage.Folders when SelectedFolder != null: return "folder";
                     case NavPage.Favorites: return "heart";
@@ -218,7 +220,7 @@ namespace Needle.ViewModels
             }
         }
 
-        public BitmapImage? PageArtwork => PageTile == "cover" ? SelectedAlbum?.CoverImage : null;
+        public ImageSource? PageArtwork => SelectedArtist?.Image is { } art && CurrentPage == NavPage.Artists ? art : SelectedAlbum?.CoverImage;
 
         /// <summary>The artist named on an album page, shown as a link to the artist.</summary>
         public string PageArtist => IsAlbumPage ? SelectedAlbum?.Artist ?? string.Empty : string.Empty;

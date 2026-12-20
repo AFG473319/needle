@@ -98,6 +98,8 @@ namespace Needle.ViewModels
         public RelayCommand<string?> OpenArtistNamedCommand { get; }
         public RelayCommand<string?> OpenAlbumNamedCommand { get; }
         public RelayCommand<ShelfItem?> OpenShelfItemCommand { get; }
+        public RelayCommand<ArtistGroup?> ChooseArtistImageCommand { get; }
+        public RelayCommand<ArtistGroup?> ResetArtistImageCommand { get; }
 
 
         public MainViewModel()
@@ -227,6 +229,8 @@ namespace Needle.ViewModels
                     };
                 OpenAlbumCommand.Execute(group);
             });
+            ChooseArtistImageCommand = new RelayCommand<ArtistGroup?>(ChooseArtistImage);
+            ResetArtistImageCommand = new RelayCommand<ArtistGroup?>(ResetArtistImage);
             OpenShelfItemCommand = new RelayCommand<ShelfItem?>(item =>
             {
                 if (item == null)
