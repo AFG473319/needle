@@ -93,11 +93,11 @@ namespace Needle.Services
                 using var request = new HttpRequestMessage(HttpMethod.Post, $"https://music.youtube.com/youtubei/v1/{endpoint}?key={Uri.EscapeDataString(key)}&prettyPrint=false");
                 request.Headers.TryAddWithoutValidation("X-Goog-Api-Key", key);
                 request.Content = new StringContent(body, Encoding.UTF8, "application/json");
-                using var response = await _http.SendAsync(request, token);
+                using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
                 if (!response.IsSuccessStatusCode)
                     throw new OnlineLookupFailed($"YouTube Music answered with {(int)response.StatusCode}. It may be limiting lookups right now.", offline: false);
-                await using var stream = await response.Content.ReadAsStreamAsync(token);
-                return await JsonDocument.ParseAsync(stream, cancellationToken: token);
+                var bytes = await ReadBoundedAsync(response.Content, 5L * 1024 * 1024, token, "YouTube Music");
+                return JsonDocument.Parse(bytes);
             }
             catch (HttpRequestException)
             {
@@ -129,10 +129,11 @@ namespace Needle.Services
                 using var request = new HttpRequestMessage(HttpMethod.Get, YouTubeHome);
                 request.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36");
                 request.Headers.TryAddWithoutValidation("Accept", "*/*");
-                using var response = await client.SendAsync(request, token);
+                using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
                 if (!response.IsSuccessStatusCode)
                     throw new OnlineLookupFailed("YouTube Music is unavailable right now. Try MusicBrainz or iTunes.", offline: false);
-                html = await response.Content.ReadAsStringAsync(token);
+                var bytes = await ReadBoundedAsync(response.Content, 10L * 1024 * 1024, token, "YouTube Music");
+                html = Encoding.UTF8.GetString(bytes);
             }
             catch (HttpRequestException)
             {
@@ -209,6 +210,11 @@ namespace Needle.Services
 
         private static YouTubeCandidate? ParseYouTubeItem(JsonElement item, out bool isTwoRow)
         {
+            if (item.ValueKind != JsonValueKind.Object)
+            {
+                isTwoRow = false;
+                return null;
+            }
             isTwoRow = item.TryGetProperty("title", out var titleEl) && titleEl.ValueKind == JsonValueKind.Object
                        && item.TryGetProperty("subtitle", out _)
                        && !item.TryGetProperty("flexColumns", out _);
@@ -340,12 +346,14 @@ namespace Needle.Services
                 {
                     if (wantTwoRow != true && el.TryGetProperty("musicResponsiveListItemRenderer", out var responsive))
                     {
-                        into.Add(responsive.Clone());
+                        if (responsive.ValueKind == JsonValueKind.Object)
+                            into.Add(responsive.Clone());
                         return;
                     }
                     if (wantTwoRow != false && el.TryGetProperty("musicTwoRowItemRenderer", out var two))
                     {
-                        into.Add(two.Clone());
+                        if (two.ValueKind == JsonValueKind.Object)
+                            into.Add(two.Clone());
                         return;
                     }
                     foreach (var prop in el.EnumerateObject())

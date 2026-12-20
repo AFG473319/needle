@@ -267,6 +267,10 @@ namespace Needle.ViewModels
 
         private void RebuildGroups()
         {
+            var selectedAlbumKey = SelectedAlbum?.Album;
+            var selectedArtistKey = SelectedArtist?.Artist;
+            var selectedFolderKey = SelectedFolder?.FolderPath;
+
             Albums.Clear();
             foreach (var g in _allTracks
                 .GroupBy(t => string.IsNullOrWhiteSpace(t.Album) ? "Unknown Album" : t.Album, StringComparer.OrdinalIgnoreCase)
@@ -320,6 +324,17 @@ namespace Needle.ViewModels
                 });
             }
 
+            // An open album/artist/folder page must follow the rebuilt group instances,
+            // otherwise it keeps showing the orphaned pre-rescan tracks and artwork.
+            if (selectedAlbumKey != null)
+                SelectedAlbum = Albums.FirstOrDefault(a => string.Equals(a.Album, selectedAlbumKey, StringComparison.OrdinalIgnoreCase));
+            if (selectedArtistKey != null)
+                SelectedArtist = Artists.FirstOrDefault(a => string.Equals(a.Artist, selectedArtistKey, StringComparison.OrdinalIgnoreCase));
+            if (selectedFolderKey != null)
+                SelectedFolder = Folders.FirstOrDefault(f => string.Equals(f.FolderPath, selectedFolderKey, StringComparison.OrdinalIgnoreCase));
+            if (selectedAlbumKey != null || selectedArtistKey != null || selectedFolderKey != null)
+                RefreshDisplayedTracks();
+
             QueueArtworkWarmup();
         }
 
@@ -337,11 +352,18 @@ namespace Needle.ViewModels
             if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.FolderName))
             {
                 var newFolder = dialog.FolderName;
-                if (!string.IsNullOrWhiteSpace(MusicFolder)
-                    && !string.Equals(
-                        Path.GetFullPath(MusicFolder).TrimEnd('\\', '/'),
-                        Path.GetFullPath(newFolder).TrimEnd('\\', '/'),
-                        StringComparison.OrdinalIgnoreCase))
+
+                if (IsScanning)
+                {
+                    StatusMessage = "Wait for the current scan to finish, then change the folder.";
+                    return;
+                }
+
+                var oldFolder = MusicFolder;
+                var hasOldFolder = !string.IsNullOrWhiteSpace(oldFolder);
+                var sameFolder = hasOldFolder && IsSameFolder(oldFolder!, newFolder);
+
+                if (hasOldFolder && !sameFolder)
                 {
                     var confirm = new Needle.Views.ConfirmDialog(
                         "Change music folder?",
@@ -351,21 +373,70 @@ namespace Needle.ViewModels
 
                     if (confirm.ShowDialog() != true)
                         return;
-                }
 
-                if (!string.IsNullOrWhiteSpace(MusicFolder))
-                {
-                    try { _db.RemoveTracksUnderFolder(MusicFolder, newFolder); }
+                    if (IsScanning)
+                    {
+                        StatusMessage = "Wait for the current scan to finish, then change the folder.";
+                        return;
+                    }
+
+                    // Persist the new folder before the irreversible purge, so a failed save
+                    // cannot leave the old setting pointing at tracks that are already gone.
+                    _settings.MusicFolder = newFolder;
+                    try { _db.SaveSettings(_settings); }
                     catch (Exception ex)
                     {
+                        _settings.MusicFolder = oldFolder;
+                        StatusMessage = $"The new folder was not saved: {ex.Message}";
+                        return;
+                    }
+                    OnPropertyChanged(nameof(MusicFolder));
+                    UpdatePageState();
+
+                    try { _db.RemoveTracksUnderFolder(oldFolder!, newFolder); }
+                    catch (Exception ex)
+                    {
+                        _settings.MusicFolder = oldFolder;
+                        try { _db.SaveSettings(_settings); } catch { }
+                        OnPropertyChanged(nameof(MusicFolder));
+                        UpdatePageState();
                         StatusMessage = $"Could not remove the old folder from the library: {ex.Message}";
                         return;
                     }
                 }
+                else
+                {
+                    MusicFolder = newFolder;
+                }
 
-                MusicFolder = newFolder;
                 _scanner.ConfigureWatcher(MusicFolder, WatchFolderChanges);
                 await RescanLibraryAsync();
+            }
+        }
+
+        private static bool IsSameFolder(string a, string b)
+        {
+            static string Textual(string p)
+            {
+                try { return Path.GetFullPath(p).TrimEnd('\\', '/'); }
+                catch { return p.TrimEnd('\\', '/'); }
+            }
+
+            if (string.Equals(Textual(a), Textual(b), StringComparison.OrdinalIgnoreCase))
+                return true;
+            return string.Equals(CanonicalFolderPath(a), CanonicalFolderPath(b), StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string CanonicalFolderPath(string path)
+        {
+            try
+            {
+                var final = new DirectoryInfo(path).ResolveLinkTarget(returnFinalTarget: true);
+                return (final?.FullName ?? path).TrimEnd('\\', '/');
+            }
+            catch
+            {
+                return path.TrimEnd('\\', '/');
             }
         }
 

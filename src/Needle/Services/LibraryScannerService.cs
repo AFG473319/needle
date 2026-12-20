@@ -81,7 +81,11 @@ namespace Needle.Services
                                              && prev.FileSize == fi.Length
                                              && (prev.ArtworkPath == null || File.Exists(prev.ArtworkPath));
                             if (unchanged && !refreshIds)
+                            {
+                                if (!string.Equals(prev.FilePath, file, StringComparison.Ordinal))
+                                    _db.UpdateTrackPathCasing(prev.Id, prev.FilePath, file);
                                 continue;
+                            }
                             updated++;
                         }
                         else

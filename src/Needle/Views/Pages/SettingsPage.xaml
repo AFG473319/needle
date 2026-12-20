@@ -177,7 +177,7 @@
             <TextBlock Text="ABOUT" Style="{StaticResource Eyebrow}" Margin="2,30,0,10" />
             <Border Style="{StaticResource Card}" Padding="18,16">
                 <StackPanel>
-                    <TextBlock Text="Needle 1.0" Style="{StaticResource SettingTitle}" />
+                    <TextBlock Text="Needle 1.1.0" Style="{StaticResource SettingTitle}" />
                     <TextBlock Text="An offline music player for Windows. Playback, indexing, playlists, lyrics and Wrapped all work with no connection, and nothing about you or your library ever leaves this computer."
                                Style="{StaticResource SettingDescription}" />
                 </StackPanel>

@@ -12,7 +12,7 @@ $portableFresh = $false
 if (Test-Path $portable) {
     $exeTime = (Get-Item $portable).LastWriteTime
     $srcFiles = Get-ChildItem (Join-Path $root 'src\Needle') -Recurse -File |
-        Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' -and $_.Extension -in '.cs', '.xaml', '.csproj', '.resx' }
+        Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' -and $_.Extension -in '.cs', '.xaml', '.csproj', '.resx', '.ico' }
     $buildFiles = @(
         (Join-Path $root 'Directory.Build.props'),
         (Join-Path $root 'global.json')

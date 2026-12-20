@@ -84,15 +84,8 @@ namespace Needle.Services
                     if (!File.Exists(path))
                         continue;
                     var brokenPath = _dbPath + ".broken" + suffix;
-                    if (File.Exists(brokenPath))
-                    {
-                        File.Delete(path);
-                    }
-                    else
-                    {
-                        File.Move(path, brokenPath);
-                        movedAside.Add((path, brokenPath));
-                    }
+                    File.Move(path, brokenPath, overwrite: true);
+                    movedAside.Add((path, brokenPath));
                 }
 
                 File.Move(tempPath, _dbPath, overwrite: true);
@@ -342,8 +335,12 @@ CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
                 cmd.CommandText = "SELECT track_path, title, artist, album FROM track_overrides WHERE track_path = $path COLLATE UNICASE;";
                 cmd.Parameters.AddWithValue("$path", keeper.Path);
                 using var r = cmd.ExecuteReader();
-                if (r.Read())
-                    keeperOverride = new[] { DbStr(r, 1), DbStr(r, 2), DbStr(r, 3) };
+                while (r.Read())
+                {
+                    // Only the keeper's own casing counts as the keeper override; other casings are spares.
+                    if (string.Equals(DbStr(r, 0), keeper.Path, StringComparison.Ordinal))
+                        keeperOverride = new[] { DbStr(r, 1), DbStr(r, 2), DbStr(r, 3) };
+                }
             }
 
             foreach (var dup in rows.Skip(1))
@@ -352,11 +349,18 @@ CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
                 {
                     using var cmd = conn.CreateCommand();
                     cmd.Transaction = tx;
-                    cmd.CommandText = "SELECT title, artist, album FROM track_overrides WHERE track_path = $path COLLATE UNICASE;";
+                    cmd.CommandText = "SELECT track_path, title, artist, album FROM track_overrides WHERE track_path = $path COLLATE UNICASE;";
                     cmd.Parameters.AddWithValue("$path", dup.Path);
                     using var r = cmd.ExecuteReader();
-                    if (r.Read())
-                        spareOverride = new[] { DbStr(r, 0), DbStr(r, 1), DbStr(r, 2) };
+                    string[]? fallbackOverride = null;
+                    while (r.Read())
+                    {
+                        var values = new[] { DbStr(r, 1), DbStr(r, 2), DbStr(r, 3) };
+                        if (string.Equals(DbStr(r, 0), dup.Path, StringComparison.Ordinal))
+                            spareOverride = values;
+                        fallbackOverride ??= values;
+                    }
+                    spareOverride ??= fallbackOverride;
                 }
 
                 var affectedPlaylists = new List<long>();
@@ -552,10 +556,20 @@ ORDER BY title COLLATE UNICASE ASC;";
                 using (var upd = conn.CreateCommand())
                 {
                     upd.Transaction = tx;
-                    upd.CommandText = "UPDATE tracks SET file_path = $new WHERE id = $id;";
+                    upd.CommandText = "UPDATE tracks SET file_path = $new, folder_path = $folder WHERE id = $id;";
                     upd.Parameters.AddWithValue("$new", newPath);
+                    upd.Parameters.AddWithValue("$folder", Path.GetDirectoryName(newPath) ?? string.Empty);
                     upd.Parameters.AddWithValue("$id", trackId);
                     upd.ExecuteNonQuery();
+                }
+
+                using (var updOverride = conn.CreateCommand())
+                {
+                    updOverride.Transaction = tx;
+                    updOverride.CommandText = "UPDATE OR IGNORE track_overrides SET track_path = $new WHERE track_path = $old COLLATE UNICASE;";
+                    updOverride.Parameters.AddWithValue("$new", newPath);
+                    updOverride.Parameters.AddWithValue("$old", oldPath);
+                    updOverride.ExecuteNonQuery();
                 }
 
                 foreach (var table in new[] { "queue_items", "play_history" })
@@ -743,8 +757,6 @@ WHERE (TRIM(isrc) COLLATE UNICASE = $isrc AND $isrc <> '') OR (TRIM(musicbrainz_
                 var pMergePlays = merge.Parameters.Add("$plays", SqliteType.Integer);
                 var pMergeId = merge.Parameters.Add("$id", SqliteType.Integer);
 
-                var claimedCandidates = new HashSet<long>();
-
                 foreach (var oldPath in removedPaths)
                 {
                     long oldId;
@@ -790,7 +802,7 @@ WHERE (TRIM(isrc) COLLATE UNICASE = $isrc AND $isrc <> '') OR (TRIM(musicbrainz_
                     var newPlays = 0L;
                     foreach (var candidate in candidates.OrderByDescending(c => c.Score).ThenByDescending(c => c.Id))
                     {
-                        if (removedSet.Contains(candidate.Path) || claimedCandidates.Contains(candidate.Id))
+                        if (removedSet.Contains(candidate.Path))
                             continue;
                         newId = candidate.Id;
                         newPath = candidate.Path;
@@ -800,10 +812,9 @@ WHERE (TRIM(isrc) COLLATE UNICASE = $isrc AND $isrc <> '') OR (TRIM(musicbrainz_
                     }
                     if (newId < 0)
                         continue;
-                    claimedCandidates.Add(newId);
 
                     pMergeFav.Value = (oldFav || newFav) ? 1 : 0;
-                    pMergePlays.Value = Math.Max(oldPlays, newPlays);
+                    pMergePlays.Value = oldPlays + newPlays;
                     pMergeId.Value = newId;
                     merge.ExecuteNonQuery();
 

@@ -146,7 +146,6 @@ namespace Needle.Checks
             var lower = Path.Combine(music, "song.mp3");
             File.Move(song.FilePath, Path.Combine(music, "tmp.mp3"));
             File.Move(Path.Combine(music, "tmp.mp3"), lower);
-            File.AppendAllText(lower, "x");
             scanner.ScanFolderAsync(music).GetAwaiter().GetResult();
 
             var after = new DatabaseService(dbPath).GetAllTracks();

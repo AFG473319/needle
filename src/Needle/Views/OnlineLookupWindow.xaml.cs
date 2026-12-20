@@ -30,6 +30,7 @@ namespace Needle.Views
         private readonly string _originalSong;
         private readonly string _originalArtist;
         private CancellationTokenSource? _search;
+        private CancellationTokenSource? _preview;
         private string _song;
         private string _album;
         private bool _bySong = true;
@@ -58,7 +59,7 @@ namespace Needle.Views
             SetSource("MusicBrainz");
 
             Loaded += async (_, _) => await SearchAsync();
-            Closed += (_, _) => _search?.Cancel();
+            Closed += (_, _) => { _search?.Cancel(); _preview?.Cancel(); };
             FieldBox.KeyDown += (_, e) => { if (e.Key == Key.Enter) Search_Click(FieldBox, e); };
             ArtistBox.KeyDown += (_, e) => { if (e.Key == Key.Enter) Search_Click(ArtistBox, e); };
         }
@@ -194,10 +195,16 @@ namespace Needle.Views
             if (Releases.SelectedItem is not OnlineRelease release)
                 return;
 
+            _preview?.Cancel();
+            _preview = new CancellationTokenSource();
+            var token = _preview.Token;
+
             TrackPreview.Text = "Loading track list…";
             try
             {
-                var tracks = await _service.GetTracksAsync(release);
+                var tracks = await _service.GetTracksAsync(release, token);
+                if (token.IsCancellationRequested || !ReferenceEquals(Releases.SelectedItem, release))
+                    return;
                 TrackTitles.Clear();
                 foreach (var t in tracks)
                     TrackTitles[t.Number] = t.Title;
@@ -207,13 +214,18 @@ namespace Needle.Views
                     ? "No track list is available for this release."
                     : head + string.Join("\n", tracks.Take(12).Select((t, i) => $"{t.Number}. {t.Title}")) + (tracks.Count > 12 ? $"\n… {tracks.Count - 12} more" : string.Empty);
             }
+            catch (OperationCanceledException)
+            {
+            }
             catch (OnlineLookupFailed ex)
             {
-                TrackPreview.Text = ex.Message;
+                if (!token.IsCancellationRequested && ReferenceEquals(Releases.SelectedItem, release))
+                    TrackPreview.Text = ex.Message;
             }
             catch (Exception)
             {
-                TrackPreview.Text = "The track list could not be loaded. The release can still be used.";
+                if (!token.IsCancellationRequested && ReferenceEquals(Releases.SelectedItem, release))
+                    TrackPreview.Text = "The track list could not be loaded. The release can still be used.";
             }
         }
 

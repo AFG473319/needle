@@ -128,8 +128,18 @@ namespace Needle.Services
 
                 if (removedCurrent)
                 {
-                    var pos = _currentIndex >= 0 ? _shuffleOrder.IndexOf(_currentIndex) : -1;
-                    _shuffleCursor = pos >= 0 ? pos : Math.Min(_shuffleCursor, _shuffleOrder.Count - 1);
+                    if (_isShuffle && removedPos >= 0)
+                    {
+                        // Keep the upcoming shuffle suffix intact: the track that followed the
+                        // removed one in shuffle order becomes current at the same cursor slot.
+                        _shuffleCursor = Math.Min(removedPos, _shuffleOrder.Count - 1);
+                        _currentIndex = _shuffleOrder[_shuffleCursor];
+                    }
+                    else
+                    {
+                        var pos = _currentIndex >= 0 ? _shuffleOrder.IndexOf(_currentIndex) : -1;
+                        _shuffleCursor = pos >= 0 ? pos : Math.Min(_shuffleCursor, _shuffleOrder.Count - 1);
+                    }
                 }
                 else if (removedPos >= 0 && removedPos < _shuffleCursor)
                 {

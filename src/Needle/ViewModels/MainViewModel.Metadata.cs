@@ -125,6 +125,7 @@ namespace Needle.ViewModels
         public void EditTracks(IReadOnlyList<Track> tracks)
         {
             if (tracks.Count == 0) return;
+            _pendingCover = null;
             var first = tracks[0];
             var one = tracks.Count == 1;
             var dialog = new Views.EditDialog(
@@ -134,10 +135,18 @@ namespace Needle.ViewModels
                 Owner = Application.Current.MainWindow
             };
             dialog.OnlineRequested += () => LookUpOnline(dialog, tracks);
-            if (dialog.ShowDialog() != true) return;
+            if (dialog.ShowDialog() != true)
+            {
+                _pendingCover = null;
+                return;
+            }
 
             var result = dialog.Choice;
-            if (result == null) return;
+            if (result == null)
+            {
+                _pendingCover = null;
+                return;
+            }
             var cover = _pendingCover;
             _pendingCover = null;
             var wrote = 0;

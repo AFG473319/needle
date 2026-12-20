@@ -39,6 +39,7 @@ namespace Needle.ViewModels
         private int _loadFailureStreak;
         private long _lastLoadTick;
         private int _instantEndStreak;
+        private volatile int _stopGeneration;
         private Views.LyricsCacheWindow? _lyricsCacheWindow;
         private System.Threading.CancellationTokenSource? _lyricsCacheStop;
         public Track? CurrentTrack
@@ -312,9 +313,10 @@ namespace Needle.ViewModels
             }
             else
             {
+                IsPlaying = false;
                 _loadFailureStreak++;
                 if (autoPlay && _loadFailureStreak < Math.Max(1, QueueTracks.Count))
-                    Application.Current?.Dispatcher.BeginInvoke(new Action(() => SkipNext(false)));
+                    SafeBeginInvoke(() => SkipAfterLoadFailure());
             }
 
             SaveQueueState();
@@ -364,6 +366,7 @@ namespace Needle.ViewModels
         {
             if (_player.IsPlaying)
             {
+                unchecked { _stopGeneration++; }
                 _player.Pause();
                 _history.NotifyPaused();
             }
@@ -371,6 +374,7 @@ namespace Needle.ViewModels
 
         public void StopPlayback()
         {
+            unchecked { _stopGeneration++; }
             _loadFailureStreak = 0;
             _instantEndStreak = 0;
             _history.Flush();
@@ -378,9 +382,15 @@ namespace Needle.ViewModels
             PositionSeconds = 0;
         }
 
-        public void SkipNext(bool isAutoAdvance)
+        public void SkipNext(bool isAutoAdvance) => SkipNextCore(isAutoAdvance, consumeSleepTimer: true);
+
+        // A track that could not be loaded is skipped with auto-advance semantics (so shuffle
+        // respects Repeat Off at the end of the queue) without spending the sleep timer.
+        private void SkipAfterLoadFailure() => SkipNextCore(isAutoAdvance: true, consumeSleepTimer: false);
+
+        private void SkipNextCore(bool isAutoAdvance, bool consumeSleepTimer)
         {
-            if (isAutoAdvance && _sleepTimer.ConsumeEndOfTrack())
+            if (consumeSleepTimer && isAutoAdvance && _sleepTimer.ConsumeEndOfTrack())
             {
                 SleepTimerOption = SleepTimerOption.Off;
                 SleepTimerStatus = string.Empty;
@@ -398,6 +408,7 @@ namespace Needle.ViewModels
             else
             {
                 _player.Stop();
+                IsPlaying = false;
                 PositionSeconds = 0;
             }
         }
@@ -605,19 +616,18 @@ namespace Needle.ViewModels
                 byPath.TryAdd(t.FilePath, t);
 
             var restored = new List<Track>();
-            foreach (var path in state.TrackPaths)
+            var restoredFrom = new List<int>();
+            for (var i = 0; i < state.TrackPaths.Count; i++)
             {
-                if (byPath.TryGetValue(path, out var t))
+                if (byPath.TryGetValue(state.TrackPaths[i], out var t))
+                {
                     restored.Add(t);
+                    restoredFrom.Add(i);
+                }
             }
 
             if (restored.Count == 0) return;
-            string? savedCurrentPath = state.CurrentIndex >= 0 && state.CurrentIndex < state.TrackPaths.Count
-                ? state.TrackPaths[state.CurrentIndex]
-                : null;
-            var idx = savedCurrentPath == null
-                ? -1
-                : restored.FindLastIndex(t => string.Equals(t.FilePath, savedCurrentPath, StringComparison.OrdinalIgnoreCase));
+            var idx = restoredFrom.IndexOf(state.CurrentIndex);
             if (idx < 0)
                 idx = Math.Clamp(state.CurrentIndex, 0, restored.Count - 1);
             _queue.SetQueue(restored, idx);
@@ -963,8 +973,11 @@ namespace Needle.ViewModels
 
         private void OnPlayerTrackEnded(object? sender, string endedPath)
         {
+            var stopGeneration = _stopGeneration;
             SafeBeginInvoke(() =>
             {
+                if (stopGeneration != _stopGeneration || !IsPlaying)
+                    return;
                 if (CurrentTrack == null)
                     return;
                 // Drop stale callbacks for a track that is no longer current.

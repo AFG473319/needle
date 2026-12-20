@@ -97,7 +97,13 @@ namespace Needle.Services
                 return false;
             if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
             {
+                lock (_lock)
+                {
+                    if (!_disposed)
+                        DisposeCurrentLocked();
+                }
                 PlaybackError?.Invoke(this, $"File not found: {Path.GetFileName(filePath)}");
+                PlayStateChanged?.Invoke(this, false);
                 return false;
             }
 

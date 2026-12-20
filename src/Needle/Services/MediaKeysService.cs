@@ -24,6 +24,7 @@ namespace Needle.Services
         private HwndSource? _hwndSource;
         private MediaPlayer? _smtcPlayer;
         private SystemMediaTransportControls? _smtc;
+        private volatile int _metadataGeneration;
 
         public event EventHandler? PlayPauseRequested;
         public event EventHandler? PlayRequested;
@@ -69,6 +70,7 @@ namespace Needle.Services
         public void UpdateMetadata(Track? track, bool isPlaying)
         {
             if (_smtc == null) return;
+            var generation = unchecked(++_metadataGeneration);
             try
             {
                 _smtc.PlaybackStatus = isPlaying
@@ -95,7 +97,7 @@ namespace Needle.Services
                         var fileTask = StorageFile.GetFileFromPathAsync(track.ArtworkPath).AsTask();
                         fileTask.ContinueWith(t =>
                         {
-                            if (t.Status == System.Threading.Tasks.TaskStatus.RanToCompletion && _smtc != null)
+                            if (t.Status == System.Threading.Tasks.TaskStatus.RanToCompletion && _smtc != null && generation == _metadataGeneration)
                             {
                                 try
                                 {

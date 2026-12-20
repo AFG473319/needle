@@ -364,7 +364,17 @@ namespace Needle.Services
                     return null;
 
                 var path = Path.Combine(_coverCacheDirectory, MakeSafeFileName(fileStem) + ".jpg");
-                await File.WriteAllBytesAsync(path, bytes, token);
+                var tempPath = path + ".tmp-" + Guid.NewGuid().ToString("N");
+                try
+                {
+                    await File.WriteAllBytesAsync(tempPath, bytes, token);
+                    File.Move(tempPath, path, overwrite: true);
+                }
+                catch
+                {
+                    try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                    throw;
+                }
                 return path;
             }
             catch (HttpRequestException)
@@ -378,6 +388,24 @@ namespace Needle.Services
         }
 
         private static string Search(string entity, string query) => Api + entity + "/?query=" + Uri.EscapeDataString(query) + "&fmt=json&limit=40";
+
+        // Reads a response body under a hard size cap, so a misbehaving endpoint cannot exhaust memory.
+        private static async Task<byte[]> ReadBoundedAsync(HttpContent content, long maxBytes, CancellationToken token, string provider)
+        {
+            if (content.Headers.ContentLength is long declared && declared > maxBytes)
+                throw new OnlineLookupFailed($"{provider} sent a response that was too large.", offline: false);
+            await using var stream = await content.ReadAsStreamAsync(token);
+            using var memory = new MemoryStream();
+            var buffer = new byte[81920];
+            int read;
+            while ((read = await stream.ReadAsync(buffer, token)) > 0)
+            {
+                if (memory.Length + read > maxBytes)
+                    throw new OnlineLookupFailed($"{provider} sent a response that was too large.", offline: false);
+                memory.Write(buffer, 0, read);
+            }
+            return memory.ToArray();
+        }
 
         private async Task<JsonDocument> GetJsonAsync(string url, CancellationToken token, string provider = "MusicBrainz")
         {
