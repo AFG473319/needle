@@ -1,6 +1,6 @@
 # Needle
 
-Fast, lightweight, offline Windows desktop music player built with C#, .NET 8, WPF, and NAudio.
+Fast, lightweight, offline Windows desktop music player built with C#, .NET 10, WPF, and NAudio.
 
 ## Screenshots
 
@@ -50,7 +50,7 @@ Push to `main` or run the **Build Needle** workflow manually from the Actions ta
 
 Pushing a `v*` tag such as `v1.0.0` additionally creates a GitHub Release with both files attached as `Needle-<version>-portable.exe` and `Needle-<version>-setup.exe`.
 
-### Local (.NET 8 SDK)
+### Local (.NET 10 SDK)
 
 ```powershell
 dotnet build Needle.sln

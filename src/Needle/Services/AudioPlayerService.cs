@@ -8,7 +8,7 @@ namespace Needle.Services
     public sealed class AudioPlayerService : IDisposable
     {
         private readonly object _lock = new object();
-        private WaveOutEvent? _outputDevice;
+        private WaveOut? _outputDevice;
         private WaveStream? _reader;
         private double _volume = 0.75;
         private bool _isMuted;
@@ -104,7 +104,7 @@ namespace Needle.Services
                 try
                 {
                     var reader = CreateReader(filePath);
-                    var output = new WaveOutEvent { DesiredLatency = 150 };
+                    var output = new WaveOut { BufferMilliseconds = 150 };
                     output.PlaybackStopped += OnPlaybackStopped;
                     output.Init(reader);
 
