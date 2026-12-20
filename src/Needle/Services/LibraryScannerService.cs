@@ -19,6 +19,7 @@ namespace Needle.Services
         private readonly ArtworkService _artwork;
         private FileSystemWatcher? _watcher;
         private Timer? _debounceTimer;
+        private readonly object _watcherLock = new object();
         private string? _watchedFolder;
         private int _scanning;
 
@@ -145,6 +146,7 @@ namespace Needle.Services
                 _watcher.Deleted += OnFileSystemEvent;
                 _watcher.Renamed += OnRenamedEvent;
                 _watcher.Changed += OnFileSystemEvent;
+                _watcher.Error += (_, _) => ScheduleChangeNotification();
             }
             catch
             {
@@ -154,8 +156,11 @@ namespace Needle.Services
 
         public void StopWatcher()
         {
-            _debounceTimer?.Dispose();
-            _debounceTimer = null;
+            lock (_watcherLock)
+            {
+                _debounceTimer?.Dispose();
+                _debounceTimer = null;
+            }
             if (_watcher != null)
             {
                 _watcher.EnableRaisingEvents = false;
@@ -184,19 +189,30 @@ namespace Needle.Services
         private static bool IsRelevantPath(string path)
         {
             var ext = Path.GetExtension(path);
-            return SupportedExtensions.Contains(ext) || string.IsNullOrEmpty(ext);
+            return SupportedExtensions.Contains(ext)
+                || string.IsNullOrEmpty(ext)
+                || ext.Equals(".lrc", StringComparison.OrdinalIgnoreCase)
+                || ext.Equals(".jpg", StringComparison.OrdinalIgnoreCase)
+                || ext.Equals(".jpeg", StringComparison.OrdinalIgnoreCase)
+                || ext.Equals(".png", StringComparison.OrdinalIgnoreCase)
+                || ext.Equals(".webp", StringComparison.OrdinalIgnoreCase)
+                || ext.Equals(".bmp", StringComparison.OrdinalIgnoreCase);
         }
 
         private void ScheduleChangeNotification()
         {
-            _debounceTimer?.Dispose();
-            _debounceTimer = new Timer(_ =>
+            lock (_watcherLock)
             {
-                if (!string.IsNullOrEmpty(_watchedFolder))
+                _debounceTimer?.Dispose();
+                var folder = _watchedFolder;
+                _debounceTimer = new Timer(_ =>
                 {
-                    LibraryChanged?.Invoke(this, EventArgs.Empty);
-                }
-            }, null, 1500, Timeout.Infinite);
+                    if (!string.IsNullOrEmpty(folder))
+                    {
+                        LibraryChanged?.Invoke(this, EventArgs.Empty);
+                    }
+                }, null, 1500, Timeout.Infinite);
+            }
         }
 
         private Track ReadMetadata(string filePath, FileInfo fi, DateTime modifiedUtc, out bool tagsRead)

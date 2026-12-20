@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media.Imaging;
@@ -34,6 +35,7 @@ namespace Needle.ViewModels
         private int _activeLyricIndex = -1;
         private bool _hasLyrics;
         private bool _isFetchingLyrics;
+        private int _trackLoadGeneration;
         private Views.LyricsCacheWindow? _lyricsCacheWindow;
         private System.Threading.CancellationTokenSource? _lyricsCacheStop;
         public Track? CurrentTrack
@@ -281,11 +283,15 @@ namespace Needle.ViewModels
         {
             MarkPlayingTrack(track);
             CurrentTrack = track;
-            CurrentArtwork = _artwork.LoadImage(track.ArtworkPath, 600);
+            var generation = Interlocked.Increment(ref _trackLoadGeneration);
+            CurrentArtwork = track.Thumbnail;
+            Lyrics.Clear();
+            ActiveLyricIndex = -1;
+            HasLyrics = false;
             PositionSeconds = initialPosition;
             DurationSeconds = track.DurationSeconds;
 
-            LoadLyrics(track);
+            _ = LoadArtworkAndLyricsAsync(track, generation);
 
             bool ok = _player.Load(track.FilePath, initialPosition, autoPlay);
             if (ok)
@@ -608,6 +614,33 @@ namespace Needle.ViewModels
             _db.SaveQueueState(_queue.GetTrackPaths(), _queue.CurrentIndex, PositionSeconds);
         }
 
+
+        private async Task LoadArtworkAndLyricsAsync(Track track, int generation)
+        {
+            BitmapImage? artwork;
+            List<LyricLine> parsed;
+            try
+            {
+                var artworkTask = Task.Run(() => _artwork.LoadImage(track.ArtworkPath, 600));
+                var lyricsTask = Task.Run(() => _lyricsService.LoadLyricsForTrack(track, LyricsCacheDirectory));
+                artwork = await artworkTask;
+                parsed = await lyricsTask;
+            }
+            catch
+            {
+                return;
+            }
+
+            if (generation != Volatile.Read(ref _trackLoadGeneration))
+                return;
+
+            CurrentArtwork = artwork ?? track.Thumbnail;
+            Lyrics.Clear();
+            foreach (var line in parsed)
+                Lyrics.Add(line);
+            HasLyrics = Lyrics.Count > 0;
+            UpdateActiveLyric(PositionSeconds);
+        }
 
         private void LoadLyrics(Track track)
         {

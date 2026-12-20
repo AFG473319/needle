@@ -56,7 +56,10 @@ namespace Needle.Services
             _items.Add(track);
             if (_currentIndex < 0)
                 _currentIndex = 0;
-            RebuildShuffleOrder(keepCursorAtCurrent: true);
+            if (_shuffleOrder.Count == _items.Count - 1)
+                _shuffleOrder.Add(_items.Count - 1);
+            else
+                RebuildShuffleOrder(keepCursorAtCurrent: true);
         }
 
         public void PlayNext(Track track)
@@ -69,13 +72,23 @@ namespace Needle.Services
 
             var insertAt = Math.Min(_currentIndex + 1, _items.Count);
             _items.Insert(insertAt, track);
-            RebuildShuffleOrder(keepCursorAtCurrent: true);
 
-            if (_isShuffle && _shuffleCursor >= 0)
+            if (_shuffleOrder.Count == _items.Count - 1)
             {
-                _shuffleOrder.Remove(insertAt);
-                var nextPos = Math.Min(_shuffleCursor + 1, _shuffleOrder.Count);
-                _shuffleOrder.Insert(nextPos, insertAt);
+                for (var i = 0; i < _shuffleOrder.Count; i++)
+                {
+                    if (_shuffleOrder[i] >= insertAt)
+                        _shuffleOrder[i]++;
+                }
+
+                if (_isShuffle && _shuffleCursor >= 0)
+                    _shuffleOrder.Insert(Math.Min(_shuffleCursor + 1, _shuffleOrder.Count), insertAt);
+                else
+                    _shuffleOrder.Add(insertAt);
+            }
+            else
+            {
+                RebuildShuffleOrder(keepCursorAtCurrent: true);
             }
         }
 
@@ -98,7 +111,23 @@ namespace Needle.Services
             else if (_currentIndex >= _items.Count)
                 _currentIndex = _items.Count - 1;
 
-            RebuildShuffleOrder(keepCursorAtCurrent: true);
+            if (_shuffleOrder.Count == _items.Count + 1)
+            {
+                _shuffleOrder.Remove(index);
+                for (var i = 0; i < _shuffleOrder.Count; i++)
+                {
+                    if (_shuffleOrder[i] > index)
+                        _shuffleOrder[i]--;
+                }
+
+                if (_shuffleCursor >= _shuffleOrder.Count)
+                    _shuffleCursor = _shuffleOrder.Count - 1;
+            }
+            else
+            {
+                RebuildShuffleOrder(keepCursorAtCurrent: true);
+            }
+
             return removedCurrent;
         }
 
@@ -118,7 +147,23 @@ namespace Needle.Services
             else if (oldIndex > _currentIndex && newIndex <= _currentIndex)
                 _currentIndex++;
 
-            RebuildShuffleOrder(keepCursorAtCurrent: true);
+            if (_shuffleOrder.Count == _items.Count)
+            {
+                for (var i = 0; i < _shuffleOrder.Count; i++)
+                {
+                    var v = _shuffleOrder[i];
+                    if (v == oldIndex)
+                        _shuffleOrder[i] = newIndex;
+                    else if (oldIndex < newIndex && v > oldIndex && v <= newIndex)
+                        _shuffleOrder[i] = v - 1;
+                    else if (newIndex < oldIndex && v >= newIndex && v < oldIndex)
+                        _shuffleOrder[i] = v + 1;
+                }
+            }
+            else
+            {
+                RebuildShuffleOrder(keepCursorAtCurrent: true);
+            }
         }
 
         public Track? SelectIndex(int index)

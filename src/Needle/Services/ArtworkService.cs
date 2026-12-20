@@ -43,7 +43,9 @@ namespace Needle.Services
                         var cachedPath = Path.Combine(_cacheDirectory, $"{hash}{ext}");
                         if (!File.Exists(cachedPath))
                         {
-                            File.WriteAllBytes(cachedPath, pic.Data.Data);
+                            var tempPath = cachedPath + ".tmp";
+                            File.WriteAllBytes(tempPath, pic.Data.Data);
+                            File.Move(tempPath, cachedPath, overwrite: true);
                         }
                         return cachedPath;
                     }
@@ -76,7 +78,9 @@ namespace Needle.Services
             if (string.IsNullOrWhiteSpace(path))
                 return null;
 
-            var key = $"{path}|{decodePixelWidth}";
+            long stamp = 0;
+            try { if (File.Exists(path)) stamp = File.GetLastWriteTimeUtc(path).Ticks; } catch { }
+            var key = $"{path}|{decodePixelWidth}|{stamp}";
             if (_cache.TryGetValue(key, out var cached))
                 return cached;
 
@@ -95,14 +99,17 @@ namespace Needle.Services
                 bitmap.Freeze();
 
                 if (_cache.Count > 250)
-                    _cache.Clear();
+                {
+                    var excess = _cache.Count - 250 + 50;
+                    foreach (var oldKey in _cache.Keys.Take(excess))
+                        _cache.TryRemove(oldKey, out _);
+                }
 
                 _cache[key] = bitmap;
                 return bitmap;
             }
             catch
             {
-                _cache[key] = null;
                 return null;
             }
         }
@@ -119,7 +126,9 @@ namespace Needle.Services
             Directory.CreateDirectory(ArtistImageDirectory);
             var name = ComputeShortHash(Encoding.UTF8.GetBytes(artist.Trim().ToLowerInvariant())) + Path.GetExtension(sourcePath).ToLowerInvariant();
             var target = Path.Combine(ArtistImageDirectory, name);
-            File.Copy(sourcePath, target, overwrite: true);
+            var tempTarget = target + ".tmp";
+            File.Copy(sourcePath, tempTarget, overwrite: true);
+            File.Move(tempTarget, target, overwrite: true);
             return target;
         }
 

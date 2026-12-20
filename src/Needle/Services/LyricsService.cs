@@ -68,7 +68,9 @@ namespace Needle.Services
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 var text = lyrics.HasSynced ? lyrics.SyncedLyrics : TimestampPlain(lyrics.PlainLyrics, track.DurationSeconds);
-                File.WriteAllText(path, text, Encoding.UTF8);
+                var tempPath = path + ".tmp";
+                File.WriteAllText(tempPath, text, Encoding.UTF8);
+                File.Move(tempPath, path, overwrite: true);
                 return path;
             }
             catch

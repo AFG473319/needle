@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media.Imaging;
@@ -206,8 +207,6 @@ namespace Needle.ViewModels
             var tracks = _db.GetAllTracks();
             foreach (var t in tracks)
             {
-                if (!string.IsNullOrEmpty(t.ArtworkPath))
-                    t.Thumbnail = _artwork.LoadImage(t.ArtworkPath, 96);
                 // The database holds the raw tags; keep them so overrides and cleaning can be redone.
                 _rawTags[t.FilePath] = (t.Title, t.Artist, t.Album);
                 _allTracks.Add(t);
@@ -217,6 +216,53 @@ namespace Needle.ViewModels
             RebuildGroups();
             RefreshDisplayedTracks();
             RefreshHome();
+            QueueArtworkWarmup();
+        }
+
+        private int _artworkWarmupGeneration;
+
+        private void QueueArtworkWarmup()
+        {
+            var generation = Interlocked.Increment(ref _artworkWarmupGeneration);
+            var tracks = _allTracks
+                .Where(t => !string.IsNullOrEmpty(t.ArtworkPath) && t.Thumbnail == null)
+                .ToList();
+            var albums = Albums
+                .Where(a => !string.IsNullOrEmpty(a.ArtworkPath) && a.CoverImage == null)
+                .ToList();
+            if (tracks.Count == 0 && albums.Count == 0)
+                return;
+
+            _ = Task.Run(() =>
+            {
+                foreach (var track in tracks)
+                {
+                    if (generation != Volatile.Read(ref _artworkWarmupGeneration))
+                        return;
+                    var image = _artwork.LoadImage(track.ArtworkPath, 96);
+                    if (image == null)
+                        continue;
+                    Application.Current?.Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (generation == Volatile.Read(ref _artworkWarmupGeneration))
+                            track.Thumbnail = image;
+                    }));
+                }
+
+                foreach (var album in albums)
+                {
+                    if (generation != Volatile.Read(ref _artworkWarmupGeneration))
+                        return;
+                    var image = _artwork.LoadImage(album.ArtworkPath, 260);
+                    if (image == null)
+                        continue;
+                    Application.Current?.Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (generation == Volatile.Read(ref _artworkWarmupGeneration))
+                            album.CoverImage = image;
+                    }));
+                }
+            });
         }
 
         private void RebuildGroups()
@@ -235,7 +281,6 @@ namespace Needle.ViewModels
                     Album = g.Key,
                     Artist = list.FirstOrDefault()?.Artist ?? "Unknown Artist",
                     ArtworkPath = artPath,
-                    CoverImage = _artwork.LoadImage(artPath, 260),
                     Tracks = list
                 });
             }
