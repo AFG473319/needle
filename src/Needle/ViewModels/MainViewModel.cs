@@ -180,7 +180,7 @@ namespace Needle.ViewModels
             PlayPlaylistCommand = new RelayCommand<Playlist?>(p =>
             {
                 if (p == null) return;
-                var tracks = _db.GetPlaylistTracks(p.Id);
+                var tracks = WithEffectiveTags(_db.GetPlaylistTracks(p.Id));
                 PlayList(tracks, 0, shuffle: false);
             });
             RemoveFromSelectedPlaylistCommand = new RelayCommand<Track?>(RemoveFromSelectedPlaylist);
@@ -250,6 +250,7 @@ namespace Needle.ViewModels
                 }
             });
 
+            InitMetadataCommands();
             _volumeSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
             _volumeSaveTimer.Tick += (_, _) =>
             {

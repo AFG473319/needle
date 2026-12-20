@@ -71,7 +71,7 @@ namespace Needle.ViewModels
             PlaylistTracks.Clear();
             if (SelectedPlaylist != null)
             {
-                var tracks = _db.GetPlaylistTracks(SelectedPlaylist.Id);
+                var tracks = WithEffectiveTags(_db.GetPlaylistTracks(SelectedPlaylist.Id));
                 foreach (var t in tracks)
                 {
                     var live = _allTracks.FirstOrDefault(a => a.Id == t.Id);

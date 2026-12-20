@@ -14,6 +14,8 @@ namespace Needle.Models
         public bool WatchFolderChanges { get; set; } = true;
         public SortField SortField { get; set; } = SortField.Title;
         public bool SortAscending { get; set; } = true;
+        public bool CleanMetadata { get; set; } = true;
+        public string WatermarkBlocklist { get; set; } = string.Empty;
     }
 
     public class QueueState

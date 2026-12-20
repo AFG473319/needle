@@ -43,6 +43,8 @@ namespace Needle.Views
             menu.Items.Add(Item(one ? "Add to queue" : $"Add {tracks.Count} tracks to queue", "I.AddToQueue", () => vm.AddTracksToQueue(tracks)));
             menu.Items.Add(PlaylistMenu(vm, tracks));
             menu.Items.Add(new Separator());
+            menu.Items.Add(Item(one ? "Edit info…" : "Edit selected…", "I.Edit", () => vm.EditTracks(tracks)));
+            menu.Items.Add(new Separator());
             menu.Items.Add(Item(allFavorite ? "Remove from Favorites" : "Add to Favorites", "I.Heart", () => vm.SetTracksFavorite(tracks, !allFavorite)));
             menu.Items.Add(new Separator());
             menu.Items.Add(Item("Show in folder", "I.FolderOpen", () => ShowInFolder(anchor)));

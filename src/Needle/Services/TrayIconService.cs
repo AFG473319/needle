@@ -25,9 +25,11 @@ namespace Needle.Services
 
             var menu = new ContextMenuStrip
             {
-                BackColor = Color.FromArgb(24, 24, 28),
-                ForeColor = Color.FromArgb(238, 238, 242),
-                ShowImageMargin = false
+                BackColor = Color.FromArgb(26, 22, 19),
+                ForeColor = Color.FromArgb(240, 234, 226),
+                ShowImageMargin = false,
+                RenderMode = ToolStripRenderMode.System,
+                Font = new Font("Segoe UI", 10f)
             };
 
             _playPauseItem = new ToolStripMenuItem("Play / Pause", null, (_, _) => PlayPauseRequested?.Invoke(this, EventArgs.Empty));
@@ -74,34 +76,29 @@ namespace Needle.Services
             _notifyIcon.Text = tip;
         }
 
+        // The tray uses the application's own icon, scaled down from the executable.
         private static Icon CreateAppIcon()
         {
+            try
+            {
+                using var associated = Icon.ExtractAssociatedIcon(Environment.ProcessPath ?? System.Windows.Forms.Application.ExecutablePath);
+                if (associated != null)
+                    return (Icon)associated.Clone();
+            }
+            catch (Exception) { }
+
+            // Fallback: a small disc in the accent color.
             using var bmp = new Bitmap(32, 32);
             using (var g = Graphics.FromImage(bmp))
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.Clear(Color.Transparent);
-
-                using var bgBrush = new SolidBrush(Color.FromArgb(20, 20, 24));
-                g.FillEllipse(bgBrush, 1, 1, 30, 30);
-
-                using var ringPen = new Pen(Color.FromArgb(124, 156, 255), 2.5f);
-                g.DrawEllipse(ringPen, 3, 3, 26, 26);
-
-                using var centerBrush = new SolidBrush(Color.FromArgb(124, 156, 255));
-                g.FillEllipse(centerBrush, 12, 12, 8, 8);
+                using var ring = new Pen(Color.FromArgb(233, 180, 86), 3f);
+                g.DrawEllipse(ring, 3, 3, 26, 26);
+                using var center = new SolidBrush(Color.FromArgb(233, 180, 86));
+                g.FillEllipse(center, 12, 12, 8, 8);
             }
-
-            var hIcon = bmp.GetHicon();
-            try
-            {
-                using var temp = Icon.FromHandle(hIcon);
-                return (Icon)temp.Clone();
-            }
-            finally
-            {
-                DestroyIcon(hIcon);
-            }
+            return Icon.FromHandle(bmp.GetHicon());
         }
 
         [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Auto)]

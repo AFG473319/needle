@@ -108,6 +108,14 @@ CREATE TABLE IF NOT EXISTS queue_items (
     track_path TEXT NOT NULL
 );
 
+-- User edits and confirmed lookups; the tracks table keeps the raw tags, these win over them.
+CREATE TABLE IF NOT EXISTS track_overrides (
+    track_path TEXT PRIMARY KEY,
+    title TEXT,
+    artist TEXT,
+    album TEXT
+);
+
 CREATE INDEX IF NOT EXISTS idx_tracks_album ON tracks(album);
 CREATE INDEX IF NOT EXISTS idx_tracks_artist ON tracks(artist);
 CREATE INDEX IF NOT EXISTS idx_tracks_folder ON tracks(folder_path);
@@ -561,6 +569,8 @@ VALUES (
             if (raw.TryGetValue("sort_field", out var sf) && int.TryParse(sf, out var sfi) && Enum.IsDefined(typeof(SortField), sfi))
                 s.SortField = (SortField)sfi;
             if (raw.TryGetValue("sort_asc", out var sa)) s.SortAscending = sa != "0";
+            if (raw.TryGetValue("clean_metadata", out var cm)) s.CleanMetadata = cm != "0";
+            if (raw.TryGetValue("watermark_blocklist", out var wb)) s.WatermarkBlocklist = wb;
             return s;
         }
 
@@ -576,6 +586,8 @@ VALUES (
             SetSetting("watch_folder", s.WatchFolderChanges ? "1" : "0");
             SetSetting("sort_field", ((int)s.SortField).ToString(CultureInfo.InvariantCulture));
             SetSetting("sort_asc", s.SortAscending ? "1" : "0");
+            SetSetting("clean_metadata", s.CleanMetadata ? "1" : "0");
+            SetSetting("watermark_blocklist", s.WatermarkBlocklist ?? string.Empty);
         }
 
         public QueueState LoadQueueState()
@@ -635,6 +647,70 @@ VALUES (
                 tx.Commit();
             }
         }
+
+        #region Metadata overrides
+
+        public sealed record Override(string Title, string Artist, string Album);
+
+        public Dictionary<string, Override> GetOverrides()
+        {
+            var dict = new Dictionary<string, Override>(StringComparer.OrdinalIgnoreCase);
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "SELECT track_path, title, artist, album FROM track_overrides;";
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                    dict[reader.GetString(0)] = new Override(reader.GetString(1), reader.GetString(2), reader.GetString(3));
+            }
+            return dict;
+        }
+
+        /// <summary>Saves the three fields for one track; a null row removes the override.</summary>
+        public void SaveOverride(string trackPath, Override? value)
+        {
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using var tx = conn.BeginTransaction();
+                using (var del = conn.CreateCommand())
+                {
+                    del.Transaction = tx;
+                    del.CommandText = "DELETE FROM track_overrides WHERE track_path = $path;";
+                    del.Parameters.AddWithValue("$path", trackPath);
+                    del.ExecuteNonQuery();
+                }
+                if (value != null)
+                {
+                    using var ins = conn.CreateCommand();
+                    ins.Transaction = tx;
+                    ins.CommandText = "INSERT INTO track_overrides (track_path, title, artist, album) VALUES ($path, $title, $artist, $album);";
+                    ins.Parameters.AddWithValue("$path", trackPath);
+                    ins.Parameters.AddWithValue("$title", value.Title);
+                    ins.Parameters.AddWithValue("$artist", value.Artist);
+                    ins.Parameters.AddWithValue("$album", value.Album);
+                    ins.ExecuteNonQuery();
+                }
+                tx.Commit();
+            }
+        }
+
+        /// <summary>Points tracks at a new cover image (used after an online lookup).</summary>
+        public void SetArtworkPath(string trackPath, string? artworkPath)
+        {
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "UPDATE tracks SET artwork_path = $art WHERE file_path = $path;";
+                cmd.Parameters.AddWithValue("$art", (object?)artworkPath ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$path", trackPath);
+                cmd.ExecuteNonQuery();
+            }
+        }
+
+        #endregion
 
         /// <summary>Image files chosen for artists, keyed by artist name.</summary>
         public Dictionary<string, string> GetArtistImages()

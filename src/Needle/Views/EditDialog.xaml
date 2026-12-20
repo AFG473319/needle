@@ -1,0 +1,49 @@
+<Window x:Class="Needle.Views.EditDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="clr-namespace:Needle.Controls"
+        Title="Needle"
+        Width="430"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="{StaticResource BgSurface}"
+        Foreground="{StaticResource TextPrimary}">
+    <StackPanel Margin="24,22,24,20">
+        <TextBlock x:Name="Heading" FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="22" />
+        <TextBlock x:Name="Note" Style="{StaticResource Caption}" FontSize="12.5" Margin="0,4,0,14" TextWrapping="Wrap" />
+
+        <TextBlock Text="TITLE" Style="{StaticResource Eyebrow}" />
+        <Border Background="{StaticResource BgBase}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" CornerRadius="8" Padding="10,7" Margin="0,5,0,12">
+            <TextBox x:Name="TitleBox" Style="{StaticResource SearchTextBox}" />
+        </Border>
+
+        <TextBlock Text="ARTIST" Style="{StaticResource Eyebrow}" />
+        <Border Background="{StaticResource BgBase}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" CornerRadius="8" Padding="10,7" Margin="0,5,0,12">
+            <TextBox x:Name="ArtistBox" Style="{StaticResource SearchTextBox}" />
+        </Border>
+
+        <TextBlock Text="ALBUM" Style="{StaticResource Eyebrow}" />
+        <Border Background="{StaticResource BgBase}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" CornerRadius="8" Padding="10,7" Margin="0,5,0,14">
+            <TextBox x:Name="AlbumBox" Style="{StaticResource SearchTextBox}" />
+        </Border>
+
+        <CheckBox x:Name="WriteBox" Content="Also write these tags to the audio file(s)" Foreground="{StaticResource TextSecondary}" FontSize="13" Margin="0,0,0,4" />
+        <TextBlock Text="Leave this off to keep your files unchanged. Needle remembers the edit either way." Style="{StaticResource Caption}" FontSize="12" Margin="20,0,0,16" TextWrapping="Wrap" />
+
+        <Grid>
+            <Button Content="Reset to original tag" Style="{StaticResource LinkButton}" FontSize="13" Foreground="{StaticResource TextSecondary}" Click="Reset_Click" HorizontalAlignment="Left" VerticalAlignment="Center" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Look up online" Click="Online_Click" Margin="0,0,8,0">
+                    <Button.Style>
+                        <Style TargetType="{x:Type Button}" BasedOn="{StaticResource SecondaryButton}">
+                            <Setter Property="Tag" Value="{StaticResource I.Globe}" />
+                        </Style>
+                    </Button.Style>
+                </Button>
+                <Button Content="Cancel" Style="{StaticResource SecondaryButton}" Click="Cancel_Click" Margin="0,0,8,0" />
+                <Button Content="Save" Style="{StaticResource PrimaryButton}" IsDefault="True" Click="Save_Click" />
+            </StackPanel>
+        </Grid>
+    </StackPanel>
+</Window>

@@ -29,6 +29,16 @@ jobs:
       - name: Publish self-contained win-x64 single-file executable
         run: dotnet publish src/Needle/Needle.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish/win-x64
 
+      - name: Smoke test (starts in the tray and keeps running)
+        shell: pwsh
+        run: |
+          $p = Start-Process "publish/win-x64/Needle.exe" -ArgumentList "--minimized" -PassThru
+          Start-Sleep -Seconds 10
+          if ($p.HasExited) { throw "Needle exited during startup with code $($p.ExitCode)" }
+          Stop-Process -Id $p.Id -Force
+          $mb = [math]::Round((Get-Item "publish/win-x64/Needle.exe").Length / 1MB, 1)
+          Write-Host "Portable executable: $mb MB"
+
       - name: Upload portable executable artifact
         uses: actions/upload-artifact@v4
         with:

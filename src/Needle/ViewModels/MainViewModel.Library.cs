@@ -208,9 +208,12 @@ namespace Needle.ViewModels
             {
                 if (!string.IsNullOrEmpty(t.ArtworkPath))
                     t.Thumbnail = _artwork.LoadImage(t.ArtworkPath, 96);
+                // The database holds the raw tags; keep them so overrides and cleaning can be redone.
+                _rawTags[t.FilePath] = (t.Title, t.Artist, t.Album);
                 _allTracks.Add(t);
             }
 
+            ApplyMetadata();
             RebuildGroups();
             RefreshDisplayedTracks();
             RefreshHome();
