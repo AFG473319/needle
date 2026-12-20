@@ -131,7 +131,7 @@
                     <Button Style="{StaticResource IconButton}" Tag="{StaticResource I.Shuffle}" ToolTip="Shuffle" AutomationProperties.Name="Shuffle"
                             Command="{Binding ShufflePlayDisplayedCommand}" Margin="8,0,0,0" />
                     <Button x:Name="PageMoreButton" Style="{StaticResource IconButton}" c:IconState.Filled="True" Tag="{StaticResource I.More}" ToolTip="More" AutomationProperties.Name="More"
-                            Click="PageMoreButton_Click" Visibility="{Binding ShowPageMore, Converter={StaticResource BoolToVis}}" />
+                            PreviewMouseLeftButtonDown="PageMoreButton_PreviewMouseLeftButtonDown" Click="PageMoreButton_Click" Visibility="{Binding ShowPageMore, Converter={StaticResource BoolToVis}}" />
                 </StackPanel>
             </Grid>
         </Grid>

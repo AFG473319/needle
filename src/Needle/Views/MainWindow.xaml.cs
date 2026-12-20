@@ -191,11 +191,19 @@ namespace Needle.Views
             };
 
             var group = new DrawingGroup();
-            group.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, 16, 16))));
             group.Children.Add(new GeometryDrawing(brush, pen, geometry));
+
+            // Centre the glyph's bounds in the 16px canvas; the play triangle also shifts by its
+            // centroid offset (a sixth of its width) so it sits optically in the middle.
+            var bounds = geometry.Bounds;
+            var scale = 14.0 / Math.Max(bounds.Width, bounds.Height);
+            var tx = 8 - (bounds.X + bounds.Width / 2) * scale;
+            if (geometryKey == "I.Play")
+                tx += bounds.Width / 6 * scale;
+            var ty = 8 - (bounds.Y + bounds.Height / 2) * scale;
             group.Transform = new TransformGroup
             {
-                Children = { new ScaleTransform(14.0 / 24, 14.0 / 24), new TranslateTransform(1, 1) }
+                Children = { new ScaleTransform(scale, scale), new TranslateTransform(tx, ty) }
             };
 
             var image = new DrawingImage(group);

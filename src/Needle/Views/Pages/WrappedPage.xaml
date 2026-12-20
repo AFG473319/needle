@@ -36,7 +36,7 @@
 
     <!-- Wrapped -->
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="28,4,28,32" MaxWidth="1040" HorizontalAlignment="Left">
+        <StackPanel Margin="28,4,28,32">
 
             <Grid>
                 <StackPanel>

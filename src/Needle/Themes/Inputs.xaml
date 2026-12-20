@@ -39,7 +39,7 @@
                                             <Track.Thumb>
                                                 <Thumb Width="14" Height="14"
                                                        Focusable="False"
-                                                       Tag="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}">
+                                                       Tag="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Slider}}">
                                                     <Thumb.Template>
                                                         <ControlTemplate TargetType="{x:Type Thumb}">
                                                             <Grid Background="Transparent">
@@ -50,6 +50,9 @@
                                                             </Grid>
                                                             <ControlTemplate.Triggers>
                                                                 <Trigger Property="Tag" Value="True">
+                                                                    <Setter TargetName="Dot" Property="Opacity" Value="1" />
+                                                                </Trigger>
+                                                                <Trigger Property="IsMouseOver" Value="True">
                                                                     <Setter TargetName="Dot" Property="Opacity" Value="1" />
                                                                 </Trigger>
                                                                 <Trigger Property="IsDragging" Value="True">

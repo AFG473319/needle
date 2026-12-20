@@ -59,9 +59,22 @@ namespace Needle.Views.Pages
             TrackList.ContextMenu = AppMenus.TrackMenu(Vm, SelectedTracks(), track);
         }
 
-        // The "more" button next to the page's play button
+        // The "more" button next to the page's play button. The menu is rebuilt per open, so the
+        // last one is kept to tell a closing click from an opening one (see PlayerBarView).
+        private ContextMenu? _pageMenu;
+        private bool _pageMenuOpenAtPress;
+
+        private void PageMoreButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+            => _pageMenuOpenAtPress = _pageMenu?.IsOpen == true;
+
         private void PageMoreButton_Click(object sender, RoutedEventArgs e)
         {
+            if (_pageMenuOpenAtPress)
+            {
+                _pageMenu!.IsOpen = false;
+                return;
+            }
+
             var playlist = Vm.SelectedPlaylist;
             var menu = Vm.IsPlaylistPage
                 ? AppMenus.PlaylistMenu(Vm, playlist!, Window.GetWindow(this))
@@ -70,6 +83,7 @@ namespace Needle.Views.Pages
                     : Vm.SelectedFolder?.Tracks, PageMoreButton);
 
             menu.PlacementTarget = PageMoreButton;
+            _pageMenu = menu;
             menu.IsOpen = true;
         }
     }

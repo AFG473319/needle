@@ -10,6 +10,7 @@ namespace Needle.Views
         public PromptDialog(string title, string label, string defaultValue)
         {
             InitializeComponent();
+            DarkTitleBar.Apply(this);
             Title = title;
             PromptLabel.Text = label;
             InputBox.Text = defaultValue;

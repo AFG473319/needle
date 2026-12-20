@@ -46,6 +46,14 @@ namespace Needle.Views
             Bar.Width = Math.Max(0, Track.ActualWidth * Math.Min(1, Math.Max(0, share)));
         }
 
+        private void TitleBar_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (e.ButtonState == System.Windows.Input.MouseButtonState.Pressed)
+                DragMove();
+        }
+
+        private void Close_Click(object sender, RoutedEventArgs e) => Close();
+
         private void StopButton_Click(object sender, RoutedEventArgs e)
         {
             if (_finished)

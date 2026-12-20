@@ -9,6 +9,7 @@ namespace Needle.Views
         public ConfirmDialog(string heading, string message, string okLabel, bool danger = false)
         {
             InitializeComponent();
+            DarkTitleBar.Apply(this);
             HeadingText.Text = heading;
             MessageText.Text = message;
             OkButton.Content = okLabel;

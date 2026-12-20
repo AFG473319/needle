@@ -35,8 +35,27 @@ namespace Needle.Views
 
         #region Popups above the bar
 
+        // The press registers before an open popup's outside-click close, so the state captured
+        // here is the one the following Click must invert (otherwise the click reopens it).
+        private bool _queueOpenAtPress;
+        private bool _sleepOpenAtPress;
+
+        private void QueueButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+            => _queueOpenAtPress = Vm.IsQueueOpen;
+
+        private void QueueButton_Click(object sender, RoutedEventArgs e)
+            => Vm.IsQueueOpen = !_queueOpenAtPress;
+
+        private void SleepButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+            => _sleepOpenAtPress = SleepMenu.IsOpen;
+
         private void SleepButton_Click(object sender, RoutedEventArgs e)
         {
+            if (_sleepOpenAtPress)
+            {
+                SleepMenu.IsOpen = false;
+                return;
+            }
             SleepMenu.PlacementTarget = this;
             SleepMenu.Placement = PlacementMode.Custom;
             SleepMenu.CustomPopupPlacementCallback = PlaceSleepMenu;

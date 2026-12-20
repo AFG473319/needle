@@ -77,8 +77,13 @@ namespace Needle.ViewModels
             AvailableYears.Clear();
             foreach (var y in _wrappedService.GetAvailableYears())
                 AvailableYears.Add(y);
-            if (!AvailableYears.Contains(_wrappedYear) && AvailableYears.Count > 0)
-                _wrappedYear = AvailableYears[0];
+            if (AvailableYears.Count == 0)
+                return;
+            if (!AvailableYears.Contains(_wrappedYear))
+                WrappedYear = AvailableYears[0];
+            else
+                // The combo may have failed its selection while the list was still empty; re-push the value.
+                OnPropertyChanged(nameof(WrappedYear));
         }
 
         public void RefreshWrapped()

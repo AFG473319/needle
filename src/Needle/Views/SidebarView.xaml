@@ -6,16 +6,9 @@
 
     <Border Width="236" Background="{StaticResource BgSidebar}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="0,0,1,0">
         <DockPanel>
-            <!-- Wordmark: a record with the tonearm laid on it -->
+            <!-- Wordmark -->
             <Grid DockPanel.Dock="Top" Margin="24,20,20,18" Height="26">
-                <StackPanel Orientation="Horizontal">
-                    <Grid Width="24" Height="24" VerticalAlignment="Center">
-                        <Ellipse Width="20" Height="20" Stroke="{StaticResource Accent}" StrokeThickness="1.6" />
-                        <Ellipse Width="5" Height="5" Fill="{StaticResource Accent}" />
-                        <Line X1="18.5" Y1="2" X2="9.5" Y2="14.5" Stroke="{StaticResource Accent}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                    </Grid>
-                    <TextBlock Text="Needle" FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="21" VerticalAlignment="Center" Margin="11,0,0,0" />
-                </StackPanel>
+                <TextBlock Text="Needle" FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="21" VerticalAlignment="Center" />
             </Grid>
 
             <StackPanel DockPanel.Dock="Bottom" Margin="16,6,16,12">

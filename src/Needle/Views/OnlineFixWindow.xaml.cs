@@ -54,12 +54,21 @@ namespace Needle.Views
             SourceMb.Tag = source == "MusicBrainz" ? "active" : null;
             SourceItunes.Tag = source == "iTunes" ? "active" : null;
             SourceYt.Tag = source == "YouTube Music" ? "active" : null;
+            SourceRunMb.Tag = source == "MusicBrainz" ? "active" : null;
+            SourceRunItunes.Tag = source == "iTunes" ? "active" : null;
+            SourceRunYt.Tag = source == "YouTube Music" ? "active" : null;
             IntroText.Text = _intro + source switch
             {
                 "iTunes" => " Needle asks iTunes about each one by its title and singer, checked against its length and track number, then shows every match for you to review.",
                 "YouTube Music" => " Needle asks YouTube Music about each one by its title and singer, checked against its length, then shows every match for you to review.",
                 _ => " Needle asks MusicBrainz about each one by its title and singer, checked against its length, track number, album and any IDs stored in the file, then shows every match for you to review."
             };
+        }
+
+        private void TitleBar_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (e.ButtonState == System.Windows.Input.MouseButtonState.Pressed)
+                DragMove();
         }
 
         private void SourceMb_Click(object sender, RoutedEventArgs e) => SetSource("MusicBrainz");

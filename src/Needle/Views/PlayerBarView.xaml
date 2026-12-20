@@ -127,9 +127,10 @@
 
                 <!-- Queue, sleep timer, volume, now playing -->
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Style="{StaticResource IconButton}" Tag="{StaticResource I.Queue}" ToolTip="Up next" AutomationProperties.Name="Up next" Command="{Binding ToggleQueueCommand}" Margin="0,0,2,0" />
+                    <Button x:Name="QueueButton" Style="{StaticResource IconButton}" Tag="{StaticResource I.Queue}" ToolTip="Up next" AutomationProperties.Name="Up next" Margin="0,0,2,0"
+                            PreviewMouseLeftButtonDown="QueueButton_PreviewMouseLeftButtonDown" Click="QueueButton_Click" />
 
-                    <Button x:Name="SleepButton" Click="SleepButton_Click" AutomationProperties.Name="Sleep timer">
+                    <Button x:Name="SleepButton" Click="SleepButton_Click" PreviewMouseLeftButtonDown="SleepButton_PreviewMouseLeftButtonDown" AutomationProperties.Name="Sleep timer">
                         <Button.Style>
                             <Style TargetType="{x:Type Button}" BasedOn="{StaticResource IconButton}">
                                 <Setter Property="Tag" Value="{StaticResource I.Moon}" />

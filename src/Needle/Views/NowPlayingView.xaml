@@ -56,14 +56,12 @@
                                   Visibility="{Binding HasLyrics, Converter={StaticResource BoolToVis}}">
                         <ScrollViewer.OpacityMask>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                <GradientStop Color="#00000000" Offset="0" />
-                                <GradientStop Color="#66FFFFFF" Offset="0.045" />
-                                <GradientStop Color="#FFFFFFFF" Offset="0.09" />
-                                <GradientStop Color="#FFFFFFFF" Offset="0.82" />
+                                <GradientStop Color="#FFFFFFFF" Offset="0" />
+                                <GradientStop Color="#FFFFFFFF" Offset="0.86" />
                                 <GradientStop Color="#00000000" Offset="1" />
                             </LinearGradientBrush>
                         </ScrollViewer.OpacityMask>
-                        <ItemsControl x:Name="LyricsList" ItemsSource="{Binding Lyrics}" ItemTemplate="{StaticResource LyricLineTemplate}" Margin="8,30,8,14" />
+                        <ItemsControl x:Name="LyricsList" ItemsSource="{Binding Lyrics}" ItemTemplate="{StaticResource LyricLineTemplate}" Margin="8,14,8,14" />
                     </ScrollViewer>
                     <StackPanel Margin="0,22,0,0" Visibility="{Binding HasLyrics, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
                         <TextBlock Text="No lyrics for this track. Needle reads .lrc files saved next to the audio, or you can look online — found lyrics are saved on this computer." Style="{StaticResource Caption}" FontSize="13" TextWrapping="Wrap" MaxWidth="420" />

@@ -29,7 +29,7 @@
 
     <!-- Settings -->
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="28,4,28,32" MaxWidth="760" HorizontalAlignment="Left">
+        <StackPanel Margin="28,4,28,32">
             <TextBlock Text="Settings" Style="{StaticResource PageTitle}" FontSize="30" />
 
             <TextBlock Text="LIBRARY" Style="{StaticResource Eyebrow}" Margin="2,30,0,10" />

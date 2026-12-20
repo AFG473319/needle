@@ -6,10 +6,11 @@
         Title="Needle"
         Width="700"
         Height="590"
-        Style="{StaticResource AppDialog}"
+        Style="{StaticResource AppWindow}"
+        Background="{StaticResource BgSurface}"
+        WindowStyle="None"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
-        ShowInTaskbar="False"
         PreviewKeyDown="Window_PreviewKeyDown">
     <Window.Resources>
         <Style x:Key="FactTitle" TargetType="{x:Type TextBlock}">
@@ -62,7 +63,24 @@
         </Style>
     </Window.Resources>
 
-    <Grid Style="{StaticResource DialogHost}">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="34" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Custom title bar: a borderless modeless window keeps one look, active or not -->
+        <Border Background="{StaticResource BgBase}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="0,0,0,1"
+                MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+            <Grid>
+                <TextBlock Text="Needle" Style="{StaticResource Caption}" FontSize="12" VerticalAlignment="Center" Margin="14,0,0,0" />
+                <Button Style="{StaticResource IconButton}" Tag="{StaticResource I.Close}" Width="30" Height="30" Padding="7"
+                        HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0"
+                        ToolTip="Close" AutomationProperties.Name="Close" Click="Cancel_Click" />
+            </Grid>
+        </Border>
+
+    <Grid Grid.Row="1" Style="{StaticResource DialogHost}">
         <!-- Step 1: what is about to happen -->
         <Grid x:Name="IntroPanel" Margin="36,32,36,26">
             <Grid.RowDefinitions>
@@ -120,6 +138,14 @@
         <Grid x:Name="RunPanel" Visibility="Collapsed" Margin="40,36">
             <StackPanel VerticalAlignment="Center">
                 <TextBlock Text="LOOKING UP" Style="{StaticResource Eyebrow}" Foreground="{StaticResource Accent}" />
+                <Border HorizontalAlignment="Left" Background="{StaticResource BgBase}" CornerRadius="8" Padding="3" Margin="0,14,0,0">
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="SourceRunMb" Content="MusicBrainz" Style="{StaticResource ModeTab}" Click="SourceMb_Click" />
+                        <Button x:Name="SourceRunItunes" Content="iTunes" Style="{StaticResource ModeTab}" Click="SourceItunes_Click" Margin="2,0,0,0" />
+                        <Button x:Name="SourceRunYt" Content="YouTube Music" Style="{StaticResource ModeTab}" Click="SourceYt_Click" Margin="2,0,0,0" />
+                    </StackPanel>
+                </Border>
+                <TextBlock Text="Switching applies to songs not yet started." Style="{StaticResource Caption}" FontSize="11.5" Foreground="{StaticResource TextTertiary}" Margin="2,6,0,0" />
                 <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                     <TextBlock x:Name="CountText" FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="72" Text="0" />
                     <TextBlock x:Name="TotalText" FontSize="18" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Bottom" Margin="12,0,0,16" />
@@ -196,5 +222,6 @@
                 </StackPanel>
             </Grid>
         </Grid>
+    </Grid>
     </Grid>
 </Window>

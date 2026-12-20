@@ -40,6 +40,7 @@ namespace Needle.Views
             double durationSeconds = 0, int trackNumber = 0, string? isrc = null, string? recordingId = null, string? releaseId = null)
         {
             InitializeComponent();
+            DarkTitleBar.Apply(this);
             _service = service;
             _wantCover = wantCover;
             _durationSeconds = durationSeconds;

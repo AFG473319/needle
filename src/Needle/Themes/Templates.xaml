@@ -188,7 +188,8 @@
                         Tag="{StaticResource I.Play}" c:IconState.Filled="True" Foreground="{StaticResource TextPrimary}" ToolTip="Play"
                         Command="{Binding DataContext.PlayTrackCommand, RelativeSource={RelativeSource AncestorType=ListView}}"
                         CommandParameter="{Binding}" />
-                <c:EqualizerBars x:Name="Bars" Visibility="Hidden" Foreground="{StaticResource Accent}" IsPlaying="{Binding IsPlaying}" />
+                <c:EqualizerBars x:Name="Bars" Visibility="Hidden" Foreground="{StaticResource Accent}"
+                                 IsPlaying="{Binding DataContext.IsPlaying, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
             </Grid>
 
             <Border Grid.Column="1" Width="34" Height="34" Style="{StaticResource CoverTile}" VerticalAlignment="Center">
@@ -282,7 +283,7 @@
             <TextBlock Text="{Binding Text}" FontSize="18" TextWrapping="Wrap" Foreground="{StaticResource TextPrimary}">
                 <TextBlock.Style>
                     <Style TargetType="{x:Type TextBlock}">
-                        <Setter Property="Opacity" Value="0.55" />
+                        <Setter Property="Opacity" Value="0.7" />
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding IsActive}" Value="True">
                                 <Setter Property="Opacity" Value="1" />
@@ -293,7 +294,7 @@
                                     <Condition Binding="{Binding IsActive}" Value="False" />
                                     <Condition Binding="{Binding Path=(c:Tile.IsHot), RelativeSource={RelativeSource Self}}" Value="True" />
                                 </MultiDataTrigger.Conditions>
-                                <Setter Property="Opacity" Value="0.8" />
+                                <Setter Property="Opacity" Value="0.9" />
                             </MultiDataTrigger>
                         </Style.Triggers>
                     </Style>

@@ -24,6 +24,7 @@ namespace Needle.Views
         public EditDialog(string heading, string? title, string artist, string album)
         {
             InitializeComponent();
+            DarkTitleBar.Apply(this);
             _title = title;
             _artist = artist;
             _album = album;
