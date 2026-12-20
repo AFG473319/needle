@@ -136,7 +136,12 @@ namespace Needle.Services
 
         private void OnSmtcButtonPressed(SystemMediaTransportControls sender, SystemMediaTransportControlsButtonPressedEventArgs args)
         {
-            Application.Current?.Dispatcher.BeginInvoke(new Action(() =>
+            try
+            {
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+                return;
+            dispatcher.BeginInvoke(new Action(() =>
             {
                 switch (args.Button)
                 {
@@ -157,6 +162,8 @@ namespace Needle.Services
                         break;
                 }
             }));
+            }
+            catch { }
         }
 
         private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)

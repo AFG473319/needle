@@ -13,9 +13,11 @@ namespace Needle.Services
         private double _volume = 0.75;
         private bool _isMuted;
         private volatile bool _isManualStop;
+        private volatile bool _disposed;
+        private volatile int _deviceGeneration;
         private string? _currentFilePath;
 
-        public event EventHandler? TrackEnded;
+        public event EventHandler<string>? TrackEnded;
         public event EventHandler<string>? PlaybackError;
         public event EventHandler<bool>? PlayStateChanged;
 
@@ -91,6 +93,8 @@ namespace Needle.Services
 
         public bool Load(string filePath, double initialPositionSeconds = 0, bool autoPlay = true)
         {
+            if (_disposed)
+                return false;
             if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
             {
                 PlaybackError?.Invoke(this, $"File not found: {Path.GetFileName(filePath)}");
@@ -99,12 +103,16 @@ namespace Needle.Services
 
             lock (_lock)
             {
+                if (_disposed)
+                    return false;
                 DisposeCurrentLocked();
 
+                WaveStream? reader = null;
+                WaveOut? output = null;
                 try
                 {
-                    var reader = CreateReader(filePath);
-                    var output = new WaveOut { BufferMilliseconds = 150 };
+                    reader = CreateReader(filePath);
+                    output = new WaveOut { BufferMilliseconds = 150 };
                     output.PlaybackStopped += OnPlaybackStopped;
                     output.Init(reader);
 
@@ -112,6 +120,7 @@ namespace Needle.Services
                     _outputDevice = output;
                     _currentFilePath = filePath;
                     _isManualStop = false;
+                    unchecked { _deviceGeneration++; }
 
                     ApplyVolumeLocked();
 
@@ -135,6 +144,16 @@ namespace Needle.Services
                 }
                 catch (Exception ex)
                 {
+                    // Dispose locals that were never adopted by the fields (e.g. Init failed) to avoid leaks.
+                    if (output != null && !ReferenceEquals(_outputDevice, output))
+                    {
+                        try { output.PlaybackStopped -= OnPlaybackStopped; } catch { }
+                        try { output.Dispose(); } catch { }
+                    }
+                    if (reader != null && !ReferenceEquals(_reader, reader))
+                    {
+                        try { reader.Dispose(); } catch { }
+                    }
                     DisposeCurrentLocked();
                     PlaybackError?.Invoke(this, $"Unable to play \"{Path.GetFileName(filePath)}\": {ex.Message}");
                     PlayStateChanged?.Invoke(this, false);
@@ -255,6 +274,7 @@ namespace Needle.Services
         {
             lock (_lock)
             {
+                unchecked { _deviceGeneration++; }
                 _isManualStop = true;
                 try { _outputDevice?.Stop(); } catch { }
                 if (_reader != null)
@@ -290,31 +310,43 @@ namespace Needle.Services
         {
             // Runs on the NAudio playback thread: never block on _lock here, or a
             // concurrent Stop/Dispose on the UI thread can deadlock with this callback.
+            var generation = _deviceGeneration;
             var device = _outputDevice;
-            if (!ReferenceEquals(sender, device))
+            var endedPath = _currentFilePath;
+            if (!ReferenceEquals(sender, device) || _disposed)
                 return;
 
             if (e.Exception != null)
             {
+                if (generation != _deviceGeneration || _disposed || !ReferenceEquals(_outputDevice, device))
+                    return;
                 PlaybackError?.Invoke(this, $"Playback interrupted: {e.Exception.Message}");
                 PlayStateChanged?.Invoke(this, false);
                 System.Threading.ThreadPool.QueueUserWorkItem(_ =>
                 {
                     lock (_lock)
                     {
-                        if (ReferenceEquals(_outputDevice, device))
+                        if (_disposed || generation != _deviceGeneration)
+                            return;
+                        if (!ReferenceEquals(_outputDevice, device))
+                            return;
+                        bool stillPlaying;
+                        try { stillPlaying = device?.PlaybackState == PlaybackState.Playing; }
+                        catch { stillPlaying = false; }
+                        if (!stillPlaying)
                             DisposeCurrentLocked();
                     }
                 });
                 return;
             }
 
-            if (!_isManualStop)
-                TrackEnded?.Invoke(this, EventArgs.Empty);
+            if (!_isManualStop && !_disposed && generation == _deviceGeneration && ReferenceEquals(_outputDevice, device))
+                TrackEnded?.Invoke(this, endedPath ?? string.Empty);
         }
 
         private void DisposeCurrentLocked()
         {
+            unchecked { _deviceGeneration++; }
             _isManualStop = true;
             if (_outputDevice != null)
             {
@@ -337,6 +369,8 @@ namespace Needle.Services
         {
             lock (_lock)
             {
+                _disposed = true;
+                unchecked { _deviceGeneration++; }
                 DisposeCurrentLocked();
             }
         }

@@ -487,10 +487,16 @@ namespace Needle.Services
             if (string.IsNullOrWhiteSpace(text) || !Regex.IsMatch(text.Trim(), @"^\d+:\d{2}(:\d{2})?$"))
                 return 0;
             var parts = text.Trim().Split(':');
-            var seconds = 0;
+            long seconds = 0;
             foreach (var part in parts)
-                seconds = seconds * 60 + int.Parse(part, System.Globalization.CultureInfo.InvariantCulture);
-            return seconds * 1000;
+            {
+                if (!long.TryParse(part, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var value))
+                    return 0;
+                seconds = seconds * 60 + value;
+                if (seconds > int.MaxValue / 1000L)
+                    return 0;
+            }
+            return (int)(seconds * 1000);
         }
 
         private static bool IsYouTubeTypeWord(string text)

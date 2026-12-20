@@ -77,13 +77,13 @@ namespace Needle.Services
             report.LongestStreakDays = CalculateLongestStreak(entries);
 
             var topHour = entries
-                .GroupBy(e => e.PlayedAtUtc.ToLocalTime().Hour)
+                .GroupBy(e => SafeToLocal(e.PlayedAtUtc).Hour)
                 .OrderByDescending(g => g.Sum(x => x.ListenedSeconds))
                 .First();
             report.TopHourLabel = DateTime.Today.AddHours(topHour.Key).ToString("h tt", CultureInfo.InvariantCulture);
 
             var topDay = entries
-                .GroupBy(e => e.PlayedAtUtc.ToLocalTime().DayOfWeek)
+                .GroupBy(e => SafeToLocal(e.PlayedAtUtc).DayOfWeek)
                 .OrderByDescending(g => g.Sum(x => x.ListenedSeconds))
                 .First();
             report.TopDayLabel = topDay.Key.ToString();
@@ -176,10 +176,21 @@ namespace Needle.Services
             }).ToList();
         }
 
+        private static DateTime SafeToLocal(DateTime utc)
+        {
+            try { return utc.ToLocalTime(); }
+            catch
+            {
+                // Extreme timestamps can overflow the local conversion; fall back to UTC.
+                var kind = utc.Kind == DateTimeKind.Local ? DateTimeKind.Utc : utc.Kind;
+                try { return DateTime.SpecifyKind(utc, kind); } catch { return utc; }
+            }
+        }
+
         private static int CalculateLongestStreak(List<PlayHistoryEntry> entries)
         {
             var days = entries
-                .Select(e => e.PlayedAtUtc.ToLocalTime().Date)
+                .Select(e => SafeToLocal(e.PlayedAtUtc).Date)
                 .Distinct()
                 .OrderBy(d => d)
                 .ToList();

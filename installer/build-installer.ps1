@@ -11,8 +11,13 @@ $portable = Join-Path $root 'publish\win-x64\Needle.exe'
 $portableFresh = $false
 if (Test-Path $portable) {
     $exeTime = (Get-Item $portable).LastWriteTime
-    $newestSource = Get-ChildItem (Join-Path $root 'src\Needle') -Recurse -File |
-        Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' -and $_.Extension -in '.cs', '.xaml', '.csproj', '.resx' } |
+    $srcFiles = Get-ChildItem (Join-Path $root 'src\Needle') -Recurse -File |
+        Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' -and $_.Extension -in '.cs', '.xaml', '.csproj', '.resx' }
+    $buildFiles = @(
+        (Join-Path $root 'Directory.Build.props'),
+        (Join-Path $root 'global.json')
+    ) | Where-Object { Test-Path $_ } | ForEach-Object { Get-Item $_ }
+    $newestSource = @($srcFiles) + @($buildFiles) |
         Sort-Object LastWriteTime -Descending | Select-Object -First 1
     $portableFresh = ($null -eq $newestSource) -or ($exeTime -ge $newestSource.LastWriteTime)
 }

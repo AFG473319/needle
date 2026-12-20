@@ -137,8 +137,19 @@ namespace Needle.Views
         {
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(bitmap));
-            using var stream = System.IO.File.Create(path);
-            encoder.Save(stream);
+            var tempPath = path + ".tmp-" + Guid.NewGuid().ToString("N");
+            try
+            {
+                using var stream = new System.IO.FileStream(tempPath, System.IO.FileMode.CreateNew, System.IO.FileAccess.Write);
+                encoder.Save(stream);
+                stream.Close();
+                System.IO.File.Move(tempPath, path, overwrite: true);
+            }
+            catch
+            {
+                try { if (System.IO.File.Exists(tempPath)) System.IO.File.Delete(tempPath); } catch { }
+                throw;
+            }
         }
 
         private string PageName(int index) => $"{_fileStem}-{index + 1:00}-{_pages[index].Slug}.png";

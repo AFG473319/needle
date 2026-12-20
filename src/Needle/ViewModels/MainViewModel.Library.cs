@@ -50,7 +50,7 @@ namespace Needle.ViewModels
                 if (SetProperty(ref _sortField, value))
                 {
                     _settings.SortField = value;
-                    _db.SaveSettings(_settings);
+                    SaveSettingsSafe();
                     RefreshDisplayedTracks();
                 }
             }
@@ -64,7 +64,7 @@ namespace Needle.ViewModels
                 if (SetProperty(ref _sortAscending, value))
                 {
                     _settings.SortAscending = value;
-                    _db.SaveSettings(_settings);
+                    SaveSettingsSafe();
                     RefreshDisplayedTracks();
                 }
             }
@@ -87,7 +87,7 @@ namespace Needle.ViewModels
                 if (_settings.MusicFolder != value)
                 {
                     _settings.MusicFolder = value;
-                    _db.SaveSettings(_settings);
+                    SaveSettingsSafe();
                     OnPropertyChanged();
                     UpdatePageState();
                 }
@@ -102,7 +102,7 @@ namespace Needle.ViewModels
                 if (_settings.MinimizeToTray != value)
                 {
                     _settings.MinimizeToTray = value;
-                    _db.SaveSettings(_settings);
+                    SaveSettingsSafe();
                     OnPropertyChanged();
                 }
             }
@@ -116,7 +116,7 @@ namespace Needle.ViewModels
                 if (_settings.CloseToTray != value)
                 {
                     _settings.CloseToTray = value;
-                    _db.SaveSettings(_settings);
+                    SaveSettingsSafe();
                     OnPropertyChanged();
                 }
             }
@@ -130,7 +130,7 @@ namespace Needle.ViewModels
                 if (_settings.WatchFolderChanges != value)
                 {
                     _settings.WatchFolderChanges = value;
-                    _db.SaveSettings(_settings);
+                    SaveSettingsSafe();
                     _scanner.ConfigureWatcher(_settings.MusicFolder, value);
                     OnPropertyChanged();
                 }
@@ -355,7 +355,12 @@ namespace Needle.ViewModels
 
                 if (!string.IsNullOrWhiteSpace(MusicFolder))
                 {
-                    try { _db.RemoveTracksUnderFolder(MusicFolder, newFolder); } catch { }
+                    try { _db.RemoveTracksUnderFolder(MusicFolder, newFolder); }
+                    catch (Exception ex)
+                    {
+                        StatusMessage = $"Could not remove the old folder from the library: {ex.Message}";
+                        return;
+                    }
                 }
 
                 MusicFolder = newFolder;

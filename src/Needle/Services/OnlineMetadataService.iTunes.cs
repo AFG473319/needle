@@ -26,7 +26,7 @@ namespace Needle.Services
 
             var url = ITunesApi + "search?term=" + Uri.EscapeDataString(term) + "&entity=song&media=music&limit=25";
             using var doc = await GetJsonAsync(url, token, "iTunes");
-            if (!doc.RootElement.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array)
+            if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array)
                 return new List<OnlineRelease>();
 
             var found = new List<OnlineRelease>();
@@ -74,7 +74,7 @@ namespace Needle.Services
 
             var url = ITunesApi + "search?term=" + Uri.EscapeDataString(term) + "&entity=album&media=music&limit=25";
             using var doc = await GetJsonAsync(url, token, "iTunes");
-            if (!doc.RootElement.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array)
+            if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array)
                 return new List<OnlineRelease>();
 
             var context = new OnlineSongLookup { Title = album, Artist = artist, Album = album };
@@ -114,7 +114,7 @@ namespace Needle.Services
             var url = ITunesApi + "lookup?id=" + Uri.EscapeDataString(id) + "&entity=song&limit=200";
             using var doc = await GetJsonAsync(url, token, "iTunes");
             var list = new List<OnlineTrack>();
-            if (!doc.RootElement.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array)
+            if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array)
                 return list;
 
             foreach (var r in results.EnumerateArray())

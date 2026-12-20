@@ -72,7 +72,7 @@ namespace Needle.Checks
                 conn.Open();
                 using var cmd = conn.CreateCommand();
                 cmd.CommandText = "PRAGMA user_version;";
-                Check(Convert.ToInt32(cmd.ExecuteScalar()) == 1, "schema version stamped");
+                Check(Convert.ToInt32(cmd.ExecuteScalar()) == 2, "schema version stamped");
             }
 
             var folder = Path.Combine(tempRoot, "music");
@@ -153,9 +153,23 @@ namespace Needle.Checks
             var renamed = after.Where(t => string.Equals(Path.GetFileName(t.FilePath), "song.mp3", StringComparison.OrdinalIgnoreCase)).ToList();
             Check(renamed.Count == 1, "case-only rename does not duplicate the track");
             Check(renamed.Count == 1 && renamed[0].IsFavorite, "case-only rename keeps the favorite");
+            Check(renamed.Count == 1 && string.Equals(renamed[0].FilePath, lower, StringComparison.Ordinal),
+                "case-only rename stores the exact new casing");
+            Check(renamed.Count == 1 && renamed[0].Id == song.Id,
+                "case-only rename keeps the same track id");
+
+            var keepFolder = Path.Combine(music, "keep");
+            Directory.CreateDirectory(keepFolder);
+            var kept = MakeTrack(keepFolder, "kept.mp3");
+            db.UpsertTracks(new[] { kept });
+            var exceptRemoved = db.RemoveTracksUnderFolder(music, keepFolder);
+            var remaining = new DatabaseService(dbPath).GetAllTracks();
+            Check(exceptRemoved == 2 && remaining.Count == 1
+                    && string.Equals(remaining[0].FilePath, kept.FilePath, StringComparison.OrdinalIgnoreCase),
+                "folder purge spares the excepted subfolder");
 
             var removed = db.RemoveTracksUnderFolder(music);
-            Check(removed == 2 && new DatabaseService(dbPath).GetAllTracks().Count == 0,
+            Check(removed == 1 && new DatabaseService(dbPath).GetAllTracks().Count == 0,
                 "folder purge removes its tracks");
         }
 
@@ -235,6 +249,41 @@ namespace Needle.Checks
             q5.MoveItem(0, 2);
             Check(q5.GetTrackPaths().SequenceEqual(new[] { b.FilePath, c.FilePath, a.FilePath, d.FilePath }),
                 "move reorders the linear queue");
+
+            // Removing the shuffled current track must keep Previous/Next a true roundtrip.
+            var pool = new[] { a, b, c, d, f, g };
+            var roundtripOk = true;
+            for (var i = 0; i < 25 && roundtripOk; i++)
+            {
+                var q = new QueueService();
+                q.SetQueue(pool, 0);
+                q.IsShuffle = true;
+                q.RepeatMode = RepeatMode.Off;
+                q.SelectIndex(0);
+                q.Next(true);
+                var cur = q.Next(true);
+                if (cur == null)
+                {
+                    roundtripOk = false;
+                    break;
+                }
+                q.RemoveAt(q.GetTrackPaths().ToList().IndexOf(cur.FilePath));
+                var current = q.CurrentTrack;
+                if (current == null || ReferenceEquals(current, cur))
+                {
+                    roundtripOk = false;
+                    break;
+                }
+                var nxt = q.Next(true);
+                if (nxt != null)
+                    roundtripOk = ReferenceEquals(q.Previous(), current);
+                else
+                {
+                    var prv = q.Previous();
+                    roundtripOk = ReferenceEquals(prv, current) || ReferenceEquals(q.Next(true), current);
+                }
+            }
+            Check(roundtripOk, "removing the shuffled current track keeps the next/previous roundtrip (25 rounds)");
         }
 
         private static void LyricsChecks(string tempRoot)

@@ -22,7 +22,7 @@ namespace Needle.ViewModels
             {
                 if (_settings.CleanMetadata == value) return;
                 _settings.CleanMetadata = value;
-                _db.SaveSettings(_settings);
+                SaveSettingsSafe();
                 OnPropertyChanged();
                 RecleanLibrary();
             }
@@ -37,7 +37,7 @@ namespace Needle.ViewModels
                 var address = (value ?? string.Empty).Trim();
                 if (_settings.ProxyAddress == address) return;
                 _settings.ProxyAddress = address;
-                _db.SaveSettings(_settings);
+                SaveSettingsSafe();
                 OnPropertyChanged();
                 StatusMessage = address.Length > 0 && !OnlineMetadataService.IsValidProxyAddress(address)
                     ? "That proxy address isn't recognised; online lookups will use the system default."
@@ -53,7 +53,7 @@ namespace Needle.ViewModels
             {
                 if (_settings.WatermarkBlocklist == value) return;
                 _settings.WatermarkBlocklist = value;
-                _db.SaveSettings(_settings);
+                SaveSettingsSafe();
                 OnPropertyChanged();
             }
         }
@@ -144,18 +144,22 @@ namespace Needle.ViewModels
             var failed = 0;
             foreach (var t in tracks)
             {
-                var tags = EffectiveTagsBeforeEdit(t);
-                if (result.Reset) _db.SaveOverride(t.FilePath, null);
-                else
+                try
                 {
-                    var updated = new DatabaseService.Override(result.Title ?? tags.Title, result.Artist ?? tags.Artist, result.Album ?? tags.Album);
-                    _db.SaveOverride(t.FilePath, updated);
-                    if (result.WriteToFiles)
+                    var tags = EffectiveTagsBeforeEdit(t);
+                    if (result.Reset) _db.SaveOverride(t.FilePath, null);
+                    else
                     {
-                        if (WriteTags(t, updated)) wrote++;
-                        else failed++;
+                        var updated = new DatabaseService.Override(result.Title ?? tags.Title, result.Artist ?? tags.Artist, result.Album ?? tags.Album);
+                        _db.SaveOverride(t.FilePath, updated);
+                        if (result.WriteToFiles)
+                        {
+                            if (WriteTags(t, updated)) wrote++;
+                            else failed++;
+                        }
                     }
                 }
+                catch { failed++; }
             }
 
             if (cover != null)
@@ -301,7 +305,8 @@ namespace Needle.ViewModels
                 foreach (var t in item.Tracks)
                 {
                     var artist = IsMissing(t.Artist) ? release.Artist : t.Artist;
-                    _db.SaveOverride(t.FilePath, new DatabaseService.Override(t.Title, artist, release.Title));
+                    try { _db.SaveOverride(t.FilePath, new DatabaseService.Override(t.Title, artist, release.Title)); }
+                    catch { continue; }
                     if (HasNoArt(t))
                     {
                         var key = release.Source + ":" + release.Id;
@@ -359,14 +364,15 @@ namespace Needle.ViewModels
             catch (Exception)
             {
                 // Covers are a bonus; losing the connection on the way leaves the names in place.
+                try { StatusMessage = added > 0 ? $"Cover art added for {added} album" + (added == 1 ? "." : "s.") : string.Empty; } catch { }
             }
         }
 
         private void SetCover(Track t, string path)
         {
-            _db.SetArtworkPath(t.FilePath, path);
+            try { _db.SetArtworkPath(t.FilePath, path); } catch { }
             t.ArtworkPath = path;
-            t.Thumbnail = _artwork.LoadImage(path, 96);
+            try { t.Thumbnail = _artwork.LoadImage(path, 96); } catch { }
         }
     }
 }

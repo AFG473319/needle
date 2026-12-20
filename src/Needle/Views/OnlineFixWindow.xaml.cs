@@ -84,6 +84,8 @@ namespace Needle.Views
 
         private async void Start_Click(object sender, RoutedEventArgs e)
         {
+            try
+            {
             _stop = new CancellationTokenSource();
             var token = _stop.Token;
             ShowStep(1);
@@ -155,6 +157,11 @@ namespace Needle.Views
             foreach (var item in _items.Where(i => i.State == OnlineFixState.Waiting))
                 item.SetResult(null, OnlineFixState.Skipped);
             ShowReview(banner);
+            }
+            catch (Exception)
+            {
+                try { ShowReview(string.Empty); } catch { }
+            }
         }
 
         /// <summary>
@@ -308,6 +315,8 @@ namespace Needle.Views
         /// </summary>
         private async void Fallback_Click(object sender, RoutedEventArgs e)
         {
+            try
+            {
             _fallbackTried = true;
             FallbackButton.IsEnabled = false;
             FallbackButton.Content = "Trying iTunes & YouTube Music…";
@@ -372,6 +381,11 @@ namespace Needle.Views
             RenderReview(banner.Length > 0 ? banner : gained == 0
                 ? "iTunes and YouTube Music found nothing more for the remaining songs."
                 : $"iTunes and YouTube Music matched {gained} more song{(gained == 1 ? "" : "s")}.");
+            }
+            catch (Exception)
+            {
+                try { RenderReview(string.Empty); } catch { }
+            }
         }
 
         private static OnlineRelease? PickBest(List<OnlineRelease> found, OnlineFixItem item)
@@ -403,7 +417,7 @@ namespace Needle.Views
 
         private void Apply_Click(object sender, RoutedEventArgs e)
         {
-            ApplyRequested?.Invoke(this, EventArgs.Empty);
+            try { ApplyRequested?.Invoke(this, EventArgs.Empty); } catch { }
             Close();
         }
 

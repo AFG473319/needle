@@ -73,8 +73,20 @@ namespace Needle.Services
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(rtb));
 
-            using var fs = new FileStream(outputPath, FileMode.Create, FileAccess.Write);
-            encoder.Save(fs);
+            var tempPath = outputPath + ".tmp-" + Guid.NewGuid().ToString("N");
+            try
+            {
+                using (var fs = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write))
+                {
+                    encoder.Save(fs);
+                }
+                File.Move(tempPath, outputPath, overwrite: true);
+            }
+            catch
+            {
+                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                throw;
+            }
         }
 
         private static void DrawStatCard(

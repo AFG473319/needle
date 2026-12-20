@@ -22,6 +22,7 @@ namespace Needle.Services
         private readonly object _watcherLock = new object();
         private string? _watchedFolder;
         private int _scanning;
+        private volatile bool _disposed;
 
         public event EventHandler? LibraryChanged;
 
@@ -35,6 +36,8 @@ namespace Needle.Services
 
         public async Task<(int Added, int Updated, int Removed, bool Complete)> ScanFolderAsync(string rootFolder, CancellationToken cancellationToken = default)
         {
+            if (_disposed)
+                return (0, 0, 0, true);
             if (string.IsNullOrWhiteSpace(rootFolder) || !Directory.Exists(rootFolder))
                 return (0, 0, 0, true);
 
@@ -87,8 +90,12 @@ namespace Needle.Services
                         }
 
                         var track = ReadMetadata(file, fi, modifiedUtc, out var tagsRead);
-                        if (!tagsRead && existing.ContainsKey(file))
+                        if (!tagsRead && existing.TryGetValue(file, out var prevTrack))
+                        {
+                            if (!string.Equals(prevTrack.FilePath, file, StringComparison.Ordinal))
+                                _db.UpdateTrackPathCasing(prevTrack.Id, prevTrack.FilePath, file);
                             continue;
+                        }
                         toUpsert.Add(track);
 
                         if (toUpsert.Count >= 100)
@@ -106,7 +113,7 @@ namespace Needle.Services
                     {
                         var rootPrefix = Path.GetFullPath(rootFolder).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
                         var removedPaths = existing.Keys
-                            .Where(p => p.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase) && !seen.Contains(p))
+                            .Where(p => p.Replace('/', '\\').StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase) && !seen.Contains(p))
                             .ToList();
 
                         if (removedPaths.Count > 0)
@@ -131,6 +138,8 @@ namespace Needle.Services
 
         public void ConfigureWatcher(string? folder, bool enabled)
         {
+            if (_disposed)
+                return;
             StopWatcher();
             if (!enabled || string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
                 return;
@@ -204,15 +213,19 @@ namespace Needle.Services
 
         private void ScheduleChangeNotification()
         {
+            if (_disposed)
+                return;
             lock (_watcherLock)
             {
+                if (_disposed)
+                    return;
                 _debounceTimer?.Dispose();
                 var folder = _watchedFolder;
                 _debounceTimer = new Timer(_ =>
                 {
-                    if (!string.IsNullOrEmpty(folder))
+                    if (!_disposed && !string.IsNullOrEmpty(folder))
                     {
-                        LibraryChanged?.Invoke(this, EventArgs.Empty);
+                        try { LibraryChanged?.Invoke(this, EventArgs.Empty); } catch { }
                     }
                 }, null, 1500, Timeout.Infinite);
             }
@@ -298,7 +311,7 @@ namespace Needle.Services
             while (stack.Count > 0)
             {
                 var current = stack.Pop();
-                if (!visited.Add(current))
+                if (!visited.Add(CanonicalPath(current)))
                     continue;
 
                 List<string> subDirs;
@@ -309,12 +322,7 @@ namespace Needle.Services
                 catch { complete = false; dirFiles = new List<string>(); }
 
                 foreach (var dir in subDirs)
-                {
-                    if (IsReparsePoint(dir))
-                        complete = false;
-                    else
-                        stack.Push(dir);
-                }
+                    stack.Push(dir);
 
                 foreach (var file in dirFiles)
                 {
@@ -326,12 +334,23 @@ namespace Needle.Services
             return (files, complete);
         }
 
-        private static bool IsReparsePoint(string path)
+        private static string CanonicalPath(string path)
         {
-            try { return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0; }
-            catch { return false; }
+            try
+            {
+                var final = new DirectoryInfo(path).ResolveLinkTarget(returnFinalTarget: true);
+                return final?.FullName ?? path;
+            }
+            catch
+            {
+                return path;
+            }
         }
 
-        public void Dispose() => StopWatcher();
+        public void Dispose()
+        {
+            _disposed = true;
+            StopWatcher();
+        }
     }
 }

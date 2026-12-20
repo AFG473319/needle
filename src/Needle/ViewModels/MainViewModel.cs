@@ -32,6 +32,12 @@ namespace Needle.ViewModels
         private readonly List<Track> _allTracks = new List<Track>();
         private AppSettings _settings;
         private int _savePositionCounter;
+        private volatile bool _disposed;
+
+        private void SaveSettingsSafe()
+        {
+            try { _db.SaveSettings(_settings); } catch { }
+        }
 
         public event EventHandler? PlaybackVisualStateChanged;
         public event EventHandler<int>? ActiveLyricChanged;
@@ -264,7 +270,7 @@ namespace Needle.ViewModels
             _volumeSaveTimer.Tick += (_, _) =>
             {
                 _volumeSaveTimer.Stop();
-                try { _db.SaveSettings(_settings); } catch { }
+                SaveSettingsSafe();
             };
 
             _uiTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
@@ -296,10 +302,11 @@ namespace Needle.ViewModels
             _settings.WindowWidth = width;
             _settings.WindowHeight = height;
             _settings.WindowIsMaximized = isMaximized;
-            try { _db.SaveSettings(_settings); } catch { }
+            SaveSettingsSafe();
         }
         public void Dispose()
         {
+            _disposed = true;
             _uiTimer.Stop();
             _volumeSaveTimer.Stop();
             try { _db.SaveSettings(_settings); } catch { }

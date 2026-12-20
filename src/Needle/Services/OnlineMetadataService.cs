@@ -211,10 +211,12 @@ namespace Needle.Services
             {
                 foreach (var m in media.EnumerateArray())
                 {
-                    if (!m.TryGetProperty("tracks", out var list) || list.ValueKind != JsonValueKind.Array)
+                    if (m.ValueKind != JsonValueKind.Object || !m.TryGetProperty("tracks", out var list) || list.ValueKind != JsonValueKind.Array)
                         continue;
                     foreach (var t in list.EnumerateArray())
                     {
+                        if (t.ValueKind != JsonValueKind.Object)
+                            continue;
                         trackCount++;
                         var number = t.TryGetProperty("number", out var no) && no.ValueKind == JsonValueKind.String && int.TryParse(no.GetString(), out var parsed)
                             ? parsed
@@ -240,7 +242,7 @@ namespace Needle.Services
             {
                 types.Add(GetString(group, "primary-type"));
                 if (group.TryGetProperty("secondary-types", out var secondary) && secondary.ValueKind == JsonValueKind.Array)
-                    types.AddRange(secondary.EnumerateArray().Select(t => t.GetString() ?? string.Empty));
+                    types.AddRange(secondary.EnumerateArray().Select(t => t.ValueKind == JsonValueKind.String ? t.GetString() ?? string.Empty : string.Empty));
             }
 
             var credit = Credit(root);
@@ -293,15 +295,17 @@ namespace Needle.Services
         {
             using var doc = await GetJsonAsync(Api + "release/" + Uri.EscapeDataString(releaseId) + "?inc=recordings+artist-credits&fmt=json", token);
             var list = new List<OnlineTrack>();
-            if (!doc.RootElement.TryGetProperty("media", out var media) || media.ValueKind != JsonValueKind.Array)
+            if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("media", out var media) || media.ValueKind != JsonValueKind.Array)
                 return list;
             var number = 0;
             foreach (var m in media.EnumerateArray())
             {
-                if (!m.TryGetProperty("tracks", out var tracks) || tracks.ValueKind != JsonValueKind.Array)
+                if (m.ValueKind != JsonValueKind.Object || !m.TryGetProperty("tracks", out var tracks) || tracks.ValueKind != JsonValueKind.Array)
                     continue;
                 foreach (var t in tracks.EnumerateArray())
                 {
+                    if (t.ValueKind != JsonValueKind.Object)
+                        continue;
                     number++;
                     list.Add(new OnlineTrack
                     {
@@ -342,7 +346,20 @@ namespace Needle.Services
                 using var response = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token);
                 if (!response.IsSuccessStatusCode)
                     return null;
-                var bytes = await response.Content.ReadAsByteArrayAsync(token);
+                const long maxBytes = 10L * 1024 * 1024;
+                if (response.Content.Headers.ContentLength is long declared && declared > maxBytes)
+                    return null;
+                await using var imageStream = await response.Content.ReadAsStreamAsync(token);
+                using var imageMemory = new MemoryStream();
+                var buffer = new byte[81920];
+                int read;
+                while ((read = await imageStream.ReadAsync(buffer, token)) > 0)
+                {
+                    if (imageMemory.Length + read > maxBytes)
+                        return null;
+                    imageMemory.Write(buffer, 0, read);
+                }
+                var bytes = imageMemory.ToArray();
                 if (bytes.Length == 0)
                     return null;
 
@@ -367,15 +384,28 @@ namespace Needle.Services
             await WaitTurnAsync(token);
             try
             {
-                using var response = await _http.GetAsync(url, token);
+                using var response = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token);
                 if (response.StatusCode == HttpStatusCode.ServiceUnavailable || response.StatusCode == HttpStatusCode.BadGateway)
                     throw new OnlineLookupFailed($"{provider} is busy right now. Try again in a minute.", offline: false);
                 if (response.StatusCode == HttpStatusCode.NotFound)
                     return JsonDocument.Parse("{\"count\":0}");
                 if (!response.IsSuccessStatusCode)
                     throw new OnlineLookupFailed($"{provider} answered with {(int)response.StatusCode}.", offline: false);
+                const long maxBytes = 5L * 1024 * 1024;
+                if (response.Content.Headers.ContentLength is long declared && declared > maxBytes)
+                    throw new OnlineLookupFailed($"{provider} sent a response that was too large.", offline: false);
                 await using var stream = await response.Content.ReadAsStreamAsync(token);
-                return await JsonDocument.ParseAsync(stream, cancellationToken: token);
+                using var memory = new MemoryStream();
+                var buffer = new byte[81920];
+                int read;
+                while ((read = await stream.ReadAsync(buffer, token)) > 0)
+                {
+                    if (memory.Length + read > maxBytes)
+                        throw new OnlineLookupFailed($"{provider} sent a response that was too large.", offline: false);
+                    memory.Write(buffer, 0, read);
+                }
+                memory.Position = 0;
+                return await JsonDocument.ParseAsync(memory, cancellationToken: token);
             }
             catch (HttpRequestException)
             {
@@ -415,6 +445,8 @@ namespace Needle.Services
 
         private static IEnumerable<OnlineRelease> RecordingReleases(JsonElement recording, OnlineSongLookup song, bool exact)
         {
+            if (recording.ValueKind != JsonValueKind.Object)
+                yield break;
             var wanted = song.Artist.Length == 0 ? new List<string>() : ArtistNames.Split(song.Artist);
             var sameTake = exact || SameTitle(GetString(recording, "title"), song.Title);
             var credit = Credit(recording);
@@ -427,11 +459,15 @@ namespace Needle.Services
 
             foreach (var r in releases.EnumerateArray())
             {
+                if (r.ValueKind != JsonValueKind.Object)
+                    continue;
                 var tracks = 0;
                 var number = 0;
                 if (r.TryGetProperty("media", out var media) && media.ValueKind == JsonValueKind.Array)
                     foreach (var m in media.EnumerateArray())
                     {
+                        if (m.ValueKind != JsonValueKind.Object)
+                            continue;
                         tracks += m.TryGetProperty("track-count", out var tc) && tc.TryGetInt32(out var n) ? n : 0;
                         if (number == 0)
                             number = TrackNumberOn(m, recording);
@@ -450,7 +486,7 @@ namespace Needle.Services
                 {
                     types.Add(GetString(group, "primary-type"));
                     if (group.TryGetProperty("secondary-types", out var secondary) && secondary.ValueKind == JsonValueKind.Array)
-                        types.AddRange(secondary.EnumerateArray().Select(t => t.GetString() ?? string.Empty));
+                        types.AddRange(secondary.EnumerateArray().Select(t => t.ValueKind == JsonValueKind.String ? t.GetString() ?? string.Empty : string.Empty));
                 }
 
                 var releaseArtist = Credit(r);
@@ -482,13 +518,15 @@ namespace Needle.Services
         // Where the recording sits on one medium: the entry naming it or its title when listed, else the first entry.
         private static int TrackNumberOn(JsonElement medium, JsonElement recording)
         {
-            if (!medium.TryGetProperty("track", out var tracks) || tracks.ValueKind != JsonValueKind.Array || tracks.GetArrayLength() == 0)
+            if (medium.ValueKind != JsonValueKind.Object || !medium.TryGetProperty("track", out var tracks) || tracks.ValueKind != JsonValueKind.Array || tracks.GetArrayLength() == 0)
                 return 0;
             var recordingId = GetString(recording, "id");
             var title = GetString(recording, "title");
             var first = 0;
             foreach (var t in tracks.EnumerateArray())
             {
+                if (t.ValueKind != JsonValueKind.Object)
+                    continue;
                 var number = int.TryParse(GetString(t, "number"), out var at) ? at : 0;
                 if (first == 0)
                     first = number;
@@ -503,21 +541,23 @@ namespace Needle.Services
 
         private static IEnumerable<OnlineRelease> AlbumReleases(JsonElement root, string artist)
         {
-            if (!root.TryGetProperty("releases", out var releases) || releases.ValueKind != JsonValueKind.Array)
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("releases", out var releases) || releases.ValueKind != JsonValueKind.Array)
                 yield break;
             foreach (var r in releases.EnumerateArray())
             {
+                if (r.ValueKind != JsonValueKind.Object)
+                    continue;
                 var tracks = 0;
                 if (r.TryGetProperty("media", out var media) && media.ValueKind == JsonValueKind.Array)
                     foreach (var m in media.EnumerateArray())
-                        tracks += m.TryGetProperty("track-count", out var tc) && tc.TryGetInt32(out var n) ? n : 0;
+                        tracks += m.ValueKind == JsonValueKind.Object && m.TryGetProperty("track-count", out var tc) && tc.TryGetInt32(out var n) ? n : 0;
 
                 var types = new List<string>();
                 if (r.TryGetProperty("release-group", out var group) && group.ValueKind == JsonValueKind.Object)
                 {
                     types.Add(GetString(group, "primary-type"));
                     if (group.TryGetProperty("secondary-types", out var secondary) && secondary.ValueKind == JsonValueKind.Array)
-                        types.AddRange(secondary.EnumerateArray().Select(t => t.GetString() ?? string.Empty));
+                        types.AddRange(secondary.EnumerateArray().Select(t => t.ValueKind == JsonValueKind.String ? t.GetString() ?? string.Empty : string.Empty));
                 }
 
                 yield return new OnlineRelease

@@ -164,7 +164,7 @@ namespace Needle.ViewModels
                 {
                     _queue.IsShuffle = value;
                     _settings.IsShuffle = value;
-                    _db.SaveSettings(_settings);
+                    SaveSettingsSafe();
                 }
             }
         }
@@ -178,7 +178,7 @@ namespace Needle.ViewModels
                 {
                     _queue.RepeatMode = value;
                     _settings.RepeatMode = value;
-                    _db.SaveSettings(_settings);
+                    SaveSettingsSafe();
                 }
             }
         }
@@ -942,22 +942,42 @@ namespace Needle.ViewModels
             }
         }
 
-        private static void SafeBeginInvoke(Action action)
+        private void SafeBeginInvoke(Action action)
         {
-            try { Application.Current?.Dispatcher.BeginInvoke(action); }
+            if (_disposed)
+                return;
+            try
+            {
+                var dispatcher = Application.Current?.Dispatcher;
+                if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+                    return;
+                dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (_disposed)
+                        return;
+                    try { action(); } catch { }
+                }));
+            }
             catch { }
         }
 
-        private void OnPlayerTrackEnded(object? sender, EventArgs e)
+        private void OnPlayerTrackEnded(object? sender, string endedPath)
         {
             SafeBeginInvoke(() =>
             {
+                if (CurrentTrack == null)
+                    return;
+                // Drop stale callbacks for a track that is no longer current.
+                if (!string.IsNullOrEmpty(endedPath)
+                    && !string.Equals(endedPath, CurrentTrack.FilePath, StringComparison.OrdinalIgnoreCase))
+                    return;
                 var elapsed = Environment.TickCount64 - _lastLoadTick;
-                _instantEndStreak = elapsed < 1500 ? _instantEndStreak + 1 : 0;
+                _instantEndStreak = elapsed < 400 ? _instantEndStreak + 1 : 0;
                 if (_instantEndStreak >= Math.Max(3, QueueTracks.Count))
                 {
                     _instantEndStreak = 0;
                     Pause();
+                    IsPlaying = false;
                     StatusMessage = "Playback stopped: several tracks ended immediately.";
                     return;
                 }
