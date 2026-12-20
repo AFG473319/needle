@@ -66,3 +66,7 @@ To build the installer instead (requires [Inno Setup 6](https://jrsoftware.org/i
 ```
 
 This publishes the app and writes `publish\installer\NeedleSetup.exe`, a per-user installer that needs no administrator rights.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
