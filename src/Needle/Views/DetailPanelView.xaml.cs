@@ -44,6 +44,14 @@ namespace Needle.Views
                     return;
 
                 var top = line.TransformToVisual(PanelScroller).Transform(new Point(0, 0)).Y + PanelScroller.VerticalOffset;
+
+                // Follow the active line only while it is already on screen: yanking the
+                // whole panel back to the lyrics would fight the user browsing Up Next
+                // (or reading the artwork at the top of the panel).
+                if (top < PanelScroller.VerticalOffset - line.ActualHeight
+                    || top > PanelScroller.VerticalOffset + PanelScroller.ViewportHeight)
+                    return;
+
                 PanelScroller.ScrollToVerticalOffset(top - PanelScroller.ViewportHeight / 2 + line.ActualHeight / 2);
             }), DispatcherPriority.Background);
         }

@@ -34,7 +34,7 @@
                     <Button Content="{Binding CurrentArtist}" Style="{StaticResource LinkButton}" FontSize="17" Margin="0,6,0,0" HorizontalAlignment="Left" MaxWidth="480"
                     AutomationProperties.Name="Open artist" Command="{Binding OpenArtistNamedCommand}" CommandParameter="{Binding CurrentArtist}"
                     Visibility="{Binding HasCurrentTrack, Converter={StaticResource BoolToVis}}" />
-                    <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                    <StackPanel Orientation="Horizontal" Margin="0,16,0,0" Visibility="{Binding HasCurrentTrack, Converter={StaticResource BoolToVis}}">
                         <Button Width="36" Height="36" Padding="0" ToolTip="Favorite" Command="{Binding ToggleCurrentFavoriteCommand}">
                             <Button.Style>
                                 <Style TargetType="{x:Type Button}" BasedOn="{StaticResource IconButton}">
