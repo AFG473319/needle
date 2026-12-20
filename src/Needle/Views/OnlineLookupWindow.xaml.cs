@@ -33,6 +33,7 @@ namespace Needle.Views
         private string _song;
         private string _album;
         private bool _bySong = true;
+        private string _source = "MusicBrainz";
 
         /// <param name="wantCover">False when the track already has cover art, so none is fetched.</param>
         public OnlineLookupWindow(string song, string artist, string album, OnlineMetadataService service, bool wantCover = true,
@@ -53,6 +54,7 @@ namespace Needle.Views
             FieldBox.Text = song;
             ArtistBox.Text = artist;
             SetMode(song.Length > 0);
+            SetSource("MusicBrainz");
 
             Loaded += async (_, _) => await SearchAsync();
             Closed += (_, _) => _search?.Cancel();
@@ -88,6 +90,18 @@ namespace Needle.Views
             Search_Click(sender, e);
         }
 
+        private void SetSource(string source)
+        {
+            _source = source;
+            SourceMb.Tag = source == "MusicBrainz" ? "active" : null;
+            SourceItunes.Tag = source == "iTunes" ? "active" : null;
+            SourceYt.Tag = source == "YouTube Music" ? "active" : null;
+        }
+
+        private void SourceMb_Click(object sender, RoutedEventArgs e) { SetSource("MusicBrainz"); Search_Click(sender, e); }
+        private void SourceItunes_Click(object sender, RoutedEventArgs e) { SetSource("iTunes"); Search_Click(sender, e); }
+        private void SourceYt_Click(object sender, RoutedEventArgs e) { SetSource("YouTube Music"); Search_Click(sender, e); }
+
         private async void Search_Click(object sender, RoutedEventArgs e) => await SearchAsync();
 
         private async Task SearchAsync()
@@ -104,7 +118,7 @@ namespace Needle.Views
             _search = new CancellationTokenSource();
             var token = _search.Token;
 
-            ShowMessage("Searching MusicBrainz…");
+            ShowMessage($"Searching {_source}…");
             try
             {
                 // Stored IDs only count while the boxes still name this file's song; an edited search is a new question.
@@ -122,16 +136,26 @@ namespace Needle.Views
                     ReleaseId = unchanged ? _releaseId : string.Empty
                 };
                 var list = _bySong
-                    ? await _service.FindSongAsync(bySong, token)
-                    : await _service.FindAlbumAsync(text, artist, token);
+                    ? _source switch
+                    {
+                        "iTunes" => await _service.FindSongITunesAsync(bySong, token),
+                        "YouTube Music" => await _service.FindSongYouTubeAsync(bySong, token),
+                        _ => await _service.FindSongAsync(bySong, token)
+                    }
+                    : _source switch
+                    {
+                        "iTunes" => await _service.FindAlbumITunesAsync(text, artist, token),
+                        "YouTube Music" => await _service.FindAlbumYouTubeAsync(text, artist, token),
+                        _ => await _service.FindAlbumAsync(text, artist, token)
+                    };
                 if (token.IsCancellationRequested) return;
 
                 // Several editions of one album are one choice.
                 ShowResults(list.GroupBy(r => r.Title + r.Artist, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList());
                 if (list.Count == 0)
                     ShowMessage(_bySong
-                        ? "Nothing matched on MusicBrainz. Try another spelling of the song or the singer."
-                        : "Nothing matched on MusicBrainz. Try a shorter or differently spelled album name.");
+                        ? $"Nothing matched on {_source}. Try another spelling of the song or the singer."
+                        : $"Nothing matched on {_source}. Try a shorter or differently spelled album name.");
             }
             catch (OnlineLookupFailed ex)
             {
@@ -172,7 +196,7 @@ namespace Needle.Views
             TrackPreview.Text = "Loading track list…";
             try
             {
-                var tracks = await _service.GetTracksAsync(release.Id);
+                var tracks = await _service.GetTracksAsync(release);
                 TrackTitles.Clear();
                 foreach (var t in tracks)
                     TrackTitles[t.Number] = t.Title;
@@ -208,7 +232,7 @@ namespace Needle.Views
             ConfirmButton.Content = "Fetching cover…";
             try
             {
-                CoverPath = await _service.DownloadCoverAsync(release.Id, release.Artist + " - " + release.Title);
+                CoverPath = await _service.DownloadCoverAsync(release, release.Artist + " - " + release.Title);
             }
             catch (Exception)
             {

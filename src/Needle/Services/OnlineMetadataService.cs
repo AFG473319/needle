@@ -7,6 +7,7 @@ using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Needle.Models;
@@ -32,6 +33,11 @@ namespace Needle.Services
         public bool SameArtist { get; init; }
         public string Status { get; init; } = string.Empty;
         public int Score { get; init; }
+        /// <summary>Where this candidate came from: MusicBrainz, iTunes or YouTube Music.</summary>
+        public string Source { get; init; } = "MusicBrainz";
+        /// <summary>Direct cover image address for non-MusicBrainz sources; empty means Cover Art Archive by Id.</summary>
+        public string CoverUrl { get; init; } = string.Empty;
+        public string KindLine => Source == "MusicBrainz" ? Kind : Kind.Length > 0 ? Source + " · " + Kind : Source;
         /// <summary>Length of this take on MusicBrainz, in milliseconds; 0 when not given.</summary>
         public int RecordingLengthMs { get; init; }
         /// <summary>Seconds between the local file and this take; -1 when either length is unknown.</summary>
@@ -88,7 +94,7 @@ namespace Needle.Services
     /// The only code that talks to the network. It runs solely after the user asks for a lookup,
     /// names the app in its User-Agent, and keeps at least one second between requests.
     /// </summary>
-    public sealed class OnlineMetadataService : IDisposable
+    public sealed partial class OnlineMetadataService : IDisposable
     {
         private const string UserAgent = "Needle/1.0 (offline Windows music player; metadata lookup on user request)";
         private const string Api = "https://musicbrainz.org/ws/2/";
@@ -244,7 +250,16 @@ namespace Needle.Services
             return Rank(AlbumReleases(doc.RootElement, artist), new OnlineSongLookup { Title = album, Artist = artist, Album = album });
         }
 
-        /// <summary>The titles and numbers of a release's tracks.</summary>
+        /// <summary>The titles and numbers of a release's tracks, from whichever source offered the release.</summary>
+        public Task<List<OnlineTrack>> GetTracksAsync(OnlineRelease release, CancellationToken token = default)
+            => release.Source switch
+            {
+                "iTunes" => GetITunesTracksAsync(release, token),
+                "YouTube Music" => GetYouTubeTracksAsync(release, token),
+                _ => GetTracksAsync(release.Id, token)
+            };
+
+        /// <summary>The titles and numbers of a MusicBrainz release's tracks.</summary>
         public async Task<List<OnlineTrack>> GetTracksAsync(string releaseId, CancellationToken token = default)
         {
             using var doc = await GetJsonAsync(Api + "release/" + Uri.EscapeDataString(releaseId) + "?inc=recordings+artist-credits&fmt=json", token);
@@ -272,9 +287,26 @@ namespace Needle.Services
         }
 
         /// <summary>Downloads the front cover into the local cache and returns the cached file path, or null when the release has none.</summary>
-        public async Task<string?> DownloadCoverAsync(string releaseId, string fileStem, CancellationToken token = default)
+        public Task<string?> DownloadCoverAsync(string releaseId, string fileStem, CancellationToken token = default)
+            => DownloadImageAsync($"{Covers}/release/{Uri.EscapeDataString(releaseId)}/front-500", fileStem, token);
+
+        /// <summary>Cover for any source: its direct image address when it has one, else Cover Art Archive by release id.</summary>
+        public async Task<string?> DownloadCoverAsync(OnlineRelease release, string fileStem, CancellationToken token = default)
         {
-            var url = $"{Covers}/release/{Uri.EscapeDataString(releaseId)}/front-500";
+            if (release.CoverUrl.Length == 0)
+                return await DownloadCoverAsync(release.Id, fileStem, token);
+
+            var path = await DownloadImageAsync(release.CoverUrl, fileStem, token);
+            if (path != null || release.Source == "MusicBrainz")
+                return path;
+
+            // An upscaled address can be refused; the size the source offered is the fallback.
+            var offered = Regex.Replace(release.CoverUrl, @"=w\d+-h\d+", "=w544-h544");
+            return offered == release.CoverUrl ? null : await DownloadImageAsync(offered, fileStem, token);
+        }
+
+        private async Task<string?> DownloadImageAsync(string url, string fileStem, CancellationToken token)
+        {
             await WaitTurnAsync(token);
             try
             {
@@ -301,28 +333,28 @@ namespace Needle.Services
 
         private static string Search(string entity, string query) => Api + entity + "/?query=" + Uri.EscapeDataString(query) + "&fmt=json&limit=40";
 
-        private async Task<JsonDocument> GetJsonAsync(string url, CancellationToken token)
+        private async Task<JsonDocument> GetJsonAsync(string url, CancellationToken token, string provider = "MusicBrainz")
         {
             await WaitTurnAsync(token);
             try
             {
                 using var response = await _http.GetAsync(url, token);
                 if (response.StatusCode == HttpStatusCode.ServiceUnavailable || response.StatusCode == HttpStatusCode.BadGateway)
-                    throw new OnlineLookupFailed("MusicBrainz is busy right now. Try again in a minute.", offline: false);
+                    throw new OnlineLookupFailed($"{provider} is busy right now. Try again in a minute.", offline: false);
                 if (response.StatusCode == HttpStatusCode.NotFound)
                     return JsonDocument.Parse("{\"count\":0}");
                 if (!response.IsSuccessStatusCode)
-                    throw new OnlineLookupFailed($"MusicBrainz answered with {(int)response.StatusCode}.", offline: false);
+                    throw new OnlineLookupFailed($"{provider} answered with {(int)response.StatusCode}.", offline: false);
                 await using var stream = await response.Content.ReadAsStreamAsync(token);
                 return await JsonDocument.ParseAsync(stream, cancellationToken: token);
             }
             catch (HttpRequestException)
             {
-                throw new OnlineLookupFailed("Needle could not reach MusicBrainz. Check your connection and try again.", offline: true);
+                throw new OnlineLookupFailed($"Needle could not reach {provider}. Check your connection and try again.", offline: true);
             }
             catch (TaskCanceledException) when (!token.IsCancellationRequested)
             {
-                throw new OnlineLookupFailed("Needle could not reach MusicBrainz in time. Check your connection and try again.", offline: true);
+                throw new OnlineLookupFailed($"Needle could not reach {provider} in time. Check your connection and try again.", offline: true);
             }
         }
 

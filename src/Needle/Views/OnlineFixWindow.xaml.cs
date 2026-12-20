@@ -23,7 +23,9 @@ namespace Needle.Views
 
         private readonly List<OnlineFixItem> _items;
         private readonly OnlineMetadataService _service;
+        private readonly Dictionary<OnlineFixItem, List<OnlineRelease>> _foundByItem = new();
         private CancellationTokenSource? _stop;
+        private bool _fallbackTried;
 
         private int Done => _items.Count(i => i.State != OnlineFixState.Waiting);
         private int Matched => _items.Count(i => i.State == OnlineFixState.Found);
@@ -58,7 +60,8 @@ namespace Needle.Views
             ShowProgress(string.Empty, stopped: false);
 
             var banner = string.Empty;
-            var foundByItem = new Dictionary<OnlineFixItem, List<OnlineRelease>>();
+            _foundByItem.Clear();
+            var foundByItem = _foundByItem;
             var queue = new Queue<OnlineFixItem>(_items);
             var flying = new List<(OnlineFixItem Item, Task<List<OnlineRelease>> Lookup, int Attempts)>();
 
@@ -165,7 +168,7 @@ namespace Needle.Views
                     continue;
 
                 List<OnlineTrack> tracks;
-                try { tracks = await _service.GetTracksAsync(winner.Release.Id, token); }
+                try { tracks = await _service.GetTracksAsync(winner.Release, token); }
                 catch { continue; }
                 if (tracks.Count == 0)
                     continue;
@@ -246,13 +249,20 @@ namespace Needle.Views
         internal void ShowReview(string banner)
         {
             ShowStep(2);
+            RenderReview(banner);
+        }
+
+        private void RenderReview(string banner)
+        {
             var possible = _items.Count(i => i.State == OnlineFixState.Possible);
             var missing = _items.Count(i => i.State != OnlineFixState.Found && i.State != OnlineFixState.Possible);
+            var notFound = _items.Count(i => i.State == OnlineFixState.NotFound);
             ReviewText.Text = $"Needle fills in only what is missing: the album, a missing singer, and cover art where a track has none. " +
                               $"{Matched} matched, {possible} need a look, {missing} found nothing.";
             Banner.Visibility = banner.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             BannerText.Text = banner;
             TickPossibleButton.Visibility = possible > 0 ? Visibility.Visible : Visibility.Collapsed;
+            FallbackButton.Visibility = !_fallbackTried && notFound > 0 ? Visibility.Visible : Visibility.Collapsed;
 
             Rows.ItemsSource = _items.OrderByDescending(i => i.State == OnlineFixState.Found)
                                     .ThenByDescending(i => i.State == OnlineFixState.Possible)
@@ -260,6 +270,79 @@ namespace Needle.Views
                                     .ToList();
             UpdateApply();
         }
+
+        /// <summary>
+        /// Second chance for the songs MusicBrainz found nothing for: iTunes first (stable, no key),
+        /// then YouTube Music when iTunes has no certain match. Runs only on this explicit press,
+        /// one song at a time through the shared one-request-per-second gate.
+        /// </summary>
+        private async void Fallback_Click(object sender, RoutedEventArgs e)
+        {
+            _fallbackTried = true;
+            FallbackButton.IsEnabled = false;
+            FallbackButton.Content = "Trying iTunes & YouTube Music…";
+            _stop = new CancellationTokenSource();
+            var token = _stop.Token;
+            var banner = string.Empty;
+            var gained = 0;
+
+            foreach (var item in _items.Where(i => i.State == OnlineFixState.NotFound).ToList())
+            {
+                if (token.IsCancellationRequested)
+                    break;
+
+                var found = new List<OnlineRelease>();
+                try
+                {
+                    found = await _service.FindSongITunesAsync(item.Lookup(), token);
+                }
+                catch (OnlineLookupFailed ex) when (ex.Offline)
+                {
+                    banner = "The connection was lost during the iTunes and YouTube Music pass. Matches found so far are shown below.";
+                    break;
+                }
+                catch (Exception)
+                {
+                }
+
+                var best = PickBest(found, item);
+                if (best == null || !Certain(best, item))
+                {
+                    try
+                    {
+                        var youTube = await _service.FindSongYouTubeAsync(item.Lookup(), token);
+                        found = found.Concat(youTube).ToList();
+                        best = PickBest(found, item);
+                    }
+                    catch (OnlineLookupFailed ex) when (ex.Offline)
+                    {
+                        banner = "The connection was lost during the iTunes and YouTube Music pass. Matches found so far are shown below.";
+                    }
+                    catch (Exception)
+                    {
+                    }
+                }
+
+                _foundByItem[item] = found;
+                if (best == null)
+                    continue;
+                gained++;
+                item.SetResult(best, Certain(best, item) ? OnlineFixState.Found : OnlineFixState.Possible);
+                UpdateApply();
+            }
+
+            if (!token.IsCancellationRequested)
+                await AlbumConsistencyAsync(_foundByItem, token);
+
+            RenderReview(banner.Length > 0 ? banner : gained == 0
+                ? "iTunes and YouTube Music found nothing more for the remaining songs."
+                : $"iTunes and YouTube Music matched {gained} more song{(gained == 1 ? "" : "s")}.");
+        }
+
+        private static OnlineRelease? PickBest(List<OnlineRelease> found, OnlineFixItem item)
+            => found.FirstOrDefault(r => Certain(r, item))
+               ?? found.FirstOrDefault(r => r.SameTake && r.SameArtist)
+               ?? found.FirstOrDefault();
 
         private void UpdateApply()
         {

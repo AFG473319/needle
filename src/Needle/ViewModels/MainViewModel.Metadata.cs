@@ -271,7 +271,7 @@ namespace Needle.ViewModels
             if (kept.Count == 0) return;
 
             var changed = 0;
-            var uncovered = new Dictionary<string, List<Track>>(StringComparer.OrdinalIgnoreCase);
+            var uncovered = new Dictionary<string, (OnlineRelease Release, List<Track> Tracks)>(StringComparer.OrdinalIgnoreCase);
             foreach (var item in kept)
             {
                 var release = item.Release!;
@@ -281,9 +281,10 @@ namespace Needle.ViewModels
                     _db.SaveOverride(t.FilePath, new DatabaseService.Override(t.Title, artist, release.Title));
                     if (HasNoArt(t))
                     {
-                        if (!uncovered.TryGetValue(release.Id, out var list))
-                            uncovered[release.Id] = list = new List<Track>();
-                        list.Add(t);
+                        var key = release.Source + ":" + release.Id;
+                        if (!uncovered.TryGetValue(key, out var entry))
+                            uncovered[key] = entry = (release, new List<Track>());
+                        entry.Tracks.Add(t);
                     }
                     changed++;
                 }
@@ -295,9 +296,9 @@ namespace Needle.ViewModels
         }
 
         // Covers come after the names, a few at a time, so the library is usable while they arrive.
-        private async Task FetchCoversAsync(Dictionary<string, List<Track>> releases)
+        private async Task FetchCoversAsync(Dictionary<string, (OnlineRelease Release, List<Track> Tracks)> releases)
         {
-            var queue = new Queue<KeyValuePair<string, List<Track>>>(releases);
+            var queue = new Queue<KeyValuePair<string, (OnlineRelease Release, List<Track> Tracks)>>(releases);
             var flying = new List<(Task<string?> Fetch, List<Track> Tracks)>();
             var done = 0;
             var added = 0;
@@ -310,7 +311,7 @@ namespace Needle.ViewModels
                     while (queue.Count > 0 && flying.Count < 3)
                     {
                         var next = queue.Dequeue();
-                        flying.Add((online.DownloadCoverAsync(next.Key, next.Value[0].Artist + " - " + next.Value[0].Album), next.Value));
+                        flying.Add((online.DownloadCoverAsync(next.Value.Release, next.Value.Tracks[0].Artist + " - " + next.Value.Tracks[0].Album), next.Value.Tracks));
                     }
 
                     var finished = await Task.WhenAny(flying.Select(f => f.Fetch));

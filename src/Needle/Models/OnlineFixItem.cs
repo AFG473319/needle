@@ -47,13 +47,14 @@ namespace Needle.Models
         public string AlbumLine => State switch
         {
             OnlineFixState.Found or OnlineFixState.Possible => Release?.Title ?? string.Empty,
-            OnlineFixState.NotFound => "No match on MusicBrainz",
+            OnlineFixState.NotFound => "No match found",
             OnlineFixState.Failed => "Could not be checked",
             _ => "Not checked"
         };
         public string AlbumDetail => Release == null ? string.Empty
-            : State == OnlineFixState.Possible ? "Possible match  ·  " + Release.Artist + "  ·  " + Release.Detail
-            : Release.Artist + "  ·  " + Release.Detail;
+            : (State == OnlineFixState.Possible ? "Possible match  ·  " : string.Empty)
+              + Release.Artist + "  ·  " + Release.Detail
+              + (Release.Source == "MusicBrainz" ? string.Empty : "  ·  " + Release.Source);
 
         public void SetResult(OnlineRelease? release, OnlineFixState state)
         {
