@@ -24,6 +24,11 @@ namespace Needle.Views
         private readonly ImageSource _iconPause;
         private readonly ImageSource _iconNext;
         private readonly DispatcherTimer _toastTimer;
+        private readonly DispatcherTimer _windowSaveTimer;
+        private Rect _normalBounds;
+        private WindowState _stateBeforeMinimize = WindowState.Normal;
+        private bool _restoringPlacement;
+        private bool _pendingMaximized;
         private bool _forceExit;
 
         public MainWindow()
@@ -48,6 +53,17 @@ namespace Needle.Views
 
             _vm = new MainViewModel();
             DataContext = _vm;
+
+            _windowSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+            _windowSaveTimer.Tick += (_, _) =>
+            {
+                _windowSaveTimer.Stop();
+                SaveWindowPlacementNow();
+            };
+
+            RestoreWindowPlacement();
+            LocationChanged += (_, _) => OnWindowBoundsChanged();
+            SizeChanged += (_, _) => OnWindowBoundsChanged();
 
             _vm.PlaybackVisualStateChanged += (_, _) => UpdateExternalControls();
             _vm.RequestPromptExit += (_, _) => ExitApplication();
@@ -135,11 +151,126 @@ namespace Needle.Views
 
         #region Window state
 
+        /// <summary>Applies the saved placement, or opens maximized when nothing is saved yet. Falls back to a centered default when the saved rect is no longer on any screen.</summary>
+        private void RestoreWindowPlacement()
+        {
+            var saved = _vm.WindowPlacement;
+            var isMaximized = saved.IsMaximized;
+            Rect normalBounds;
+
+            var workArea = SystemParameters.WorkArea;
+            var screen = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop,
+                SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
+
+            if (saved.Left is double left && saved.Top is double top && saved.Width is double width && saved.Height is double height
+                && IsUsablePlacement(left, top, width, height, screen))
+            {
+                width = Math.Min(width, Math.Max(MinWidth, screen.Width));
+                height = Math.Min(height, Math.Max(MinHeight, screen.Height));
+                // Keep the title bar reachable when part of the rect is off-screen.
+                left = Math.Clamp(left, screen.Left - width + 100, screen.Right - 100);
+                top = Math.Clamp(top, screen.Top, screen.Bottom - 40);
+                normalBounds = new Rect(left, top, width, height);
+            }
+            else
+            {
+                isMaximized = isMaximized || saved.Left == null;
+                normalBounds = new Rect(
+                    workArea.Left + (workArea.Width - Width) / 2,
+                    workArea.Top + (workArea.Height - Height) / 2,
+                    Width, Height);
+            }
+
+            _restoringPlacement = true;
+            try
+            {
+                WindowStartupLocation = WindowStartupLocation.Manual;
+                Left = normalBounds.Left;
+                Top = normalBounds.Top;
+                Width = normalBounds.Width;
+                Height = normalBounds.Height;
+                _normalBounds = normalBounds;
+                _stateBeforeMinimize = isMaximized ? WindowState.Maximized : WindowState.Normal;
+                _pendingMaximized = isMaximized;
+            }
+            finally
+            {
+                _restoringPlacement = false;
+            }
+
+            // Maximizing before the first Show() throws when ShowActivated is false, so apply it once loaded.
+            if (_pendingMaximized)
+                Loaded += Window_LoadedRestorePlacement;
+        }
+
+        private void Window_LoadedRestorePlacement(object sender, RoutedEventArgs e)
+        {
+            Loaded -= Window_LoadedRestorePlacement;
+            _pendingMaximized = false;
+            WindowState = WindowState.Maximized;
+        }
+
+        private static bool IsUsablePlacement(double left, double top, double width, double height, Rect screen)
+        {
+            if (!double.IsFinite(left) || !double.IsFinite(top) || !double.IsFinite(width) || !double.IsFinite(height)
+                || width <= 0 || height <= 0)
+                return false;
+
+            var visible = Rect.Intersect(new Rect(left, top, width, height), screen);
+            return !visible.IsEmpty && visible.Width >= 100 && visible.Height >= 40;
+        }
+
+        private (Rect NormalBounds, bool IsMaximized) CaptureWindowPlacement()
+        {
+            if (WindowState == WindowState.Maximized)
+            {
+                var restore = RestoreBounds;
+                var normal = !restore.IsEmpty && restore.Width > 0 && restore.Height > 0 ? restore : _normalBounds;
+                return (normal, true);
+            }
+
+            if (_pendingMaximized)
+                return (_normalBounds, true);
+
+            if (WindowState == WindowState.Normal)
+                return (new Rect(Left, Top, Width, Height), false);
+
+            // Minimized: keep the last bounds and state from before minimizing.
+            return (_normalBounds, _stateBeforeMinimize == WindowState.Maximized);
+        }
+
+        private void OnWindowBoundsChanged()
+        {
+            if (_restoringPlacement || _pendingMaximized || WindowState == WindowState.Minimized)
+                return;
+
+            var (normalBounds, isMaximized) = CaptureWindowPlacement();
+            _normalBounds = normalBounds;
+            _stateBeforeMinimize = isMaximized ? WindowState.Maximized : WindowState.Normal;
+
+            _windowSaveTimer.Stop();
+            _windowSaveTimer.Start();
+        }
+
+        private void SaveWindowPlacementNow()
+        {
+            _windowSaveTimer.Stop();
+
+            var (bounds, isMaximized) = CaptureWindowPlacement();
+            if (bounds.Width <= 0 || bounds.Height <= 0
+                || !double.IsFinite(bounds.Left) || !double.IsFinite(bounds.Top)
+                || !double.IsFinite(bounds.Width) || !double.IsFinite(bounds.Height))
+                return;
+
+            _normalBounds = bounds;
+            _vm.SaveWindowPlacement(bounds.Left, bounds.Top, bounds.Width, bounds.Height, isMaximized);
+        }
+
         private void RestoreWindow()
         {
             Show();
             if (WindowState == WindowState.Minimized)
-                WindowState = WindowState.Normal;
+                WindowState = _stateBeforeMinimize;
             Activate();
         }
 
@@ -151,6 +282,13 @@ namespace Needle.Views
 
         private void Window_StateChanged(object sender, EventArgs e)
         {
+            if (WindowState != WindowState.Minimized)
+            {
+                OnWindowBoundsChanged();
+                // Maximize/restore are rare actions; save right away instead of waiting for the debounce timer.
+                SaveWindowPlacementNow();
+            }
+
             if (WindowState == WindowState.Minimized && _vm.MinimizeToTray)
                 Hide();
         }
@@ -159,11 +297,13 @@ namespace Needle.Views
         {
             if (!_forceExit && _vm.CloseToTray)
             {
+                SaveWindowPlacementNow();
                 e.Cancel = true;
                 Hide();
                 return;
             }
 
+            SaveWindowPlacementNow();
             _mediaKeys.Dispose();
             _tray.Dispose();
             _vm.Dispose();

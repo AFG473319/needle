@@ -17,6 +17,11 @@ namespace Needle.Models
         public bool CleanMetadata { get; set; } = true;
         public string WatermarkBlocklist { get; set; } = string.Empty;
         public string ProxyAddress { get; set; } = string.Empty;
+        public double? WindowLeft { get; set; }
+        public double? WindowTop { get; set; }
+        public double? WindowWidth { get; set; }
+        public double? WindowHeight { get; set; }
+        public bool WindowIsMaximized { get; set; }
     }
 
     public class QueueState

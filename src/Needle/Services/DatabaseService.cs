@@ -609,6 +609,15 @@ VALUES (
             if (raw.TryGetValue("clean_metadata", out var cm)) s.CleanMetadata = cm != "0";
             if (raw.TryGetValue("watermark_blocklist", out var wb)) s.WatermarkBlocklist = wb;
             if (raw.TryGetValue("proxy_address", out var px)) s.ProxyAddress = px;
+            if (raw.TryGetValue("window_left", out var wl) && double.TryParse(wl, NumberStyles.Float, CultureInfo.InvariantCulture, out var wld) && double.IsFinite(wld))
+                s.WindowLeft = wld;
+            if (raw.TryGetValue("window_top", out var wt) && double.TryParse(wt, NumberStyles.Float, CultureInfo.InvariantCulture, out var wtd) && double.IsFinite(wtd))
+                s.WindowTop = wtd;
+            if (raw.TryGetValue("window_width", out var ww) && double.TryParse(ww, NumberStyles.Float, CultureInfo.InvariantCulture, out var wwd) && double.IsFinite(wwd) && wwd > 0)
+                s.WindowWidth = wwd;
+            if (raw.TryGetValue("window_height", out var wh) && double.TryParse(wh, NumberStyles.Float, CultureInfo.InvariantCulture, out var whd) && double.IsFinite(whd) && whd > 0)
+                s.WindowHeight = whd;
+            if (raw.TryGetValue("window_maximized", out var wm)) s.WindowIsMaximized = wm == "1";
             return s;
         }
 
@@ -627,6 +636,11 @@ VALUES (
             SetSetting("clean_metadata", s.CleanMetadata ? "1" : "0");
             SetSetting("watermark_blocklist", s.WatermarkBlocklist ?? string.Empty);
             SetSetting("proxy_address", s.ProxyAddress ?? string.Empty);
+            SetSetting("window_left", s.WindowLeft?.ToString("0.####", CultureInfo.InvariantCulture) ?? string.Empty);
+            SetSetting("window_top", s.WindowTop?.ToString("0.####", CultureInfo.InvariantCulture) ?? string.Empty);
+            SetSetting("window_width", s.WindowWidth?.ToString("0.####", CultureInfo.InvariantCulture) ?? string.Empty);
+            SetSetting("window_height", s.WindowHeight?.ToString("0.####", CultureInfo.InvariantCulture) ?? string.Empty);
+            SetSetting("window_maximized", s.WindowIsMaximized ? "1" : "0");
         }
 
         public QueueState LoadQueueState()

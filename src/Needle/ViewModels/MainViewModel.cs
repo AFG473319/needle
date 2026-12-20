@@ -279,6 +279,25 @@ namespace Needle.ViewModels
             set => SetProperty(ref _statusMessage, value);
         }
         private static string CountText(int count, string noun) => $"{count} {noun}{(count == 1 ? string.Empty : "s")}";
+
+        /// <summary>The last saved window placement; the bounds are null until the window has been positioned once.</summary>
+        public (double? Left, double? Top, double? Width, double? Height, bool IsMaximized) WindowPlacement
+            => (_settings.WindowLeft, _settings.WindowTop, _settings.WindowWidth, _settings.WindowHeight, _settings.WindowIsMaximized);
+
+        public void SaveWindowPlacement(double left, double top, double width, double height, bool isMaximized)
+        {
+            if (_settings.WindowLeft == left && _settings.WindowTop == top
+                && _settings.WindowWidth == width && _settings.WindowHeight == height
+                && _settings.WindowIsMaximized == isMaximized)
+                return;
+
+            _settings.WindowLeft = left;
+            _settings.WindowTop = top;
+            _settings.WindowWidth = width;
+            _settings.WindowHeight = height;
+            _settings.WindowIsMaximized = isMaximized;
+            _db.SaveSettings(_settings);
+        }
         public void Dispose()
         {
             _uiTimer.Stop();
