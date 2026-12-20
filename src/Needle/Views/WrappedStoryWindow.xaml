@@ -5,7 +5,9 @@
         xmlns:m="clr-namespace:Needle.Models"
         Style="{StaticResource AppWindow}"
         Title="Needle Wrapped"
-        WindowStartupLocation="CenterOwner"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        WindowStartupLocation="Manual"
         Background="{StaticResource BgBase}"
         KeyDown="Window_KeyDown">
     <Window.Resources>

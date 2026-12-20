@@ -26,8 +26,11 @@ namespace Needle.Views
         {
             InitializeComponent();
             Owner = owner;
-            Width = Math.Max(760, owner.ActualWidth);
-            Height = Math.Max(620, owner.ActualHeight);
+            // Borderless fullscreen over the whole virtual screen: no title bar, no taskbar strip.
+            Left = SystemParameters.VirtualScreenLeft;
+            Top = SystemParameters.VirtualScreenTop;
+            Width = SystemParameters.VirtualScreenWidth;
+            Height = SystemParameters.VirtualScreenHeight;
             _pages = StoryPage.FromReport(report);
             _fileStem = "needle-wrapped-" + report.PeriodLabel.Replace(' ', '-').ToLowerInvariant();
 

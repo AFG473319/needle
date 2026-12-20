@@ -34,6 +34,8 @@ namespace Needle.ViewModels
         private int _activeLyricIndex = -1;
         private bool _hasLyrics;
         private bool _isFetchingLyrics;
+        private Views.LyricsCacheWindow? _lyricsCacheWindow;
+        private System.Threading.CancellationTokenSource? _lyricsCacheStop;
         public Track? CurrentTrack
         {
             get => _currentTrack;
@@ -677,6 +679,132 @@ namespace Needle.ViewModels
             {
                 IsFetchingLyrics = false;
             }
+        }
+
+        /// <summary>
+        /// Caches lyrics for every song that has none yet (no .lrc beside the audio, nothing
+        /// cached). Runs modeless in the background: one LRCLIB request per distinct song,
+        /// through the shared rate gate, so playback is never blocked. Stop and close cancel.
+        /// </summary>
+        private async Task CacheMissingLyricsAsync()
+        {
+            if (_lyricsCacheWindow != null)
+                return;
+
+            bool HasLocalLyrics(Track t)
+            {
+                try
+                {
+                    if (File.Exists(Path.ChangeExtension(t.FilePath, ".lrc")))
+                        return true;
+                    var cached = LyricsService.CachePathFor(t, LyricsCacheDirectory);
+                    return cached != null && File.Exists(cached);
+                }
+                catch
+                {
+                    return false;
+                }
+            }
+
+            var missing = new Dictionary<string, Track>(StringComparer.OrdinalIgnoreCase);
+            foreach (var t in _allTracks)
+            {
+                if (HasLocalLyrics(t))
+                    continue;
+                var key = t.Title.Trim() + "|" + t.Artist.Trim() + "|" + (int)Math.Round(t.DurationSeconds);
+                if (!missing.ContainsKey(key))
+                    missing[key] = t;
+            }
+
+            if (missing.Count == 0)
+            {
+                StatusMessage = "Every song already has lyrics on this computer.";
+                return;
+            }
+
+            _lyricsCacheStop = new System.Threading.CancellationTokenSource();
+            var token = _lyricsCacheStop.Token;
+            var window = new Views.LyricsCacheWindow(
+                $"{missing.Count} song{(missing.Count == 1 ? "" : "s")} ha{(missing.Count == 1 ? "s" : "ve")} no lyrics yet. Needle asks LRCLIB about each one and saves what it finds on this computer.")
+            {
+                Owner = Application.Current.MainWindow
+            };
+            _lyricsCacheWindow = window;
+            window.StopRequested += (_, _) => _lyricsCacheStop?.Cancel();
+            window.Closed += (_, _) =>
+            {
+                _lyricsCacheStop?.Cancel();
+                _lyricsCacheWindow = null;
+                CacheLyricsCommand.RaiseCanExecuteChanged();
+            };
+            window.Show();
+            CacheLyricsCommand.RaiseCanExecuteChanged();
+
+            var done = 0;
+            var cached = 0;
+            var notFound = 0;
+            var failed = 0;
+            var offline = false;
+            window.SetProgress(0, missing.Count, 0, 0);
+
+            using (var online = new OnlineMetadataService(OnlineCacheDirectory(), _settings.ProxyAddress))
+            {
+                foreach (var track in missing.Values)
+                {
+                    if (token.IsCancellationRequested)
+                        break;
+
+                    var lookup = new OnlineSongLookup
+                    {
+                        Title = track.Title,
+                        Artist = track.Artist,
+                        Album = IsMissing(track.Album) ? string.Empty : track.Album,
+                        DurationSeconds = track.DurationSeconds,
+                        TrackNumber = track.TrackNumber
+                    };
+                    OnlineLyrics? lyrics = null;
+                    var errored = false;
+                    try
+                    {
+                        lyrics = await online.FindLyricsAsync(lookup, token);
+                    }
+                    catch (OnlineLookupFailed ex) when (ex.Offline)
+                    {
+                        offline = true;
+                        break;
+                    }
+                    catch (Exception)
+                    {
+                        errored = true;
+                        failed++;
+                    }
+
+                    if (lyrics != null && lyrics.Text.Length > 0)
+                    {
+                        if (_lyricsService.SaveLyricsCache(track, lyrics, LyricsCacheDirectory) != null)
+                            cached++;
+                        else
+                            failed++;
+                    }
+                    else if (!errored)
+                    {
+                        notFound++;
+                    }
+
+                    done++;
+                    window.SetProgress(done, missing.Count, cached, notFound);
+                }
+            }
+
+            var summary = token.IsCancellationRequested
+                ? $"Stopped — lyrics cached for {cached} song{(cached == 1 ? "" : "s")}."
+                : offline
+                    ? $"Connection lost — lyrics cached for {cached} of {done} checked song{(done == 1 ? "" : "s")}. Run the pass again for the rest."
+                    : $"Lyrics cached for {cached} song{(cached == 1 ? "" : "s")}; {notFound} not found" + (failed > 0 ? $", {failed} could not be saved" : "") + ".";
+            window.Finish(summary);
+            StatusMessage = summary;
+            if (CurrentTrack != null && !token.IsCancellationRequested)
+                LoadLyrics(CurrentTrack);
         }
 
         private void UpdateActiveLyric(double positionSeconds)

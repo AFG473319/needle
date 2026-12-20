@@ -389,17 +389,16 @@ namespace Needle.Views
 
         private void Stop_Click(object sender, RoutedEventArgs e) => _stop?.Cancel();
 
+        /// <summary>Raised on Apply while the window is still open, so the caller can save before it closes.</summary>
+        public event EventHandler? ApplyRequested;
+
         private void Apply_Click(object sender, RoutedEventArgs e)
         {
-            DialogResult = true;
+            ApplyRequested?.Invoke(this, EventArgs.Empty);
             Close();
         }
 
-        private void Cancel_Click(object sender, RoutedEventArgs e)
-        {
-            DialogResult = false;
-            Close();
-        }
+        private void Cancel_Click(object sender, RoutedEventArgs e) => Close();
 
         private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
         {

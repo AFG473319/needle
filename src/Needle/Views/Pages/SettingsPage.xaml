@@ -81,16 +81,16 @@
                         <TextBox Text="{Binding BlocklistDraft, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SearchTextBox}" AcceptsReturn="True" MinHeight="56" MaxHeight="120"
                                  TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" />
                     </Border>
-                    <Grid Margin="0,10,0,0">
-                        <TextBlock Text="One entry per line. A title is only changed if something readable is left." Style="{StaticResource SettingDescription}" VerticalAlignment="Center" />
-                        <Button Content="Re-check the library" HorizontalAlignment="Right" Command="{Binding RecleanCommand}">
+                    <StackPanel Margin="0,10,0,0">
+                        <TextBlock Text="One entry per line. A title is only changed if something readable is left." Style="{StaticResource SettingDescription}" TextWrapping="Wrap" />
+                        <Button Content="Re-check the library" HorizontalAlignment="Right" Margin="0,8,0,0" Command="{Binding RecleanCommand}">
                             <Button.Style>
                                 <Style TargetType="{x:Type Button}" BasedOn="{StaticResource SecondaryButton}">
                                     <Setter Property="Tag" Value="{StaticResource I.Refresh}" />
                                 </Style>
                             </Button.Style>
                         </Button>
-                    </Grid>
+                    </StackPanel>
                 </StackPanel>
             </Border>
 
@@ -110,7 +110,10 @@
                             <TextBlock Text="Find missing album info" Style="{StaticResource SettingTitle}" />
                             <TextBlock Text="{Binding MissingInfoText}" Style="{StaticResource SettingDescription}" TextWrapping="Wrap" Margin="0,2,0,0" />
                         </StackPanel>
-                        <Button Grid.Column="2" Content="Find online" Style="{StaticResource PrimaryButton}" Command="{Binding FillAlbumsOnlineCommand}" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                        <Button Content="Find online" Style="{StaticResource PrimaryButton}" Command="{Binding FillAlbumsOnlineCommand}" />
+                        <Button Content="Cache missing lyrics" Style="{StaticResource SecondaryButton}" Margin="0,8,0,0" Command="{Binding CacheLyricsCommand}" />
+                    </StackPanel>
                     </Grid>
                     <TextBlock Text="PROXY FOR ONLINE LOOKUPS" Style="{StaticResource Eyebrow}" Margin="58,18,0,6" />
                     <Border Background="{StaticResource BgBase}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="58,0,0,0">

@@ -10,7 +10,7 @@
     -->
 
     <!-- Transport -->
-    <PathGeometry x:Key="I.Play" Figures="M6.4,5.2 L17.6,12 L6.4,18.8 Z" />
+    <PathGeometry x:Key="I.Play" Figures="M7.9,5.2 L19.1,12 L7.9,18.8 Z" />
     <PathGeometry x:Key="I.Pause" Figures="M7,5 H9.8 V19 H7 Z M14.2,5 H17 V19 H14.2 Z" />
     <PathGeometry x:Key="I.Prev" Figures="M6.5,5.5 V18.5 M18.5,5.9 L9.6,12 L18.5,18.1 Z" />
     <PathGeometry x:Key="I.Next" Figures="M17.5,5.5 V18.5 M5.5,5.9 L14.4,12 L5.5,18.1 Z" />

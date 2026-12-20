@@ -280,10 +280,16 @@ namespace Needle.ViewModels
                 ? $"{items.Count} song" + (items.Count == 1 ? " has" : "s have") + " no album name."
                 : $"{items.Count} song" + (items.Count == 1 ? "" : "s") + " to look up, " + bare + " of them without an album name.";
 
-            using var online = new OnlineMetadataService(OnlineCacheDirectory(), _settings.ProxyAddress);
+            // Modeless on purpose: the lookup takes minutes, and playback and the main window stay usable meanwhile.
+            var online = new OnlineMetadataService(OnlineCacheDirectory(), _settings.ProxyAddress);
             var window = new Views.OnlineFixWindow(intro, items, online) { Owner = Application.Current.MainWindow };
-            if (window.ShowDialog() != true) return;
+            window.ApplyRequested += (_, _) => ApplyOnlineFixItems(items);
+            window.Closed += (_, _) => online.Dispose();
+            window.Show();
+        }
 
+        private void ApplyOnlineFixItems(List<OnlineFixItem> items)
+        {
             var kept = items.Where(i => i.Checked && i.Release != null).ToList();
             if (kept.Count == 0) return;
 
