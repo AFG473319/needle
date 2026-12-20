@@ -240,12 +240,14 @@ namespace Needle.ViewModels
                 });
             }
 
+            // A song with several singers belongs to each of them.
             Artists.Clear();
             foreach (var g in _allTracks
-                .GroupBy(t => string.IsNullOrWhiteSpace(t.Artist) ? "Unknown Artist" : t.Artist, StringComparer.OrdinalIgnoreCase)
+                .SelectMany(t => ArtistNames.Split(t.Artist).DefaultIfEmpty("Unknown Artist").Select(name => (name, track: t)))
+                .GroupBy(x => x.name, StringComparer.OrdinalIgnoreCase)
                 .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
             {
-                var list = g.OrderBy(t => t.Album, StringComparer.OrdinalIgnoreCase)
+                var list = g.Select(x => x.track).OrderBy(t => t.Album, StringComparer.OrdinalIgnoreCase)
                             .ThenBy(t => t.TrackNumber)
                             .ToList();
                 Artists.Add(new ArtistGroup

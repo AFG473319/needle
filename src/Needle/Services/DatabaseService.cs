@@ -69,7 +69,10 @@ CREATE TABLE IF NOT EXISTS tracks (
     date_added_utc TEXT NOT NULL,
     artwork_path TEXT,
     is_favorite INTEGER NOT NULL DEFAULT 0,
-    play_count INTEGER NOT NULL DEFAULT 0
+    play_count INTEGER NOT NULL DEFAULT 0,
+    isrc TEXT NOT NULL DEFAULT '',
+    musicbrainz_recording_id TEXT NOT NULL DEFAULT '',
+    musicbrainz_release_id TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS playlists (
@@ -122,6 +125,29 @@ CREATE INDEX IF NOT EXISTS idx_tracks_folder ON tracks(folder_path);
 CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
 ";
                 cmd.ExecuteNonQuery();
+
+                // Databases created before tag IDs were stored gain the columns empty; the scanner refills them once.
+                var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                using (var probe = conn.CreateCommand())
+                {
+                    probe.CommandText = "PRAGMA table_info(tracks);";
+                    using var reader = probe.ExecuteReader();
+                    while (reader.Read())
+                        columns.Add(reader.GetString(1));
+                }
+                foreach (var (name, ddl) in new[]
+                {
+                    ("isrc", "ALTER TABLE tracks ADD COLUMN isrc TEXT NOT NULL DEFAULT ''"),
+                    ("musicbrainz_recording_id", "ALTER TABLE tracks ADD COLUMN musicbrainz_recording_id TEXT NOT NULL DEFAULT ''"),
+                    ("musicbrainz_release_id", "ALTER TABLE tracks ADD COLUMN musicbrainz_release_id TEXT NOT NULL DEFAULT ''")
+                })
+                {
+                    if (columns.Contains(name))
+                        continue;
+                    using var alter = conn.CreateCommand();
+                    alter.CommandText = ddl;
+                    alter.ExecuteNonQuery();
+                }
             }
         }
 
@@ -135,7 +161,7 @@ CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
                 cmd.CommandText = @"
 SELECT id, file_path, title, artist, album, folder_path, track_number,
        duration_seconds, file_size, last_modified_utc, date_added_utc,
-       artwork_path, is_favorite, play_count
+       artwork_path, is_favorite, play_count, isrc, musicbrainz_recording_id, musicbrainz_release_id
 FROM tracks
 ORDER BY title COLLATE NOCASE ASC;";
                 using var reader = cmd.ExecuteReader();
@@ -180,11 +206,13 @@ ORDER BY title COLLATE NOCASE ASC;";
                 cmd.CommandText = @"
 INSERT INTO tracks (
     file_path, title, artist, album, folder_path, track_number,
-    duration_seconds, file_size, last_modified_utc, date_added_utc, artwork_path
+    duration_seconds, file_size, last_modified_utc, date_added_utc, artwork_path,
+    isrc, musicbrainz_recording_id, musicbrainz_release_id
 )
 VALUES (
     $file_path, $title, $artist, $album, $folder_path, $track_number,
-    $duration_seconds, $file_size, $last_modified_utc, $date_added_utc, $artwork_path
+    $duration_seconds, $file_size, $last_modified_utc, $date_added_utc, $artwork_path,
+    $isrc, $recording_id, $release_id
 )
 ON CONFLICT(file_path) DO UPDATE SET
     title = excluded.title,
@@ -195,7 +223,10 @@ ON CONFLICT(file_path) DO UPDATE SET
     duration_seconds = excluded.duration_seconds,
     file_size = excluded.file_size,
     last_modified_utc = excluded.last_modified_utc,
-    artwork_path = excluded.artwork_path;";
+    artwork_path = excluded.artwork_path,
+    isrc = excluded.isrc,
+    musicbrainz_recording_id = excluded.musicbrainz_recording_id,
+    musicbrainz_release_id = excluded.musicbrainz_release_id;";
 
                 var pPath = cmd.Parameters.Add("$file_path", SqliteType.Text);
                 var pTitle = cmd.Parameters.Add("$title", SqliteType.Text);
@@ -208,6 +239,9 @@ ON CONFLICT(file_path) DO UPDATE SET
                 var pMod = cmd.Parameters.Add("$last_modified_utc", SqliteType.Text);
                 var pAdded = cmd.Parameters.Add("$date_added_utc", SqliteType.Text);
                 var pArt = cmd.Parameters.Add("$artwork_path", SqliteType.Text);
+                var pIsrc = cmd.Parameters.Add("$isrc", SqliteType.Text);
+                var pRecordingId = cmd.Parameters.Add("$recording_id", SqliteType.Text);
+                var pReleaseId = cmd.Parameters.Add("$release_id", SqliteType.Text);
 
                 foreach (var t in tracks)
                 {
@@ -222,6 +256,9 @@ ON CONFLICT(file_path) DO UPDATE SET
                     pMod.Value = FormatUtc(t.LastModifiedUtc);
                     pAdded.Value = FormatUtc(t.DateAddedUtc == default ? DateTime.UtcNow : t.DateAddedUtc);
                     pArt.Value = (object?)t.ArtworkPath ?? DBNull.Value;
+                    pIsrc.Value = t.Isrc ?? string.Empty;
+                    pRecordingId.Value = t.MusicBrainzRecordingId ?? string.Empty;
+                    pReleaseId.Value = t.MusicBrainzReleaseId ?? string.Empty;
                     cmd.ExecuteNonQuery();
                 }
 
@@ -468,7 +505,7 @@ SELECT last_insert_rowid();";
                 cmd.CommandText = @"
 SELECT t.id, t.file_path, t.title, t.artist, t.album, t.folder_path, t.track_number,
        t.duration_seconds, t.file_size, t.last_modified_utc, t.date_added_utc,
-       t.artwork_path, t.is_favorite, t.play_count
+       t.artwork_path, t.is_favorite, t.play_count, t.isrc, t.musicbrainz_recording_id, t.musicbrainz_release_id
 FROM playlist_tracks pt
 INNER JOIN tracks t ON t.id = pt.track_id
 WHERE pt.playlist_id = $pid
@@ -758,6 +795,11 @@ VALUES (
             return dict;
         }
 
+        public string GetSettingValue(string key)
+            => GetAllSettings().TryGetValue(key, out var value) ? value : string.Empty;
+
+        public void SetSettingValue(string key, string value) => SetSetting(key, value);
+
         private void SetSetting(string key, string value)
         {
             lock (_lock)
@@ -800,7 +842,10 @@ ON CONFLICT(key) DO UPDATE SET value = excluded.value;";
                 DateAddedUtc = ParseUtc(r.GetString(10)),
                 ArtworkPath = r.IsDBNull(11) ? null : r.GetString(11),
                 IsFavorite = r.GetInt32(12) == 1,
-                PlayCount = r.GetInt32(13)
+                PlayCount = r.GetInt32(13),
+                Isrc = r.IsDBNull(14) ? string.Empty : r.GetString(14),
+                MusicBrainzRecordingId = r.IsDBNull(15) ? string.Empty : r.GetString(15),
+                MusicBrainzReleaseId = r.IsDBNull(16) ? string.Empty : r.GetString(16)
             };
         }
 

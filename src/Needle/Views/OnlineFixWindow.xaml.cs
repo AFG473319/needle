@@ -1,0 +1,304 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Input;
+using Needle.Models;
+using Needle.Services;
+
+namespace Needle.Views
+{
+    /// <summary>
+    /// The library pass: asks MusicBrainz about a list of songs, shows the progress, then every match in a list
+    /// where nothing is kept until the user ticks it and presses Apply.
+    /// </summary>
+    public partial class OnlineFixWindow : Window
+    {
+        // At most three requests in flight; the service still starts them one second apart.
+        private const int InFlight = 3;
+        private const double SecondsPerSong = 1.4;
+
+        private readonly List<OnlineFixItem> _items;
+        private readonly OnlineMetadataService _service;
+        private CancellationTokenSource? _stop;
+
+        private int Done => _items.Count(i => i.State != OnlineFixState.Waiting);
+        private int Matched => _items.Count(i => i.State == OnlineFixState.Found);
+
+        public OnlineFixWindow(string intro, IReadOnlyList<OnlineFixItem> items, OnlineMetadataService service)
+        {
+            InitializeComponent();
+            _items = items.ToList();
+            _service = service;
+            foreach (var item in _items)
+                item.PropertyChanged += (s, e) => { if (e.PropertyName == nameof(OnlineFixItem.Checked)) UpdateApply(); };
+
+            IntroText.Text = intro + " Needle asks MusicBrainz about each one by its title and singer, checked against its length, track number, album and any IDs stored in the file, then shows every match for you to review.";
+            var minutes = Math.Max(1, (int)Math.Round(_items.Count * SecondsPerSong / 60.0, MidpointRounding.AwayFromZero));
+            TimeFact.Text = $"{_items.Count} song" + (_items.Count == 1 ? "" : "s") + $", about {minutes} minute" + (minutes == 1 ? "" : "s") + ", one request per second.";
+            TotalText.Text = "of " + _items.Count + " song" + (_items.Count == 1 ? "" : "s");
+            Closed += (_, _) => _stop?.Cancel();
+        }
+
+        internal void ShowStep(int step)
+        {
+            IntroPanel.Visibility = step == 0 ? Visibility.Visible : Visibility.Collapsed;
+            RunPanel.Visibility = step == 1 ? Visibility.Visible : Visibility.Collapsed;
+            ReviewPanel.Visibility = step == 2 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private async void Start_Click(object sender, RoutedEventArgs e)
+        {
+            _stop = new CancellationTokenSource();
+            var token = _stop.Token;
+            ShowStep(1);
+            ShowProgress(string.Empty, stopped: false);
+
+            var banner = string.Empty;
+            var foundByItem = new Dictionary<OnlineFixItem, List<OnlineRelease>>();
+            var queue = new Queue<OnlineFixItem>(_items);
+            var flying = new List<(OnlineFixItem Item, Task<List<OnlineRelease>> Lookup, int Attempts)>();
+
+            while (queue.Count > 0 || flying.Count > 0)
+            {
+                while (queue.Count > 0 && flying.Count < InFlight)
+                {
+                    var next = queue.Dequeue();
+                    flying.Add((next, _service.FindSongAsync(next.Lookup(), token), 0));
+                }
+
+                var finished = await Task.WhenAny(flying.Select(f => f.Lookup));
+                var current = flying.First(f => f.Lookup == finished);
+                flying.Remove(current);
+
+                var found = new List<OnlineRelease>();
+                try
+                {
+                    found = await finished;
+                }
+                catch (OnlineLookupFailed ex) when (!ex.Offline && current.Attempts < 2)
+                {
+                    // MusicBrainz was busy; the song goes back in line instead of being reported missing.
+                    flying.Add((current.Item, _service.FindSongAsync(current.Item.Lookup(), token), current.Attempts + 1));
+                    continue;
+                }
+                catch (OnlineLookupFailed ex) when (ex.Offline)
+                {
+                    banner = "The connection was lost along the way. The matches found so far are shown below; run the lookup again later for the rest.";
+                    _stop.Cancel();
+                    break;
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                catch (Exception)
+                {
+                    current.Item.SetResult(null, OnlineFixState.Failed);
+                }
+
+                if (current.Item.State == OnlineFixState.Waiting)
+                {
+                    foundByItem[current.Item] = found;
+                    var best = found.FirstOrDefault(r => r.SameTake && r.SameArtist) ?? found.FirstOrDefault();
+                    if (best == null)
+                        current.Item.SetResult(null, OnlineFixState.NotFound);
+                    else
+                        current.Item.SetResult(best, Certain(best, current.Item) ? OnlineFixState.Found : OnlineFixState.Possible);
+                }
+
+                ShowProgress(current.Item.Title + "  ·  " + current.Item.Artist, stopped: false);
+            }
+
+            if (!token.IsCancellationRequested)
+            {
+                ShowProgress("Checking songs that belong together…", stopped: false);
+                await AlbumConsistencyAsync(foundByItem, token);
+            }
+
+            foreach (var item in _items.Where(i => i.State == OnlineFixState.Waiting))
+                item.SetResult(null, OnlineFixState.Skipped);
+            ShowReview(banner);
+        }
+
+        /// <summary>
+        /// Songs from one folder by one singer usually belong to one release. When several of them
+        /// independently point at the same release, verify each against that release's track list
+        /// (title or recording ID, plus length) and use the release they agree on.
+        /// </summary>
+        private async Task AlbumConsistencyAsync(Dictionary<OnlineFixItem, List<OnlineRelease>> foundByItem, CancellationToken token)
+        {
+            var groups = _items
+                .Where(i => i.FolderPath.Length > 0)
+                .GroupBy(i => i.FolderPath.TrimEnd('\\', '/') + "\n" + ArtistNames.Lead(i.Artist), StringComparer.OrdinalIgnoreCase)
+                .Where(g => g.Count() >= 2);
+
+            foreach (var group in groups)
+            {
+                if (token.IsCancellationRequested)
+                    return;
+
+                var tally = new Dictionary<string, (int Count, int Points, OnlineRelease Release)>(StringComparer.OrdinalIgnoreCase);
+                var withCandidates = 0;
+                foreach (var item in group)
+                {
+                    if (!foundByItem.TryGetValue(item, out var found))
+                        continue;
+                    var candidate = found.FirstOrDefault(r => Certain(r, item))
+                                    ?? found.FirstOrDefault(r => r.SameTake && r.SameArtist);
+                    if (candidate == null)
+                        continue;
+                    withCandidates++;
+                    if (tally.TryGetValue(candidate.Id, out var held))
+                        tally[candidate.Id] = (held.Count + 1, held.Points + candidate.RankPoints, held.Release);
+                    else
+                        tally[candidate.Id] = (1, candidate.RankPoints, candidate);
+                }
+                if (tally.Count == 0)
+                    continue;
+
+                var winner = tally.Values.OrderByDescending(v => v.Count).ThenByDescending(v => v.Points).First();
+                if (winner.Count < 2 || winner.Count * 2 < withCandidates)
+                    continue;
+
+                List<OnlineTrack> tracks;
+                try { tracks = await _service.GetTracksAsync(winner.Release.Id, token); }
+                catch { continue; }
+                if (tracks.Count == 0)
+                    continue;
+
+                foreach (var item in group)
+                {
+                    var onRelease = tracks.FirstOrDefault(t => item.RecordingId.Length > 0
+                                        && string.Equals(t.RecordingId, item.RecordingId, StringComparison.OrdinalIgnoreCase))
+                                    ?? tracks.FirstOrDefault(t => OnlineMetadataService.SongTitlesMatch(t.Title, item.Title));
+                    if (onRelease == null)
+                        continue;
+
+                    var diff = DiffSeconds(item.DurationSeconds, onRelease.LengthMs);
+                    if (diff > 15)
+                        continue;
+
+                    var basis = foundByItem.TryGetValue(item, out var found)
+                        ? found.FirstOrDefault(r => string.Equals(r.Id, winner.Release.Id, StringComparison.OrdinalIgnoreCase)) ?? winner.Release
+                        : winner.Release;
+                    var refined = new OnlineRelease
+                    {
+                        Id = basis.Id,
+                        Title = basis.Title,
+                        Artist = basis.Artist,
+                        Date = basis.Date,
+                        Country = basis.Country,
+                        TrackCount = basis.TrackCount,
+                        TrackNumber = onRelease.Number,
+                        Kind = basis.Kind,
+                        SameTake = true,
+                        SameArtist = basis.SameArtist,
+                        SameAlbum = basis.SameAlbum,
+                        Status = basis.Status,
+                        Score = basis.Score,
+                        RecordingLengthMs = onRelease.LengthMs > 0 ? onRelease.LengthMs : basis.RecordingLengthMs,
+                        DurationDiffSeconds = diff >= 0 ? diff : basis.DurationDiffSeconds,
+                        ExactId = basis.ExactId,
+                        RankPoints = basis.RankPoints
+                    };
+                    item.SetResult(refined, Certain(refined, item) ? OnlineFixState.Found : OnlineFixState.Possible);
+                }
+            }
+        }
+
+        private static bool Certain(OnlineRelease release, OnlineFixItem item)
+        {
+            if (!release.SameTake || release.DurationDiffSeconds > 10)
+                return false;
+            if (!release.ExactId && item.TrackNumber > 0 && release.TrackNumber > 0 && release.TrackNumber != item.TrackNumber)
+                return false;
+            return release.SameArtist || release.ExactId;
+        }
+
+        private static int DiffSeconds(double localSeconds, int lengthMs)
+            => localSeconds > 0 && lengthMs > 0
+                ? (int)Math.Round(Math.Abs(localSeconds - lengthMs / 1000.0))
+                : -1;
+
+        internal void ShowProgress(string song, bool stopped)
+        {
+            var done = Done;
+            var left = Math.Max(0, (_items.Count - done) * SecondsPerSong / 60.0);
+            var minutes = Math.Round(left);
+            CountText.Text = done.ToString();
+            SongText.Text = stopped ? "Stopped." : song;
+            NoteText.Text = $"{Matched} matched so far"
+                            + (stopped ? $"  ·  {_items.Count - done} not checked" : left >= 0.5 ? $"  ·  about {minutes} minute" + (minutes == 1 ? "" : "s") + " left" : string.Empty);
+            SizeBar();
+        }
+
+        // The fill is a share of the track, so it keeps its proportions at any window width.
+        private void SizeBar(object? sender = null, SizeChangedEventArgs e = null!)
+        {
+            var share = Math.Max(0, Math.Min(1, (double)Done / Math.Max(1, _items.Count)));
+            Bar.Width = Math.Max(0, Track.ActualWidth * share);
+        }
+
+        internal void ShowReview(string banner)
+        {
+            ShowStep(2);
+            var possible = _items.Count(i => i.State == OnlineFixState.Possible);
+            var missing = _items.Count(i => i.State != OnlineFixState.Found && i.State != OnlineFixState.Possible);
+            ReviewText.Text = $"Needle fills in only what is missing: the album, a missing singer, and cover art where a track has none. " +
+                              $"{Matched} matched, {possible} need a look, {missing} found nothing.";
+            Banner.Visibility = banner.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            BannerText.Text = banner;
+            TickPossibleButton.Visibility = possible > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+            Rows.ItemsSource = _items.OrderByDescending(i => i.State == OnlineFixState.Found)
+                                    .ThenByDescending(i => i.State == OnlineFixState.Possible)
+                                    .ThenBy(i => i.State == OnlineFixState.NotFound ? 0 : 1)
+                                    .ToList();
+            UpdateApply();
+        }
+
+        private void UpdateApply()
+        {
+            var count = _items.Count(i => i.Checked);
+            SummaryText.Text = count == 0
+                ? "Nothing is ticked, so nothing will change."
+                : $"Album names will be added to {count} song" + (count == 1 ? "." : "s.");
+            ApplyButton.Content = $"Apply {count} change" + (count == 1 ? "" : "s");
+            ApplyButton.IsEnabled = count > 0;
+        }
+
+        private void TickPossible_Click(object sender, RoutedEventArgs e)
+        {
+            foreach (var item in _items.Where(i => i.State == OnlineFixState.Possible))
+                item.Checked = true;
+            UpdateApply();
+        }
+
+        private void Stop_Click(object sender, RoutedEventArgs e) => _stop?.Cancel();
+
+        private void Apply_Click(object sender, RoutedEventArgs e)
+        {
+            DialogResult = true;
+            Close();
+        }
+
+        private void Cancel_Click(object sender, RoutedEventArgs e)
+        {
+            DialogResult = false;
+            Close();
+        }
+
+        private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Escape) return;
+            e.Handled = true;
+            // While the lookup runs, Esc stops it and shows what was found instead of throwing it away.
+            if (RunPanel.Visibility == Visibility.Visible && _stop != null && !_stop.IsCancellationRequested) _stop.Cancel();
+            else Cancel_Click(sender, e);
+        }
+    }
+}

@@ -44,6 +44,9 @@ namespace Needle.Services
             {
                 return await Task.Run(() =>
                 {
+                    // Tag IDs are new: re-read each folder once so existing files gain them without being touched.
+                    var backfillKey = "tag_ids_backfill_v1:" + rootFolder.TrimEnd('\\', '/').ToLowerInvariant();
+                    var refreshIds = _db.GetSettingValue(backfillKey) != "1";
                     var existing = _db.GetExistingTrackIndex();
                     var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     var toUpsert = new List<Track>();
@@ -73,7 +76,7 @@ namespace Needle.Services
                             bool unchanged = Math.Abs((modifiedUtc - prev.LastModifiedUtc).TotalSeconds) < 1
                                              && prev.FileSize == fi.Length
                                              && (prev.ArtworkPath == null || File.Exists(prev.ArtworkPath));
-                            if (unchanged)
+                            if (unchanged && !refreshIds)
                                 continue;
                             updated++;
                         }
@@ -101,6 +104,9 @@ namespace Needle.Services
 
                     if (removedPaths.Count > 0)
                         _db.DeleteTracksByPaths(removedPaths);
+
+                    if (refreshIds)
+                        _db.SetSettingValue(backfillKey, "1");
 
                     return (added, updated, removedPaths.Count);
                 }, cancellationToken);
@@ -195,6 +201,9 @@ namespace Needle.Services
             int trackNumber = 0;
             double durationSeconds = 0;
             string? artworkPath = null;
+            string isrc = string.Empty;
+            string recordingId = string.Empty;
+            string releaseId = string.Empty;
 
             try
             {
@@ -214,6 +223,9 @@ namespace Needle.Services
 
                 trackNumber = (int)tag.Track;
                 durationSeconds = tagFile.Properties?.Duration.TotalSeconds ?? 0;
+                isrc = SafeTag(() => tag.ISRC);
+                recordingId = SafeTag(() => tag.MusicBrainzTrackId);
+                releaseId = SafeTag(() => tag.MusicBrainzReleaseId);
                 artworkPath = _artwork.ResolveAndCacheArtwork(filePath, tagFile);
             }
             catch
@@ -231,11 +243,20 @@ namespace Needle.Services
                 FolderPath = folder,
                 TrackNumber = trackNumber,
                 DurationSeconds = durationSeconds,
+                Isrc = isrc,
+                MusicBrainzRecordingId = recordingId,
+                MusicBrainzReleaseId = releaseId,
                 FileSize = fi.Length,
                 LastModifiedUtc = modifiedUtc,
                 DateAddedUtc = DateTime.UtcNow,
                 ArtworkPath = artworkPath
             };
+        }
+
+        private static string SafeTag(Func<string?> read)
+        {
+            try { return read()?.Trim() ?? string.Empty; }
+            catch { return string.Empty; }
         }
 
         private static IEnumerable<string> EnumerateAudioFilesSafe(string root)

@@ -4,7 +4,10 @@
         Title="Needle"
         Width="392"
         SizeToContent="Height"
-        Style="{StaticResource AppDialog}">
+        Style="{StaticResource AppDialog}"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False">
     <StackPanel Margin="26,24,26,24" Style="{StaticResource DialogHost}">
         <TextBlock x:Name="HeadingText"
                    FontFamily="{StaticResource DisplayFont}"

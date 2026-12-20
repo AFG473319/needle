@@ -402,4 +402,42 @@
 
     <Style TargetType="{x:Type ComboBox}" BasedOn="{StaticResource DarkComboBox}" />
 
+    <!-- A small tick for lists and review rows; the switch above is for settings -->
+    <Style x:Key="CheckTick" TargetType="{x:Type CheckBox}">
+        <Setter Property="Width" Value="18" />
+        <Setter Property="Height" Value="18" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type CheckBox}">
+                    <Grid>
+                        <Border x:Name="Box" Background="Transparent" BorderBrush="{StaticResource TextTertiary}" BorderThickness="1.5" CornerRadius="5" />
+                        <Border x:Name="FillOn" Background="{StaticResource Accent}" CornerRadius="5" Opacity="0" />
+                        <c:Icon x:Name="Mark"
+                                Data="{StaticResource I.Check}"
+                                Width="11"
+                                Height="11"
+                                StrokeThickness="2.6"
+                                Foreground="{StaticResource Ink}"
+                                Opacity="0" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="FillOn" Property="Opacity" Value="1" />
+                            <Setter TargetName="Mark" Property="Opacity" Value="1" />
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Accent}" />
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource TextPrimary}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Box" Property="Opacity" Value="0.4" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
 </ResourceDictionary>

@@ -24,6 +24,9 @@ namespace Needle.Models
         public DateTime LastModifiedUtc { get; set; }
         public DateTime DateAddedUtc { get; set; }
         public string? ArtworkPath { get; set; }
+        public string Isrc { get; set; } = string.Empty;
+        public string MusicBrainzRecordingId { get; set; } = string.Empty;
+        public string MusicBrainzReleaseId { get; set; } = string.Empty;
 
         public bool IsFavorite
         {

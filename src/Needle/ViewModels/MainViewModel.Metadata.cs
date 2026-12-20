@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using Needle.Models;
 using Needle.Services;
@@ -71,6 +72,8 @@ namespace Needle.ViewModels
                 t.Artist = _cleaner.CleanName(artist, words);
                 t.Album = _cleaner.CleanAlbum(raw.Album, words);
             }
+
+            OnPropertyChanged(nameof(MissingInfoText));
         }
 
         /// <summary>Tracks loaded from the database elsewhere (playlists, queue) are swapped for the library's copies, which carry the effective tags.</summary>
@@ -78,11 +81,13 @@ namespace Needle.ViewModels
             => tracks.Select(t => _allTracks.FirstOrDefault(l => l.FilePath.Equals(t.FilePath, StringComparison.OrdinalIgnoreCase)) ?? t).ToList();
 
         public RelayCommand RecleanCommand { get; private set; } = null!;
+        public RelayCommand FillAlbumsOnlineCommand { get; private set; } = null!;
         public string BlocklistDraft { get; set; } = string.Empty;
 
         private void InitMetadataCommands()
         {
             BlocklistDraft = _settings.WatermarkBlocklist;
+            FillAlbumsOnlineCommand = new RelayCommand(() => FillAlbumsOnline(_allTracks.Where(NeedsInfo).ToList()));
             RecleanCommand = new RelayCommand(() =>
             {
                 WatermarkBlocklist = BlocklistDraft.Trim();
@@ -116,6 +121,8 @@ namespace Needle.ViewModels
 
             var result = dialog.Choice;
             if (result == null) return;
+            var cover = _pendingCover;
+            _pendingCover = null;
             var wrote = 0;
             var failed = 0;
             foreach (var t in tracks)
@@ -133,6 +140,10 @@ namespace Needle.ViewModels
                     }
                 }
             }
+
+            if (cover != null)
+                foreach (var t in tracks)
+                    SetCover(t, cover);
 
             RecleanLibrary();
             OnPropertyChanged(nameof(PageTitle));
@@ -162,45 +173,176 @@ namespace Needle.ViewModels
             }
         }
 
-        /// <summary>MusicBrainz lookup started from the edit dialog; applies only after the user confirms a release.</summary>
+        private string? _pendingCover;
+
+        /// <summary>True when a track shows no cover at all, so a fetched one is worth keeping.</summary>
+        private static bool HasNoArt(Track t) => string.IsNullOrEmpty(t.ArtworkPath) || !System.IO.File.Exists(t.ArtworkPath);
+
+        /// <summary>MusicBrainz lookup started from the edit dialog for one song. The confirmed release fills the boxes; the user still presses Save.</summary>
         private void LookUpOnline(Views.EditDialog dialog, IReadOnlyList<Track> seed)
         {
-            var online = new OnlineMetadataService(System.IO.Path.Combine(_db.ArtworkCacheDirectory, "online"));
-            var window = new Views.OnlineLookupWindow(dialog.Artist, dialog.Album, online) { Owner = dialog };
+            if (seed.Count != 1)
+            {
+                FillAlbumsOnline(seed);
+                return;
+            }
+
+            var track = seed[0];
+            using var online = new OnlineMetadataService(OnlineCacheDirectory());
+            var window = new Views.OnlineLookupWindow(dialog.SongTitle, dialog.Artist, dialog.Album, online, HasNoArt(track),
+                track.DurationSeconds, track.TrackNumber, track.Isrc, track.MusicBrainzRecordingId, track.MusicBrainzReleaseId) { Owner = dialog };
+            if (window.ShowDialog() != true || window.Confirmed == null) return;
+
+            var release = window.Confirmed;
+            // Only what is missing comes from the release; the song's own singer and title stay.
+            dialog.ApplyLookup(IsMissing(dialog.Artist) ? release.Artist : dialog.Artist, release.Title, null);
+            _pendingCover = window.CoverPath;
+        }
+
+        /// <summary>Shown on the Settings page.</summary>
+        public string MissingInfoText
+        {
+            get
+            {
+                var missing = _allTracks.Count(NeedsInfo);
+                return missing == 0
+                    ? "Every track has an album name."
+                    : $"{missing} of {_allTracks.Count} tracks have no album name.";
+            }
+        }
+
+        private static bool IsMissing(string? value)
+            => string.IsNullOrWhiteSpace(value)
+               || value.Trim().Equals("Unknown Album", StringComparison.OrdinalIgnoreCase)
+               || value.Trim().Equals("Unknown Artist", StringComparison.OrdinalIgnoreCase);
+
+        private static bool NeedsInfo(Track t) => IsMissing(t.Album) || IsMissing(t.Artist);
+
+        private string OnlineCacheDirectory() => System.IO.Path.Combine(_db.ArtworkCacheDirectory, "online");
+
+        /// <summary>
+        /// Asks MusicBrainz about every given song in one pass. The user reviews the matches in a list and nothing is
+        /// saved until Apply; then only the album and a missing singer are filled in, plus cover art where a track has none.
+        /// </summary>
+        public void FillAlbumsOnline(IReadOnlyList<Track> tracks)
+        {
+            // One lookup per distinct song, so two copies of a file share a result.
+            var songs = new Dictionary<string, OnlineFixItem>(StringComparer.OrdinalIgnoreCase);
+            foreach (var t in tracks)
+            {
+                var key = t.Title.Trim() + " / " + t.Artist.Trim();
+                if (!songs.TryGetValue(key, out var item))
+                {
+                    songs[key] = item = new OnlineFixItem
+                    {
+                        Title = t.Title,
+                        Artist = t.Artist,
+                        HasAlbum = !IsMissing(t.Album),
+                        FolderPath = t.FolderPath
+                    };
+                }
+                // Copies of a song share one lookup; fill any gaps from whichever copy carries them.
+                if (item.Album.Length == 0 && !IsMissing(t.Album)) item.Album = t.Album;
+                if (item.DurationSeconds <= 0 && t.DurationSeconds > 0) item.DurationSeconds = t.DurationSeconds;
+                if (item.TrackNumber <= 0 && t.TrackNumber > 0) item.TrackNumber = t.TrackNumber;
+                if (item.Isrc.Length == 0) item.Isrc = t.Isrc;
+                if (item.RecordingId.Length == 0) item.RecordingId = t.MusicBrainzRecordingId;
+                if (item.ReleaseId.Length == 0) item.ReleaseId = t.MusicBrainzReleaseId;
+                if (item.FolderPath.Length == 0) item.FolderPath = t.FolderPath;
+                item.Tracks.Add(t);
+            }
+            if (songs.Count == 0)
+            {
+                StatusMessage = "There is nothing to look up.";
+                return;
+            }
+
+            var items = songs.Values.ToList();
+            var bare = items.Count(i => !i.HasAlbum);
+            var intro = bare == items.Count
+                ? $"{items.Count} song" + (items.Count == 1 ? " has" : "s have") + " no album name."
+                : $"{items.Count} song" + (items.Count == 1 ? "" : "s") + " to look up, " + bare + " of them without an album name.";
+
+            using var online = new OnlineMetadataService(OnlineCacheDirectory());
+            var window = new Views.OnlineFixWindow(intro, items, online) { Owner = Application.Current.MainWindow };
+            if (window.ShowDialog() != true) return;
+
+            var kept = items.Where(i => i.Checked && i.Release != null).ToList();
+            if (kept.Count == 0) return;
+
+            var changed = 0;
+            var uncovered = new Dictionary<string, List<Track>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in kept)
+            {
+                var release = item.Release!;
+                foreach (var t in item.Tracks)
+                {
+                    var artist = IsMissing(t.Artist) ? release.Artist : t.Artist;
+                    _db.SaveOverride(t.FilePath, new DatabaseService.Override(t.Title, artist, release.Title));
+                    if (HasNoArt(t))
+                    {
+                        if (!uncovered.TryGetValue(release.Id, out var list))
+                            uncovered[release.Id] = list = new List<Track>();
+                        list.Add(t);
+                    }
+                    changed++;
+                }
+            }
+
+            RecleanLibrary();
+            StatusMessage = $"Album names filled in for {changed} track" + (changed == 1 ? "." : "s.");
+            if (uncovered.Count > 0) _ = FetchCoversAsync(uncovered);
+        }
+
+        // Covers come after the names, a few at a time, so the library is usable while they arrive.
+        private async Task FetchCoversAsync(Dictionary<string, List<Track>> releases)
+        {
+            var queue = new Queue<KeyValuePair<string, List<Track>>>(releases);
+            var flying = new List<(Task<string?> Fetch, List<Track> Tracks)>();
+            var done = 0;
+            var added = 0;
+            StatusMessage = $"Fetching cover art for {releases.Count} album" + (releases.Count == 1 ? "" : "s") + "…";
             try
             {
-                if (window.ShowDialog() != true || window.Confirmed == null) return;
-
-                var release = window.Confirmed;
-                // Every track that shares this album gets the release's artist and album.
-                var albumKey = seed[0].Album;
-                var targets = _allTracks.Where(t => t.Album.Equals(albumKey, StringComparison.OrdinalIgnoreCase)).ToList();
-                if (targets.Count == 0) targets = seed.ToList();
-
-                foreach (var t in targets)
+                using var online = new OnlineMetadataService(OnlineCacheDirectory());
+                while (queue.Count > 0 || flying.Count > 0)
                 {
-                    var number = window.TrackTitles.TryGetValue(t.TrackNumber, out var title) ? title : t.Title;
-                    _db.SaveOverride(t.FilePath, new DatabaseService.Override(number, release.Artist, release.Title));
-                }
-
-                if (window.CoverPath != null)
-                {
-                    foreach (var t in targets)
+                    while (queue.Count > 0 && flying.Count < 3)
                     {
-                        _db.SetArtworkPath(t.FilePath, window.CoverPath);
-                        t.ArtworkPath = window.CoverPath;
-                        t.Thumbnail = _artwork.LoadImage(window.CoverPath, 96);
+                        var next = queue.Dequeue();
+                        flying.Add((online.DownloadCoverAsync(next.Key, next.Value[0].Artist + " - " + next.Value[0].Album), next.Value));
                     }
-                }
 
-                RecleanLibrary();
-                StatusMessage = $"Updated {targets.Count} track(s) from MusicBrainz.";
-                if (dialog.IsVisible) dialog.DialogResult = true;
+                    var finished = await Task.WhenAny(flying.Select(f => f.Fetch));
+                    var current = flying.First(f => f.Fetch == finished);
+                    flying.Remove(current);
+
+                    string? path = null;
+                    try { path = await finished; } catch { }
+                    done++;
+                    if (path != null)
+                    {
+                        added++;
+                        foreach (var t in current.Tracks)
+                            SetCover(t, path);
+                    }
+                    if (done % 5 == 0 || done == releases.Count)
+                        StatusMessage = $"Cover art {done} of {releases.Count}…";
+                }
+                if (added > 0) RebuildGroups();
+                StatusMessage = added > 0 ? $"Cover art added for {added} album" + (added == 1 ? "." : "s.") : string.Empty;
             }
-            finally
+            catch (Exception)
             {
-                online.Dispose();
+                // Covers are a bonus; losing the connection on the way leaves the names in place.
             }
+        }
+
+        private void SetCover(Track t, string path)
+        {
+            _db.SetArtworkPath(t.FilePath, path);
+            t.ArtworkPath = path;
+            t.Thumbnail = _artwork.LoadImage(path, 96);
         }
     }
 }

@@ -10,6 +10,7 @@ namespace Needle.Views
         public sealed record Outcome(string? Title, string? Artist, string? Album, bool WriteToFiles, bool Reset);
 
         public Outcome? Choice { get; private set; }
+        public string SongTitle => TitleBox.Text.Trim();
         public string Artist => ArtistBox.Text.Trim();
         public string Album => AlbumBox.Text.Trim();
 

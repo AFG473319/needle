@@ -215,8 +215,10 @@ namespace Needle.ViewModels
             {
                 if (string.IsNullOrWhiteSpace(name)) return;
                 var key = name.Trim();
-                var group = Artists.FirstOrDefault(a => a.Artist.Equals(key, StringComparison.OrdinalIgnoreCase))
-                    ?? new ArtistGroup { Artist = key, Tracks = _allTracks.Where(t => t.Artist.Equals(key, StringComparison.OrdinalIgnoreCase)).ToList() };
+                // The name may be a whole tag with several singers; the first singer stands for it.
+                var main = ArtistNames.Lead(key);
+                var group = Artists.FirstOrDefault(a => a.Artist.Equals(key, StringComparison.OrdinalIgnoreCase) || a.Artist.Equals(main, StringComparison.OrdinalIgnoreCase))
+                    ?? new ArtistGroup { Artist = main, Tracks = _allTracks.Where(t => ArtistNames.Split(t.Artist).Contains(main, StringComparer.OrdinalIgnoreCase)).ToList() };
                 OpenArtistCommand.Execute(group);
             });
             OpenAlbumNamedCommand = new RelayCommand<string?>(name =>

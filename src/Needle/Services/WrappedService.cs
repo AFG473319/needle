@@ -120,13 +120,15 @@ namespace Needle.Services
 
         private static List<RankedItem> BuildTopArtists(List<PlayHistoryEntry> entries, int take)
         {
+            // A song with several singers counts for each of them.
             var grouped = entries
-                .GroupBy(e => string.IsNullOrWhiteSpace(e.Artist) ? "Unknown Artist" : e.Artist, StringComparer.OrdinalIgnoreCase)
+                .SelectMany(e => ArtistNames.Split(e.Artist).DefaultIfEmpty("Unknown Artist").Select(name => (name, entry: e)))
+                .GroupBy(x => x.name, StringComparer.OrdinalIgnoreCase)
                 .Select(g => new
                 {
-                    Artist = g.First().Artist,
+                    Artist = g.Key,
                     Plays = g.Count(),
-                    Seconds = g.Sum(x => x.ListenedSeconds)
+                    Seconds = g.Sum(x => x.entry.ListenedSeconds)
                 })
                 .OrderByDescending(x => x.Seconds)
                 .ThenByDescending(x => x.Plays)
