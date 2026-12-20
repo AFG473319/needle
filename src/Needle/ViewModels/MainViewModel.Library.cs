@@ -22,6 +22,7 @@ namespace Needle.ViewModels
 
         // Music folder, library scans, sort order and the saved settings
         private bool _isScanning;
+        private bool _choosingFolder;
         public sealed record SortChoice(string Label, SortField Field);
 
         public IReadOnlyList<SortChoice> SortChoices { get; } = new[]
@@ -342,6 +343,17 @@ namespace Needle.ViewModels
 
         public async Task ChooseMusicFolderAsync()
         {
+            // The folder waits below yield the UI thread; a second Change click must not
+            // interleave a second purge/rescan with the first invocation's scan.
+            if (_choosingFolder)
+                return;
+            _choosingFolder = true;
+            try { await ChooseMusicFolderCoreAsync(); }
+            finally { _choosingFolder = false; }
+        }
+
+        private async Task ChooseMusicFolderCoreAsync()
+        {
             var dialog = new OpenFolderDialog
             {
                 Title = "Select your local music folder",
@@ -366,6 +378,7 @@ namespace Needle.ViewModels
                 {
                     // Same physical folder reached through a link: keeping the stored
                     // textual root avoids re-indexing every file under the alias path.
+                    _scanner.ConfigureWatcher(MusicFolder, WatchFolderChanges);
                     StatusMessage = "That is already your music folder, reached through a link. Nothing changed.";
                     return;
                 }
@@ -465,7 +478,18 @@ namespace Needle.ViewModels
             {
                 var buffer = new StringBuilder(1024);
                 var length = GetLongPathNameW(path, buffer, buffer.Capacity);
-                return length > 0 && length < buffer.Capacity ? buffer.ToString() : path;
+                if (length == 0)
+                    return path;
+                if (length >= buffer.Capacity)
+                {
+                    if (length > 32768)
+                        return path;
+                    buffer = new StringBuilder(length + 1);
+                    length = GetLongPathNameW(path, buffer, buffer.Capacity);
+                    if (length == 0 || length >= buffer.Capacity)
+                        return path;
+                }
+                return buffer.ToString();
             }
             catch
             {

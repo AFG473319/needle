@@ -36,6 +36,7 @@ namespace Needle.ViewModels
         private bool _hasLyrics;
         private bool _isFetchingLyrics;
         private int _trackLoadGeneration;
+        private int _lyricsLoadGeneration;
         private int _loadFailureStreak;
         private long _lastLoadTick;
         private int _instantEndStreak;
@@ -289,7 +290,8 @@ namespace Needle.ViewModels
         {
             MarkPlayingTrack(track);
             CurrentTrack = track;
-            var generation = Interlocked.Increment(ref _trackLoadGeneration);
+            Interlocked.Increment(ref _trackLoadGeneration);
+            var lyricsGeneration = Interlocked.Increment(ref _lyricsLoadGeneration);
             CurrentArtwork = track.Thumbnail;
             Lyrics.Clear();
             ActiveLyricIndex = -1;
@@ -297,7 +299,7 @@ namespace Needle.ViewModels
             PositionSeconds = initialPosition;
             DurationSeconds = track.DurationSeconds;
 
-            _ = LoadArtworkAndLyricsAsync(track, generation);
+            _ = LoadArtworkAndLyricsAsync(track, lyricsGeneration);
 
             bool ok = _player.Load(track.FilePath, initialPosition, autoPlay);
             if (ok)
@@ -382,6 +384,13 @@ namespace Needle.ViewModels
             {
                 _player.Pause();
                 _history.NotifyPaused();
+            }
+            else
+            {
+                // No PlayStateChanged will follow from an already-stopped device (a natural
+                // track end raises only TrackEnded), so clear the flag here; otherwise a
+                // queued end callback could leave the UI showing "playing" forever.
+                IsPlaying = false;
             }
         }
 
@@ -568,6 +577,7 @@ namespace Needle.ViewModels
                 else
                 {
                     Interlocked.Increment(ref _trackLoadGeneration);
+                    Interlocked.Increment(ref _lyricsLoadGeneration);
                     _player.Stop();
                     CurrentTrack = null;
                     CurrentArtwork = null;
@@ -605,6 +615,7 @@ namespace Needle.ViewModels
         private void ClearQueue()
         {
             Interlocked.Increment(ref _trackLoadGeneration);
+            Interlocked.Increment(ref _lyricsLoadGeneration);
             _history.Flush();
             _player.Stop();
             _queue.Clear();
@@ -696,7 +707,7 @@ namespace Needle.ViewModels
                 return;
             }
 
-            if (generation != Volatile.Read(ref _trackLoadGeneration))
+            if (generation != Volatile.Read(ref _lyricsLoadGeneration))
                 return;
 
             CurrentArtwork = artwork ?? track.Thumbnail;
@@ -709,7 +720,7 @@ namespace Needle.ViewModels
 
         private void LoadLyrics(Track track)
         {
-            Interlocked.Increment(ref _trackLoadGeneration);
+            Interlocked.Increment(ref _lyricsLoadGeneration);
             Lyrics.Clear();
             ActiveLyricIndex = -1;
             var parsed = _lyricsService.LoadLyricsForTrack(track, LyricsCacheDirectory);
