@@ -608,6 +608,7 @@ VALUES (
             if (raw.TryGetValue("sort_asc", out var sa)) s.SortAscending = sa != "0";
             if (raw.TryGetValue("clean_metadata", out var cm)) s.CleanMetadata = cm != "0";
             if (raw.TryGetValue("watermark_blocklist", out var wb)) s.WatermarkBlocklist = wb;
+            if (raw.TryGetValue("proxy_address", out var px)) s.ProxyAddress = px;
             return s;
         }
 
@@ -625,6 +626,7 @@ VALUES (
             SetSetting("sort_asc", s.SortAscending ? "1" : "0");
             SetSetting("clean_metadata", s.CleanMetadata ? "1" : "0");
             SetSetting("watermark_blocklist", s.WatermarkBlocklist ?? string.Empty);
+            SetSetting("proxy_address", s.ProxyAddress ?? string.Empty);
         }
 
         public QueueState LoadQueueState()

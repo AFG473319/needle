@@ -16,6 +16,7 @@ namespace Needle.Models
         public bool SortAscending { get; set; } = true;
         public bool CleanMetadata { get; set; } = true;
         public string WatermarkBlocklist { get; set; } = string.Empty;
+        public string ProxyAddress { get; set; } = string.Empty;
     }
 
     public class QueueState

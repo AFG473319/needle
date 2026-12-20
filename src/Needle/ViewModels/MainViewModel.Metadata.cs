@@ -28,6 +28,23 @@ namespace Needle.ViewModels
             }
         }
 
+        /// <summary>Proxy used only for online lookups, e.g. http://127.0.0.1:8080 or socks5://127.0.0.1:1080. Empty means the system default.</summary>
+        public string ProxyAddress
+        {
+            get => _settings.ProxyAddress;
+            set
+            {
+                var address = (value ?? string.Empty).Trim();
+                if (_settings.ProxyAddress == address) return;
+                _settings.ProxyAddress = address;
+                _db.SaveSettings(_settings);
+                OnPropertyChanged();
+                StatusMessage = address.Length > 0 && !OnlineMetadataService.IsValidProxyAddress(address)
+                    ? "That proxy address isn't recognised; online lookups will use the system default."
+                    : string.Empty;
+            }
+        }
+
         /// <summary>Extra site names or notes to strip, one per line.</summary>
         public string WatermarkBlocklist
         {
@@ -188,7 +205,7 @@ namespace Needle.ViewModels
             }
 
             var track = seed[0];
-            using var online = new OnlineMetadataService(OnlineCacheDirectory());
+            using var online = new OnlineMetadataService(OnlineCacheDirectory(), _settings.ProxyAddress);
             var window = new Views.OnlineLookupWindow(dialog.SongTitle, dialog.Artist, dialog.Album, online, HasNoArt(track),
                 track.DurationSeconds, track.TrackNumber, track.Isrc, track.MusicBrainzRecordingId, track.MusicBrainzReleaseId) { Owner = dialog };
             if (window.ShowDialog() != true || window.Confirmed == null) return;
@@ -263,7 +280,7 @@ namespace Needle.ViewModels
                 ? $"{items.Count} song" + (items.Count == 1 ? " has" : "s have") + " no album name."
                 : $"{items.Count} song" + (items.Count == 1 ? "" : "s") + " to look up, " + bare + " of them without an album name.";
 
-            using var online = new OnlineMetadataService(OnlineCacheDirectory());
+            using var online = new OnlineMetadataService(OnlineCacheDirectory(), _settings.ProxyAddress);
             var window = new Views.OnlineFixWindow(intro, items, online) { Owner = Application.Current.MainWindow };
             if (window.ShowDialog() != true) return;
 
@@ -305,7 +322,7 @@ namespace Needle.ViewModels
             StatusMessage = $"Fetching cover art for {releases.Count} album" + (releases.Count == 1 ? "" : "s") + "…";
             try
             {
-                using var online = new OnlineMetadataService(OnlineCacheDirectory());
+                using var online = new OnlineMetadataService(OnlineCacheDirectory(), _settings.ProxyAddress);
                 while (queue.Count > 0 || flying.Count > 0)
                 {
                     while (queue.Count > 0 && flying.Count < 3)

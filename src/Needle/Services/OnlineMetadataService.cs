@@ -105,19 +105,48 @@ namespace Needle.Services
 
         private readonly HttpClient _http;
         private readonly string _coverCacheDirectory;
+        private readonly string _proxyAddress;
 
-        public OnlineMetadataService(string coverCacheDirectory)
+        public OnlineMetadataService(string coverCacheDirectory, string? proxyAddress = null)
         {
             _coverCacheDirectory = coverCacheDirectory;
+            _proxyAddress = (proxyAddress ?? string.Empty).Trim();
             Directory.CreateDirectory(_coverCacheDirectory);
-            _http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+            var handler = new SocketsHttpHandler();
+            var proxy = MakeProxy(_proxyAddress);
+            if (proxy != null)
+                handler.Proxy = proxy;
+            _http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(15) };
             _http.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
             _http.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+        }
+
+        /// <summary>True for an empty address (system default) or an http/https/socks5/socks5h proxy address.</summary>
+        public static bool IsValidProxyAddress(string? address)
+            => string.IsNullOrWhiteSpace(address) || MakeProxy(address) != null;
+
+        private static IWebProxy? MakeProxy(string? address)
+        {
+            var value = (address ?? string.Empty).Trim();
+            if (value.Length == 0 || !Uri.TryCreate(value, UriKind.Absolute, out var uri))
+                return null;
+            if (uri.Scheme is not ("http" or "https" or "socks5" or "socks5h") || uri.Host.Length == 0)
+                return null;
+            return new WebProxy(uri);
         }
 
         /// <summary>Text-only lookup by title and singer; see the overload taking everything known about the song.</summary>
         public Task<List<OnlineRelease>> FindSongAsync(string title, string artist, CancellationToken token = default)
             => FindSongAsync(new OnlineSongLookup { Title = title, Artist = artist }, token);
+
+        /// <summary>Runs a song lookup on the named source ("MusicBrainz", "iTunes" or "YouTube Music").</summary>
+        public Task<List<OnlineRelease>> FindSongBySourceAsync(string source, OnlineSongLookup song, CancellationToken token = default)
+            => source switch
+            {
+                "iTunes" => FindSongITunesAsync(song, token),
+                "YouTube Music" => FindSongYouTubeAsync(song, token),
+                _ => FindSongAsync(song, token)
+            };
 
         /// <summary>
         /// The releases that hold a song, best first. Stored IDs are tried first (release, then recording,

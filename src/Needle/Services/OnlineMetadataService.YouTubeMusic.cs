@@ -122,6 +122,9 @@ namespace Needle.Services
                 // consent regions follow the redirect chain to the real homepage (with cookies the
                 // pending-consent cookie makes the consent endpoint serve its form instead).
                 using var handler = new SocketsHttpHandler { UseCookies = false };
+                var proxy = MakeProxy(_proxyAddress);
+                if (proxy != null)
+                    handler.Proxy = proxy;
                 using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(15) };
                 using var request = new HttpRequestMessage(HttpMethod.Get, YouTubeHome);
                 request.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36");

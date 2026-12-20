@@ -26,6 +26,8 @@ namespace Needle.Views
         private readonly Dictionary<OnlineFixItem, List<OnlineRelease>> _foundByItem = new();
         private CancellationTokenSource? _stop;
         private bool _fallbackTried;
+        private readonly string _intro;
+        private string _source = "MusicBrainz";
 
         private int Done => _items.Count(i => i.State != OnlineFixState.Waiting);
         private int Matched => _items.Count(i => i.State == OnlineFixState.Found);
@@ -38,12 +40,31 @@ namespace Needle.Views
             foreach (var item in _items)
                 item.PropertyChanged += (s, e) => { if (e.PropertyName == nameof(OnlineFixItem.Checked)) UpdateApply(); };
 
-            IntroText.Text = intro + " Needle asks MusicBrainz about each one by its title and singer, checked against its length, track number, album and any IDs stored in the file, then shows every match for you to review.";
+            _intro = intro;
+            SetSource("MusicBrainz");
             var minutes = Math.Max(1, (int)Math.Round(_items.Count * SecondsPerSong / 60.0, MidpointRounding.AwayFromZero));
             TimeFact.Text = $"{_items.Count} song" + (_items.Count == 1 ? "" : "s") + $", about {minutes} minute" + (minutes == 1 ? "" : "s") + ", one request per second.";
             TotalText.Text = "of " + _items.Count + " song" + (_items.Count == 1 ? "" : "s");
             Closed += (_, _) => _stop?.Cancel();
         }
+
+        private void SetSource(string source)
+        {
+            _source = source;
+            SourceMb.Tag = source == "MusicBrainz" ? "active" : null;
+            SourceItunes.Tag = source == "iTunes" ? "active" : null;
+            SourceYt.Tag = source == "YouTube Music" ? "active" : null;
+            IntroText.Text = _intro + source switch
+            {
+                "iTunes" => " Needle asks iTunes about each one by its title and singer, checked against its length and track number, then shows every match for you to review.",
+                "YouTube Music" => " Needle asks YouTube Music about each one by its title and singer, checked against its length, then shows every match for you to review.",
+                _ => " Needle asks MusicBrainz about each one by its title and singer, checked against its length, track number, album and any IDs stored in the file, then shows every match for you to review."
+            };
+        }
+
+        private void SourceMb_Click(object sender, RoutedEventArgs e) => SetSource("MusicBrainz");
+        private void SourceItunes_Click(object sender, RoutedEventArgs e) => SetSource("iTunes");
+        private void SourceYt_Click(object sender, RoutedEventArgs e) => SetSource("YouTube Music");
 
         internal void ShowStep(int step)
         {
@@ -70,7 +91,7 @@ namespace Needle.Views
                 while (queue.Count > 0 && flying.Count < InFlight)
                 {
                     var next = queue.Dequeue();
-                    flying.Add((next, _service.FindSongAsync(next.Lookup(), token), 0));
+                    flying.Add((next, _service.FindSongBySourceAsync(_source, next.Lookup(), token), 0));
                 }
 
                 var finished = await Task.WhenAny(flying.Select(f => f.Lookup));
@@ -85,7 +106,7 @@ namespace Needle.Views
                 catch (OnlineLookupFailed ex) when (!ex.Offline && current.Attempts < 2)
                 {
                     // MusicBrainz was busy; the song goes back in line instead of being reported missing.
-                    flying.Add((current.Item, _service.FindSongAsync(current.Item.Lookup(), token), current.Attempts + 1));
+                    flying.Add((current.Item, _service.FindSongBySourceAsync(_source, current.Item.Lookup(), token), current.Attempts + 1));
                     continue;
                 }
                 catch (OnlineLookupFailed ex) when (ex.Offline)
@@ -256,13 +277,13 @@ namespace Needle.Views
         {
             var possible = _items.Count(i => i.State == OnlineFixState.Possible);
             var missing = _items.Count(i => i.State != OnlineFixState.Found && i.State != OnlineFixState.Possible);
-            var notFound = _items.Count(i => i.State == OnlineFixState.NotFound);
+            var eligible = _items.Count(i => i.State is OnlineFixState.NotFound or OnlineFixState.Possible);
             ReviewText.Text = $"Needle fills in only what is missing: the album, a missing singer, and cover art where a track has none. " +
                               $"{Matched} matched, {possible} need a look, {missing} found nothing.";
             Banner.Visibility = banner.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             BannerText.Text = banner;
             TickPossibleButton.Visibility = possible > 0 ? Visibility.Visible : Visibility.Collapsed;
-            FallbackButton.Visibility = !_fallbackTried && notFound > 0 ? Visibility.Visible : Visibility.Collapsed;
+            FallbackButton.Visibility = !_fallbackTried && eligible > 0 ? Visibility.Visible : Visibility.Collapsed;
 
             Rows.ItemsSource = _items.OrderByDescending(i => i.State == OnlineFixState.Found)
                                     .ThenByDescending(i => i.State == OnlineFixState.Possible)
@@ -272,7 +293,7 @@ namespace Needle.Views
         }
 
         /// <summary>
-        /// Second chance for the songs MusicBrainz found nothing for: iTunes first (stable, no key),
+        /// Second chance for songs with no certain match yet: iTunes first (stable, no key),
         /// then YouTube Music when iTunes has no certain match. Runs only on this explicit press,
         /// one song at a time through the shared one-request-per-second gate.
         /// </summary>
@@ -286,7 +307,7 @@ namespace Needle.Views
             var banner = string.Empty;
             var gained = 0;
 
-            foreach (var item in _items.Where(i => i.State == OnlineFixState.NotFound).ToList())
+            foreach (var item in _items.Where(i => i.State is OnlineFixState.NotFound or OnlineFixState.Possible).ToList())
             {
                 if (token.IsCancellationRequested)
                     break;
@@ -323,8 +344,13 @@ namespace Needle.Views
                     }
                 }
 
-                _foundByItem[item] = found;
+                _foundByItem[item] = _foundByItem.TryGetValue(item, out var previous)
+                    ? previous.Concat(found).GroupBy(r => r.Source + ":" + r.Id, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList()
+                    : found;
                 if (best == null)
+                    continue;
+                // A shaky match keeps its place unless the fallback is certain.
+                if (item.State == OnlineFixState.Possible && !Certain(best, item))
                     continue;
                 gained++;
                 item.SetResult(best, Certain(best, item) ? OnlineFixState.Found : OnlineFixState.Possible);
