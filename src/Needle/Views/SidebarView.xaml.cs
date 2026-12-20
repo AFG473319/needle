@@ -24,10 +24,13 @@ namespace Needle.Views
 
         private void PlaylistSidebar_ContextMenuOpening(object sender, ContextMenuEventArgs e)
         {
+            e.Handled = true;
             if (AppMenus.FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject)?.DataContext is not Playlist playlist)
                 return;
 
-            PlaylistSidebar.ContextMenu = AppMenus.PlaylistMenu(Vm, playlist, Window.GetWindow(this));
+            var menu = AppMenus.PlaylistMenu(Vm, playlist, Window.GetWindow(this));
+            menu.PlacementTarget = PlaylistSidebar;
+            menu.IsOpen = true;
         }
     }
 }

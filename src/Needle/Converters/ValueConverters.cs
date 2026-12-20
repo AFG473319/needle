@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Data;
 using Needle.Models;
 
@@ -143,14 +144,26 @@ namespace Needle.Converters
             => Array.Empty<object>();
     }
 
-    /// <summary>One-based position in a list, for the number column of a track row.</summary>
-    public class RowNumberConverter : IValueConverter
+    /// <summary>
+    /// One-based position of an item in its list, for the number column of a track row.
+    /// AlternationIndex cannot be used: with virtualization it resets per container batch,
+    /// so numbers wrap back to 1 in the middle of a long list.
+    /// </summary>
+    public class RowNumberConverter : IMultiValueConverter
     {
-        public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
-            => value is int index ? (index + 1).ToString(culture) : string.Empty;
+        public object Convert(object[] values, Type targetType, object? parameter, CultureInfo culture)
+        {
+            if (values.Length >= 2 && values[0] is ItemsControl items && values[1] != null)
+            {
+                var index = items.Items.IndexOf(values[1]);
+                if (index >= 0)
+                    return (index + 1).ToString(culture);
+            }
+            return string.Empty;
+        }
 
-        public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
-            => Binding.DoNothing;
+        public object[] ConvertBack(object value, Type[] targetTypes, object? parameter, CultureInfo culture)
+            => Array.Empty<object>();
     }
 
     /// <summary>

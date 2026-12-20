@@ -17,6 +17,7 @@ namespace Needle.Views.Pages
         // Right-clicking a tile offers the artist picture commands.
         private void Artists_ContextMenuOpening(object sender, ContextMenuEventArgs e)
         {
+            e.Handled = true;
             if (e.OriginalSource is not FrameworkElement source || source.DataContext is not ArtistGroup artist)
                 return;
             var vm = (MainViewModel)DataContext;
@@ -24,7 +25,7 @@ namespace Needle.Views.Pages
             menu.Items.Add(AppMenus.Item("Choose image…", "I.Image", () => vm.ChooseArtistImageCommand.Execute(artist)));
             if (artist.HasImage)
                 menu.Items.Add(AppMenus.Item("Reset image", "I.Undo", () => vm.ResetArtistImageCommand.Execute(artist)));
-            source.ContextMenu = menu;
+            menu.IsOpen = true;
         }
     }
 }

@@ -182,8 +182,14 @@
             </Grid.ColumnDefinitions>
 
             <Grid Grid.Column="0" VerticalAlignment="Center">
-                <TextBlock x:Name="RowNumber" Text="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=(ItemsControl.AlternationIndex), Converter={StaticResource RowNumber}}"
-                           FontSize="12.5" Foreground="{StaticResource TextTertiary}" HorizontalAlignment="Center" />
+                <TextBlock x:Name="RowNumber" FontSize="12.5" Foreground="{StaticResource TextTertiary}" HorizontalAlignment="Center">
+                    <TextBlock.Text>
+                        <MultiBinding Converter="{StaticResource RowNumber}">
+                            <Binding RelativeSource="{RelativeSource AncestorType=ItemsControl}" />
+                            <Binding />
+                        </MultiBinding>
+                    </TextBlock.Text>
+                </TextBlock>
                 <Button x:Name="RowPlay" Style="{StaticResource IconButton}" Width="28" Height="28" Padding="0" Visibility="Hidden"
                         Tag="{StaticResource I.Play}" c:IconState.Filled="True" Foreground="{StaticResource TextPrimary}" ToolTip="Play"
                         Command="{Binding DataContext.PlayTrackCommand, RelativeSource={RelativeSource AncestorType=ListView}}"

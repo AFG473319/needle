@@ -28,7 +28,8 @@ namespace Needle.Views
         private void SeekSlider_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
             => Vm.BeginUserSeek();
 
-        private void SeekSlider_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        // Bubble (not preview) so the thumb has settled at its final value before seeking to it.
+        private void SeekSlider_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
             => Vm.EndUserSeek(SeekSlider.Value);
 
         #endregion
@@ -86,6 +87,7 @@ namespace Needle.Views
 
         private void QueueList_ContextMenuOpening(object sender, ContextMenuEventArgs e)
         {
+            e.Handled = true;
             if (AppMenus.FindAncestor<ListViewItem>(e.OriginalSource as DependencyObject)?.DataContext is not Track track)
                 return;
 
@@ -93,7 +95,9 @@ namespace Needle.Views
             if (tracks.Count == 0)
                 tracks.Add(track);
 
-            QueueList.ContextMenu = AppMenus.QueueMenu(Vm, tracks, track);
+            var menu = AppMenus.QueueMenu(Vm, tracks, track);
+            menu.PlacementTarget = QueueList;
+            menu.IsOpen = true;
         }
 
         #endregion

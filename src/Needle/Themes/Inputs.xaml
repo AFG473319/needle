@@ -21,7 +21,8 @@
                                     <RepeatButton.Template>
                                         <ControlTemplate TargetType="{x:Type RepeatButton}">
                                             <Grid VerticalAlignment="Center" Background="Transparent">
-                                                <Border x:Name="Fill" Height="4" CornerRadius="2" Background="{StaticResource Accent}" />
+                                                <!-- Extend half a thumb width past the repeat button so the fill reaches the thumb centre -->
+                                                <Border x:Name="Fill" Height="4" CornerRadius="2" Background="{StaticResource Accent}" Margin="0,0,-7,0" />
                                             </Grid>
                                         </ControlTemplate>
                                     </RepeatButton.Template>
@@ -39,7 +40,7 @@
                                             <Track.Thumb>
                                                 <Thumb Width="14" Height="14"
                                                        Focusable="False"
-                                                       Tag="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Slider}}">
+                                                       Tag="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType={x:Type Slider}}}">
                                                     <Thumb.Template>
                                                         <ControlTemplate TargetType="{x:Type Thumb}">
                                                             <Grid Background="Transparent">

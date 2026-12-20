@@ -49,6 +49,9 @@ namespace Needle.Views.Pages
 
         private void TrackList_ContextMenuOpening(object sender, ContextMenuEventArgs e)
         {
+            // Build and open by hand: swapping ContextMenu during its own opening makes the
+            // first right-click swallow the menu, so it only appeared on the second click.
+            e.Handled = true;
             if (AppMenus.FindAncestor<ListViewItem>(e.OriginalSource as DependencyObject)?.DataContext is not Track track)
                 return; // the empty area under the rows has no menu
 
@@ -56,7 +59,9 @@ namespace Needle.Views.Pages
             if (!TrackList.SelectedItems.Contains(track))
                 TrackList.SelectedItem = track;
 
-            TrackList.ContextMenu = AppMenus.TrackMenu(Vm, SelectedTracks(), track);
+            var menu = AppMenus.TrackMenu(Vm, SelectedTracks(), track);
+            menu.PlacementTarget = TrackList;
+            menu.IsOpen = true;
         }
 
         // The "more" button next to the page's play button. The menu is rebuilt per open, so the

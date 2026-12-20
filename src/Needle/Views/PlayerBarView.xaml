@@ -120,7 +120,7 @@
                         <TextBlock Text="{Binding PositionText}" FontSize="11" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" MinWidth="34" Margin="0,0,8,0" />
                         <Slider x:Name="SeekSlider" Grid.Column="1" Style="{StaticResource FluentSlider}" Maximum="{Binding DurationSeconds}" Value="{Binding PositionSeconds, Mode=TwoWay}"
                                 IsEnabled="{Binding HasCurrentTrack}" VerticalAlignment="Center"
-                                PreviewMouseLeftButtonDown="SeekSlider_PreviewMouseLeftButtonDown" PreviewMouseLeftButtonUp="SeekSlider_PreviewMouseLeftButtonUp" />
+                                PreviewMouseLeftButtonDown="SeekSlider_PreviewMouseLeftButtonDown" MouseLeftButtonUp="SeekSlider_MouseLeftButtonUp" />
                         <TextBlock Grid.Column="2" Text="{Binding DurationText}" FontSize="11" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" MinWidth="34" Margin="8,0,0,0" TextAlignment="Right" />
                     </Grid>
                 </StackPanel>
