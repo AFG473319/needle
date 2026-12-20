@@ -32,7 +32,8 @@
                     <TextBlock Text="NOW PLAYING" Style="{StaticResource Eyebrow}" />
                     <TextBlock Text="{Binding CurrentTitle}" FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="36" TextWrapping="Wrap" MaxHeight="190" Margin="0,8,0,0" />
                     <Button Content="{Binding CurrentArtist}" Style="{StaticResource LinkButton}" FontSize="17" Margin="0,6,0,0" HorizontalAlignment="Left" MaxWidth="480"
-                    AutomationProperties.Name="Open artist" Command="{Binding OpenArtistNamedCommand}" CommandParameter="{Binding CurrentArtist}" />
+                    AutomationProperties.Name="Open artist" Command="{Binding OpenArtistNamedCommand}" CommandParameter="{Binding CurrentArtist}"
+                    Visibility="{Binding HasCurrentTrack, Converter={StaticResource BoolToVis}}" />
                     <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
                         <Button Width="36" Height="36" Padding="0" ToolTip="Favorite" Command="{Binding ToggleCurrentFavoriteCommand}">
                             <Button.Style>

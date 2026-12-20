@@ -14,84 +14,69 @@
                         Command="{Binding ToggleDetailPanelCommand}" HorizontalAlignment="Right" Width="28" Height="28" Padding="0" />
             </Grid>
 
-            <!-- Current track -->
-            <StackPanel DockPanel.Dock="Top" Margin="16,6,16,0">
-                <Border Height="188" Style="{StaticResource CoverTile}" CornerRadius="10">
-                    <Grid>
-                        <c:Icon Data="{StaticResource I.Note}" Width="52" Height="52" StrokeThickness="1.2" Foreground="{StaticResource TextTertiary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        <Image Source="{Binding CurrentArtwork}" />
+            <ScrollViewer x:Name="PanelScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="16,6,16,16">
+                    <!-- Current track -->
+                    <Border Width="188" Height="188" HorizontalAlignment="Left" Style="{StaticResource CoverTile}" CornerRadius="10">
+                        <Grid>
+                            <c:Icon Data="{StaticResource I.Note}" Width="52" Height="52" StrokeThickness="1.2" Foreground="{StaticResource TextTertiary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Image Source="{Binding CurrentArtwork}" />
+                        </Grid>
+                    </Border>
+                    <TextBlock Text="{Binding CurrentTitle}" FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="20" TextWrapping="Wrap" MaxHeight="72" Margin="2,12,0,0" />
+                    <Button Content="{Binding CurrentArtist}" Style="{StaticResource LinkButton}" FontSize="13.5" Margin="2,4,0,0"
+                            HorizontalAlignment="Left" AutomationProperties.Name="Open artist" Command="{Binding OpenArtistNamedCommand}" CommandParameter="{Binding CurrentArtist}"
+                            Visibility="{Binding HasCurrentTrack, Converter={StaticResource BoolToVis}}" />
+                    <StackPanel Orientation="Horizontal" Margin="2,8,0,0" Visibility="{Binding HasCurrentTrack, Converter={StaticResource BoolToVis}}">
+                        <Button Width="32" Height="32" Padding="0" ToolTip="Favorite" AutomationProperties.Name="Favorite" Command="{Binding ToggleCurrentFavoriteCommand}">
+                            <Button.Style>
+                                <Style TargetType="{x:Type Button}" BasedOn="{StaticResource IconButton}">
+                                    <Setter Property="Tag" Value="{StaticResource I.Heart}" />
+                                    <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding CurrentTrack.IsFavorite}" Value="True">
+                                            <Setter Property="Foreground" Value="{StaticResource Accent}" />
+                                            <Setter Property="c:IconState.Filled" Value="True" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button Content="{Binding CurrentAlbum}" FontSize="12.5" Style="{StaticResource LinkButton}" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" Margin="8,0,0,0" MaxWidth="230"
+                                AutomationProperties.Name="Open album" Command="{Binding OpenAlbumNamedCommand}" CommandParameter="{Binding CurrentAlbum}" />
+                    </StackPanel>
+
+                    <!-- Lyrics -->
+                    <TextBlock Text="LYRICS" Style="{StaticResource Eyebrow}" Margin="0,20,0,6" />
+                    <ItemsControl x:Name="PanelLyricsList" ItemsSource="{Binding Lyrics}" ItemTemplate="{StaticResource LyricLineTemplate}"
+                                  Visibility="{Binding HasLyrics, Converter={StaticResource BoolToVis}}" />
+                    <StackPanel Margin="0,4,0,0" Visibility="{Binding HasLyrics, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                        <TextBlock Text="No lyrics for this track yet. Needle reads .lrc files saved next to the audio, or you can look online — found lyrics are saved on this computer."
+                                   Style="{StaticResource Caption}" FontSize="12.5" TextWrapping="Wrap" />
+                        <Button Content="{Binding FetchLyricsText}" Command="{Binding FetchLyricsCommand}" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,10,0,0" />
+                    </StackPanel>
+
+                    <!-- Up next -->
+                    <Grid Margin="0,20,0,0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Grid Margin="0,0,0,6">
+                            <TextBlock Text="UP NEXT" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" />
+                            <Button Content="Clear" Style="{StaticResource GhostButton}" HorizontalAlignment="Right" Padding="10,5" MinHeight="0"
+                                    Command="{Binding ClearQueueCommand}" Visibility="{Binding HasQueueItems, Converter={StaticResource BoolToVis}}" />
+                        </Grid>
+                        <ListView x:Name="PanelQueueList" Grid.Row="1" ItemsSource="{Binding QueueTracks}" ItemTemplate="{StaticResource QueueRowTemplate}"
+                                  Height="184" SelectionMode="Single" BorderThickness="0" Background="Transparent" VirtualizingPanel.ScrollUnit="Pixel"
+                                  MouseDoubleClick="PanelQueueList_MouseDoubleClick" ContextMenuOpening="PanelQueueList_ContextMenuOpening"
+                                  Visibility="{Binding HasQueueItems, Converter={StaticResource BoolToVis}}" />
+                        <TextBlock Grid.Row="1" Text="Nothing queued. Right-click any track and choose Play next or Add to queue."
+                                   Style="{StaticResource EmptyHint}" TextWrapping="Wrap" Margin="2,6,6,0"
+                                   Visibility="{Binding HasQueueItems, Converter={StaticResource BoolToVis}, ConverterParameter=invert}" />
                     </Grid>
-                </Border>
-                <TextBlock Text="{Binding CurrentTitle}" FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="20" TextWrapping="Wrap" MaxHeight="72" Margin="2,12,0,0" />
-                <Button Content="{Binding CurrentArtist}" Style="{StaticResource LinkButton}" FontSize="13.5" Margin="2,4,0,0"
-                        HorizontalAlignment="Left" AutomationProperties.Name="Open artist" Command="{Binding OpenArtistNamedCommand}" CommandParameter="{Binding CurrentArtist}" />
-                <StackPanel Orientation="Horizontal" Margin="2,8,0,0">
-                    <Button Width="32" Height="32" Padding="0" ToolTip="Favorite" AutomationProperties.Name="Favorite" Command="{Binding ToggleCurrentFavoriteCommand}">
-                        <Button.Style>
-                            <Style TargetType="{x:Type Button}" BasedOn="{StaticResource IconButton}">
-                                <Setter Property="Tag" Value="{StaticResource I.Heart}" />
-                                <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding CurrentTrack.IsFavorite}" Value="True">
-                                        <Setter Property="Foreground" Value="{StaticResource Accent}" />
-                                        <Setter Property="c:IconState.Filled" Value="True" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                    </Button>
-                    <Button Content="{Binding CurrentAlbum}" FontSize="12.5" Style="{StaticResource LinkButton}" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" Margin="8,0,0,0" MaxWidth="230"
-                            AutomationProperties.Name="Open album" Command="{Binding OpenAlbumNamedCommand}" CommandParameter="{Binding CurrentAlbum}" />
                 </StackPanel>
-            </StackPanel>
-
-            <!-- Up next -->
-            <Grid DockPanel.Dock="Bottom" Margin="16,14,10,14">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <Grid Margin="0,0,0,6">
-                    <TextBlock Text="UP NEXT" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" />
-                    <Button Content="Clear" Style="{StaticResource GhostButton}" HorizontalAlignment="Right" Padding="10,5" MinHeight="0"
-                            Command="{Binding ClearQueueCommand}" Visibility="{Binding HasQueueItems, Converter={StaticResource BoolToVis}}" />
-                </Grid>
-                <ListView x:Name="PanelQueueList" Grid.Row="1" ItemsSource="{Binding QueueTracks}" ItemTemplate="{StaticResource QueueRowTemplate}"
-                          Height="184" SelectionMode="Single" BorderThickness="0" Background="Transparent" VirtualizingPanel.ScrollUnit="Pixel"
-                          MouseDoubleClick="PanelQueueList_MouseDoubleClick" ContextMenuOpening="PanelQueueList_ContextMenuOpening"
-                          Visibility="{Binding HasQueueItems, Converter={StaticResource BoolToVis}}" />
-                <TextBlock Grid.Row="1" Text="Nothing queued. Right-click any track and choose Play next or Add to queue."
-                           Style="{StaticResource EmptyHint}" TextWrapping="Wrap" Margin="2,6,6,0"
-                           Visibility="{Binding HasQueueItems, Converter={StaticResource BoolToVis}, ConverterParameter=invert}" />
-            </Grid>
-
-            <!-- Lyrics -->
-            <Grid Margin="16,14,16,0">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-                <TextBlock Text="LYRICS" Style="{StaticResource Eyebrow}" Margin="0,0,0,6" />
-
-                <ScrollViewer x:Name="PanelLyricsScroller" Grid.Row="1" VerticalScrollBarVisibility="Hidden"
-                              Visibility="{Binding HasLyrics, Converter={StaticResource BoolToVis}}">
-                    <ScrollViewer.OpacityMask>
-                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                            <GradientStop Color="#FFFFFFFF" Offset="0" />
-                            <GradientStop Color="#FFFFFFFF" Offset="0.88" />
-                            <GradientStop Color="#00000000" Offset="1" />
-                        </LinearGradientBrush>
-                    </ScrollViewer.OpacityMask>
-                    <ItemsControl x:Name="PanelLyricsList" ItemsSource="{Binding Lyrics}" ItemTemplate="{StaticResource LyricLineTemplate}" Margin="0,2,0,10" />
-                </ScrollViewer>
-
-                <StackPanel Grid.Row="1" VerticalAlignment="Top" Margin="0,4,0,0"
-                            Visibility="{Binding HasLyrics, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
-                    <TextBlock Text="No lyrics for this track yet. Needle reads .lrc files saved next to the audio, or you can look online — found lyrics are saved on this computer."
-                               Style="{StaticResource Caption}" FontSize="12.5" TextWrapping="Wrap" />
-                    <Button Content="{Binding FetchLyricsText}" Command="{Binding FetchLyricsCommand}" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,10,0,0" />
-                </StackPanel>
-            </Grid>
+            </ScrollViewer>
         </DockPanel>
     </Border>
 </UserControl>

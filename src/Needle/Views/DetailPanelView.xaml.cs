@@ -43,8 +43,8 @@ namespace Needle.Views
                 if (PanelLyricsList.ItemContainerGenerator.ContainerFromIndex(index) is not FrameworkElement line)
                     return;
 
-                var top = line.TransformToVisual(PanelLyricsScroller).Transform(new Point(0, 0)).Y + PanelLyricsScroller.VerticalOffset;
-                PanelLyricsScroller.ScrollToVerticalOffset(top - PanelLyricsScroller.ViewportHeight / 2 + line.ActualHeight / 2);
+                var top = line.TransformToVisual(PanelScroller).Transform(new Point(0, 0)).Y + PanelScroller.VerticalOffset;
+                PanelScroller.ScrollToVerticalOffset(top - PanelScroller.ViewportHeight / 2 + line.ActualHeight / 2);
             }), DispatcherPriority.Background);
         }
 

@@ -366,8 +366,8 @@ namespace Needle.Views
                 return;
             }
 
-            // Let the caret have the arrow keys while typing.
-            if (Keyboard.FocusedElement is TextBox)
+            // Let the caret have the arrow keys while typing (Escape still closes panels).
+            if (Keyboard.FocusedElement is TextBox && e.Key != Key.Escape)
                 return;
 
             if (e.Key == Key.Escape)

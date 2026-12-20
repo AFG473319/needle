@@ -100,7 +100,8 @@
                     <StackPanel Margin="12,0,4,0" VerticalAlignment="Center" Width="172">
                         <TextBlock Text="{Binding CurrentTitle}" FontSize="13.5" TextTrimming="CharacterEllipsis" />
                         <Button Content="{Binding CurrentArtist}" Style="{StaticResource LinkButton}" FontSize="12" Margin="0,2,0,0" HorizontalAlignment="Left"
-                                AutomationProperties.Name="Open artist" Command="{Binding OpenArtistNamedCommand}" CommandParameter="{Binding CurrentArtist}" />
+                                AutomationProperties.Name="Open artist" Command="{Binding OpenArtistNamedCommand}" CommandParameter="{Binding CurrentArtist}"
+                                Visibility="{Binding HasCurrentTrack, Converter={StaticResource BoolToVis}}" />
                     </StackPanel>
                     <Button Width="30" Height="30" Padding="0" ToolTip="Favorite" AutomationProperties.Name="Favorite" Command="{Binding ToggleCurrentFavoriteCommand}" VerticalAlignment="Center"
                             Visibility="{Binding HasCurrentTrack, Converter={StaticResource BoolToVis}}">
