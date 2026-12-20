@@ -4,14 +4,16 @@ Fast, lightweight, offline Windows desktop music player built with C#, .NET 8, W
 
 ## Features
 
-- **Offline & non-destructive:** Zero telemetry, zero network calls, zero logins. Audio files are opened read-only and never modified, renamed, or moved.
+- **Offline & non-destructive:** Zero telemetry, zero logins, and no network call unless you start one yourself (see *Metadata editing* below). Audio files are never renamed, moved, or deleted, and are modified only if you tick **Also write tags to audio file(s)** in the Edit Info dialog.
 - **Folder-based library:** Choose a local music folder for recursive indexing in SQLite (`LocalAppData\Needle\needle.db`) with instant startup from cache, manual rescan, and optional file watcher.
 - **Playback & queue:** Play/Pause, Previous, Next, accurate seek bar, persisted volume and mute, non-repeating Fisher-Yates **Shuffle**, 3-state **Repeat** (`Off -> All -> One`), Up Next queue (Play Next, Add to Queue, reorder, remove, clear), and session restore on reopen.
 - **System tray & taskbar hover controls:** Minimize or close to the system tray with context menu controls (Play/Pause, Next, Previous, Mute, Show, Exit). Native Windows taskbar thumbnail toolbar buttons provide Previous, Play/Pause, and Next controls on hover.
 - **Media keys & shortcuts:** Global media key support, Windows System Media Transport Controls (SMTC) integration, and keyboard shortcuts (`Space`, `Left`/`Right`, `Ctrl+Left`/`Right`, `Ctrl+F`, `M`, `S`, `R`).
 - **Library views:** All Tracks, Albums (cover grid), Artists, Folders, Favorites, custom Playlists (create, rename, delete, reorder), instant search, and sorting.
 - **Synced lyrics & sleep timer:** Automatically parses adjacent `.lrc` files offline and highlights the active line inside the Now Playing view. Includes a sleep timer (`15/30/45/60 min` or end of track).
-- **Listening history & Wrapped:** Logs actual listening time locally in SQLite (`play_history`) once at least 30 seconds (or 50% of a track shorter than 60 seconds) is played. Browse any month or year and export the summary card as a local PNG.
+- **Listening history & Wrapped:** Logs actual listening time locally in SQLite (`play_history`) once at least 30 seconds (or 50% of a track shorter than 60 seconds) is played. Browse any month or year, export the summary card as a local PNG, or open **Play story**: a deck of nine story cards (top artist, on repeat, top lists, the numbers) that you step through with the arrow keys and export one page or all of them as sharp PNGs.
+- **Metadata editing:** Right-click any track and choose **Edit info…** to change its title, artist, or album. Edits are stored as overrides in the database and survive rescans, so the files stay untouched. **Clean watermarked tags** (Settings) strips site names and URLs from messy titles, with an editable block list. Every artist gets a picture automatically from their covers, or one you choose.
+- **Optional online lookup:** From the Edit Info dialog, **Look up online** asks MusicBrainz for the album and shows the matching releases and their track lists. Nothing changes until you press **Use this release**; the cover, if found, is saved to the local cache. It works offline-safe: with no connection you simply get a clear message.
 
 ## Audio Format Support
 
@@ -38,4 +40,4 @@ dotnet build Needle.sln
 dotnet publish src/Needle/Needle.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish/win-x64
 ```
 
-The resulting `publish/win-x64/Needle.exe` runs portably with no separate .NET runtime installation required.
+The resulting `publish/win-x64/Needle.exe` is a single file of about 74 MB and runs portably with no separate .NET runtime installation required.
