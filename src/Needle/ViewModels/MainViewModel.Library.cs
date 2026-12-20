@@ -289,7 +289,24 @@ namespace Needle.ViewModels
 
             if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.FolderName))
             {
-                MusicFolder = dialog.FolderName;
+                var newFolder = dialog.FolderName;
+                if (!string.IsNullOrWhiteSpace(MusicFolder)
+                    && !string.Equals(
+                        Path.GetFullPath(MusicFolder).TrimEnd('\\', '/'),
+                        Path.GetFullPath(newFolder).TrimEnd('\\', '/'),
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    var confirm = new Needle.Views.ConfirmDialog(
+                        "Change music folder?",
+                        "Tracks, favorites, play counts and playlist entries from the current folder will be removed from the library. The audio files themselves are not touched. Removed favorites and playlist entries cannot be restored.",
+                        "Change folder",
+                        danger: true) { Owner = Application.Current?.MainWindow };
+
+                    if (confirm.ShowDialog() != true)
+                        return;
+                }
+
+                MusicFolder = newFolder;
                 _scanner.ConfigureWatcher(MusicFolder, WatchFolderChanges);
                 await RescanLibraryAsync();
             }
@@ -309,10 +326,11 @@ namespace Needle.ViewModels
 
             try
             {
-                var (added, updated, removed) = await _scanner.ScanFolderAsync(MusicFolder);
+                var (added, updated, removed, complete) = await _scanner.ScanFolderAsync(MusicFolder);
                 ReloadFromDatabase();
                 RefreshPlaylists();
-                StatusMessage = $"Scan complete · {added} added, {updated} updated, {removed} removed";
+                StatusMessage = $"Scan complete · {added} added, {updated} updated, {removed} removed"
+                    + (complete ? string.Empty : " · some folders could not be read and were left untouched");
             }
             catch (Exception ex)
             {

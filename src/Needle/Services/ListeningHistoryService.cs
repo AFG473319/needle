@@ -60,37 +60,62 @@ namespace Needle.Services
             _lastTickUtc = null;
         }
 
+        public void ResumeTrack(Track track)
+        {
+            if (_activeTrack != null && !_logged && ReferenceEquals(_activeTrack, track))
+            {
+                _lastTickUtc = null;
+                return;
+            }
+
+            BeginTrack(track);
+        }
+
         public void Flush()
         {
             if (_activeTrack == null || _logged)
-                return;
-
-            var duration = Math.Max(0, _activeTrack.DurationSeconds);
-            var threshold = duration > 0 && duration < 60
-                ? duration * 0.5
-                : 30.0;
-
-            if (_listenedSeconds >= threshold && _listenedSeconds > 0.5)
             {
-                var entry = new PlayHistoryEntry
-                {
-                    TrackPath = _activeTrack.FilePath,
-                    Title = _activeTrack.Title,
-                    Artist = _activeTrack.Artist,
-                    Album = _activeTrack.Album,
-                    DurationSeconds = duration,
-                    ListenedSeconds = Math.Round(Math.Min(_listenedSeconds, duration > 0 ? duration * 1.25 : _listenedSeconds), 2),
-                    PlayedAtUtc = DateTime.UtcNow
-                };
-
-                _db.RecordPlay(entry);
-                _logged = true;
-                PlayRecorded?.Invoke(this, _activeTrack);
+                _activeTrack = null;
+                _listenedSeconds = 0;
+                _lastTickUtc = null;
+                return;
             }
 
-            _activeTrack = null;
-            _listenedSeconds = 0;
-            _lastTickUtc = null;
+            try
+            {
+                var duration = Math.Max(0, _activeTrack.DurationSeconds);
+                var threshold = duration > 0 && duration < 60
+                    ? duration * 0.5
+                    : 30.0;
+
+                if (_listenedSeconds >= threshold && _listenedSeconds > 0.5)
+                {
+                    var entry = new PlayHistoryEntry
+                    {
+                        TrackPath = _activeTrack.FilePath,
+                        Title = _activeTrack.Title,
+                        Artist = _activeTrack.Artist,
+                        Album = _activeTrack.Album,
+                        DurationSeconds = duration,
+                        ListenedSeconds = Math.Round(Math.Min(_listenedSeconds, duration > 0 ? duration * 1.25 : _listenedSeconds), 2),
+                        PlayedAtUtc = DateTime.UtcNow
+                    };
+
+                    _db.RecordPlay(entry);
+                    _logged = true;
+                    PlayRecorded?.Invoke(this, _activeTrack);
+                }
+            }
+            catch
+            {
+                // History is best-effort: a database failure must never break playback or shutdown.
+            }
+            finally
+            {
+                _activeTrack = null;
+                _listenedSeconds = 0;
+                _lastTickUtc = null;
+            }
         }
     }
 }

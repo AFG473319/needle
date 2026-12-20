@@ -43,7 +43,7 @@ namespace Needle.Services
             var conn = new SqliteConnection(_connectionString);
             conn.Open();
             using var pragma = conn.CreateCommand();
-            pragma.CommandText = "PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;";
+            pragma.CommandText = "PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;";
             pragma.ExecuteNonQuery();
             return conn;
         }
@@ -148,6 +148,39 @@ CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
                     alter.CommandText = ddl;
                     alter.ExecuteNonQuery();
                 }
+
+                const int currentSchemaVersion = 1;
+                var schemaVersion = 0;
+                using (var versionCmd = conn.CreateCommand())
+                {
+                    versionCmd.CommandText = "PRAGMA user_version;";
+                    schemaVersion = Convert.ToInt32(versionCmd.ExecuteScalar());
+                }
+
+                if (schemaVersion < currentSchemaVersion)
+                {
+                    BackupDatabaseFile(conn);
+                    using var stamp = conn.CreateCommand();
+                    stamp.CommandText = $"PRAGMA user_version = {currentSchemaVersion};";
+                    stamp.ExecuteNonQuery();
+                }
+            }
+        }
+
+        private void BackupDatabaseFile(SqliteConnection conn)
+        {
+            try
+            {
+                using var checkpoint = conn.CreateCommand();
+                checkpoint.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                checkpoint.ExecuteNonQuery();
+
+                if (File.Exists(_dbPath) && new FileInfo(_dbPath).Length > 0)
+                    File.Copy(_dbPath, _dbPath + ".bak", overwrite: true);
+            }
+            catch
+            {
+                // The backup is best-effort; a failed copy must not stop the app from starting.
             }
         }
 
@@ -623,24 +656,32 @@ VALUES (
 
         public void SaveSettings(AppSettings s)
         {
-            SetSetting("music_folder", s.MusicFolder ?? string.Empty);
-            SetSetting("volume", s.Volume.ToString("0.000", CultureInfo.InvariantCulture));
-            SetSetting("is_muted", s.IsMuted ? "1" : "0");
-            SetSetting("is_shuffle", s.IsShuffle ? "1" : "0");
-            SetSetting("repeat_mode", ((int)s.RepeatMode).ToString(CultureInfo.InvariantCulture));
-            SetSetting("minimize_to_tray", s.MinimizeToTray ? "1" : "0");
-            SetSetting("close_to_tray", s.CloseToTray ? "1" : "0");
-            SetSetting("watch_folder", s.WatchFolderChanges ? "1" : "0");
-            SetSetting("sort_field", ((int)s.SortField).ToString(CultureInfo.InvariantCulture));
-            SetSetting("sort_asc", s.SortAscending ? "1" : "0");
-            SetSetting("clean_metadata", s.CleanMetadata ? "1" : "0");
-            SetSetting("watermark_blocklist", s.WatermarkBlocklist ?? string.Empty);
-            SetSetting("proxy_address", s.ProxyAddress ?? string.Empty);
-            SetSetting("window_left", s.WindowLeft?.ToString("0.####", CultureInfo.InvariantCulture) ?? string.Empty);
-            SetSetting("window_top", s.WindowTop?.ToString("0.####", CultureInfo.InvariantCulture) ?? string.Empty);
-            SetSetting("window_width", s.WindowWidth?.ToString("0.####", CultureInfo.InvariantCulture) ?? string.Empty);
-            SetSetting("window_height", s.WindowHeight?.ToString("0.####", CultureInfo.InvariantCulture) ?? string.Empty);
-            SetSetting("window_maximized", s.WindowIsMaximized ? "1" : "0");
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using var tx = conn.BeginTransaction();
+
+                UpsertSettingInTx(conn, tx, "music_folder", s.MusicFolder ?? string.Empty);
+                UpsertSettingInTx(conn, tx, "volume", s.Volume.ToString("0.000", CultureInfo.InvariantCulture));
+                UpsertSettingInTx(conn, tx, "is_muted", s.IsMuted ? "1" : "0");
+                UpsertSettingInTx(conn, tx, "is_shuffle", s.IsShuffle ? "1" : "0");
+                UpsertSettingInTx(conn, tx, "repeat_mode", ((int)s.RepeatMode).ToString(CultureInfo.InvariantCulture));
+                UpsertSettingInTx(conn, tx, "minimize_to_tray", s.MinimizeToTray ? "1" : "0");
+                UpsertSettingInTx(conn, tx, "close_to_tray", s.CloseToTray ? "1" : "0");
+                UpsertSettingInTx(conn, tx, "watch_folder", s.WatchFolderChanges ? "1" : "0");
+                UpsertSettingInTx(conn, tx, "sort_field", ((int)s.SortField).ToString(CultureInfo.InvariantCulture));
+                UpsertSettingInTx(conn, tx, "sort_asc", s.SortAscending ? "1" : "0");
+                UpsertSettingInTx(conn, tx, "clean_metadata", s.CleanMetadata ? "1" : "0");
+                UpsertSettingInTx(conn, tx, "watermark_blocklist", s.WatermarkBlocklist ?? string.Empty);
+                UpsertSettingInTx(conn, tx, "proxy_address", s.ProxyAddress ?? string.Empty);
+                UpsertSettingInTx(conn, tx, "window_left", s.WindowLeft?.ToString("0.####", CultureInfo.InvariantCulture) ?? string.Empty);
+                UpsertSettingInTx(conn, tx, "window_top", s.WindowTop?.ToString("0.####", CultureInfo.InvariantCulture) ?? string.Empty);
+                UpsertSettingInTx(conn, tx, "window_width", s.WindowWidth?.ToString("0.####", CultureInfo.InvariantCulture) ?? string.Empty);
+                UpsertSettingInTx(conn, tx, "window_height", s.WindowHeight?.ToString("0.####", CultureInfo.InvariantCulture) ?? string.Empty);
+                UpsertSettingInTx(conn, tx, "window_maximized", s.WindowIsMaximized ? "1" : "0");
+
+                tx.Commit();
+            }
         }
 
         public QueueState LoadQueueState()
@@ -701,6 +742,18 @@ VALUES (
             }
         }
 
+        public void SaveQueuePosition(int currentIndex, double positionSeconds)
+        {
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using var tx = conn.BeginTransaction();
+                UpsertSettingInTx(conn, tx, "queue_index", currentIndex.ToString(CultureInfo.InvariantCulture));
+                UpsertSettingInTx(conn, tx, "queue_position", Math.Max(0, positionSeconds).ToString("0.00", CultureInfo.InvariantCulture));
+                tx.Commit();
+            }
+        }
+
         #region Metadata overrides
 
         public sealed record Override(string Title, string Artist, string Album);
@@ -715,7 +768,13 @@ VALUES (
                 cmd.CommandText = "SELECT track_path, title, artist, album FROM track_overrides;";
                 using var reader = cmd.ExecuteReader();
                 while (reader.Read())
-                    dict[reader.GetString(0)] = new Override(reader.GetString(1), reader.GetString(2), reader.GetString(3));
+                {
+                    var path = reader.IsDBNull(0) ? string.Empty : reader.GetString(0);
+                    dict[path] = new Override(
+                        reader.IsDBNull(1) ? string.Empty : reader.GetString(1),
+                        reader.IsDBNull(2) ? string.Empty : reader.GetString(2),
+                        reader.IsDBNull(3) ? string.Empty : reader.GetString(3));
+                }
             }
             return dict;
         }
@@ -812,7 +871,17 @@ VALUES (
         }
 
         public string GetSettingValue(string key)
-            => GetAllSettings().TryGetValue(key, out var value) ? value : string.Empty;
+        {
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "SELECT value FROM settings WHERE key = $key;";
+                cmd.Parameters.AddWithValue("$key", key);
+                var value = cmd.ExecuteScalar();
+                return value == null || value == DBNull.Value ? string.Empty : (string)value;
+            }
+        }
 
         public void SetSettingValue(string key, string value) => SetSetting(key, value);
 

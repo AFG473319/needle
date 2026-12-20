@@ -32,13 +32,13 @@ namespace Needle.Services
             _artwork = artwork;
         }
 
-        public async Task<(int Added, int Updated, int Removed)> ScanFolderAsync(string rootFolder, CancellationToken cancellationToken = default)
+        public async Task<(int Added, int Updated, int Removed, bool Complete)> ScanFolderAsync(string rootFolder, CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(rootFolder) || !Directory.Exists(rootFolder))
-                return (0, 0, 0);
+                return (0, 0, 0, true);
 
             if (Interlocked.Exchange(ref _scanning, 1) == 1)
-                return (0, 0, 0);
+                return (0, 0, 0, true);
 
             try
             {
@@ -53,7 +53,7 @@ namespace Needle.Services
                     int added = 0;
                     int updated = 0;
 
-                    var files = EnumerateAudioFilesSafe(rootFolder);
+                    var (files, complete) = EnumerateAudioFilesSafe(rootFolder);
                     foreach (var file in files)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
@@ -85,7 +85,9 @@ namespace Needle.Services
                             added++;
                         }
 
-                        var track = ReadMetadata(file, fi, modifiedUtc);
+                        var track = ReadMetadata(file, fi, modifiedUtc, out var tagsRead);
+                        if (!tagsRead && existing.ContainsKey(file))
+                            continue;
                         toUpsert.Add(track);
 
                         if (toUpsert.Count >= 100)
@@ -98,17 +100,23 @@ namespace Needle.Services
                     if (toUpsert.Count > 0)
                         _db.UpsertTracks(toUpsert);
 
-                    var removedPaths = existing.Keys
-                        .Where(p => !seen.Contains(p))
-                        .ToList();
+                    var removedCount = 0;
+                    if (complete)
+                    {
+                        var rootPrefix = Path.GetFullPath(rootFolder).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+                        var removedPaths = existing.Keys
+                            .Where(p => p.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase) && !seen.Contains(p))
+                            .ToList();
 
-                    if (removedPaths.Count > 0)
-                        _db.DeleteTracksByPaths(removedPaths);
+                        if (removedPaths.Count > 0)
+                            _db.DeleteTracksByPaths(removedPaths);
+                        removedCount = removedPaths.Count;
+                    }
 
                     if (refreshIds)
                         _db.SetSettingValue(backfillKey, "1");
 
-                    return (added, updated, removedPaths.Count);
+                    return (added, updated, removedCount, complete);
                 }, cancellationToken);
             }
             finally
@@ -191,7 +199,7 @@ namespace Needle.Services
             }, null, 1500, Timeout.Infinite);
         }
 
-        private Track ReadMetadata(string filePath, FileInfo fi, DateTime modifiedUtc)
+        private Track ReadMetadata(string filePath, FileInfo fi, DateTime modifiedUtc, out bool tagsRead)
         {
             var folder = Path.GetDirectoryName(filePath) ?? string.Empty;
             var fallbackTitle = Path.GetFileNameWithoutExtension(filePath);
@@ -205,9 +213,11 @@ namespace Needle.Services
             string recordingId = string.Empty;
             string releaseId = string.Empty;
 
+            tagsRead = false;
             try
             {
                 using var tagFile = TagLib.File.Create(filePath);
+                tagsRead = true;
                 var tag = tagFile.Tag;
 
                 if (!string.IsNullOrWhiteSpace(tag.Title))
@@ -259,28 +269,46 @@ namespace Needle.Services
             catch { return string.Empty; }
         }
 
-        private static IEnumerable<string> EnumerateAudioFilesSafe(string root)
+        private static (List<string> Files, bool Complete) EnumerateAudioFilesSafe(string root)
         {
+            var files = new List<string>();
+            var complete = true;
+            var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var stack = new Stack<string>();
-            stack.Push(root);
+            stack.Push(Path.GetFullPath(root));
             while (stack.Count > 0)
             {
                 var current = stack.Pop();
-                IEnumerable<string> subDirs = Array.Empty<string>();
-                IEnumerable<string> files = Array.Empty<string>();
+                if (!visited.Add(current))
+                    continue;
 
-                try { subDirs = Directory.EnumerateDirectories(current); } catch { }
-                try { files = Directory.EnumerateFiles(current); } catch { }
+                List<string> subDirs;
+                List<string> dirFiles;
+                try { subDirs = Directory.EnumerateDirectories(current).ToList(); }
+                catch { complete = false; subDirs = new List<string>(); }
+                try { dirFiles = Directory.EnumerateFiles(current).ToList(); }
+                catch { complete = false; dirFiles = new List<string>(); }
 
                 foreach (var dir in subDirs)
-                    stack.Push(dir);
+                {
+                    if (!IsReparsePoint(dir))
+                        stack.Push(dir);
+                }
 
-                foreach (var file in files)
+                foreach (var file in dirFiles)
                 {
                     if (SupportedExtensions.Contains(Path.GetExtension(file)))
-                        yield return file;
+                        files.Add(file);
                 }
             }
+
+            return (files, complete);
+        }
+
+        private static bool IsReparsePoint(string path)
+        {
+            try { return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0; }
+            catch { return false; }
         }
 
         public void Dispose() => StopWatcher();

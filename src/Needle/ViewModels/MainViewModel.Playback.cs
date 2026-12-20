@@ -329,7 +329,7 @@ namespace Needle.ViewModels
             {
                 _player.Play();
                 if (CurrentTrack != null)
-                    _history.BeginTrack(CurrentTrack);
+                    _history.ResumeTrack(CurrentTrack);
             }
         }
 
@@ -863,7 +863,7 @@ namespace Needle.ViewModels
                 if (_savePositionCounter >= 20)
                 {
                     _savePositionCounter = 0;
-                    SaveQueueState();
+                    try { _db.SaveQueuePosition(_queue.CurrentIndex, PositionSeconds); } catch { }
                 }
             }
             else

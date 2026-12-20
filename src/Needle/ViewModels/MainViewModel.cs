@@ -302,11 +302,11 @@ namespace Needle.ViewModels
         {
             _uiTimer.Stop();
             _volumeSaveTimer.Stop();
-            _db.SaveSettings(_settings);
-            _history.Flush();
-            SaveQueueState();
-            _scanner.Dispose();
-            _player.Dispose();
+            try { _db.SaveSettings(_settings); } catch { }
+            try { _history.Flush(); } catch { }
+            try { SaveQueueState(); } catch { }
+            try { _scanner.Dispose(); } catch { }
+            try { _player.Dispose(); } catch { }
         }
 
     }
