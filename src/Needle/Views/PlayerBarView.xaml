@@ -118,9 +118,9 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{Binding PositionText}" FontSize="11" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" MinWidth="34" Margin="0,0,8,0" />
-                        <Slider x:Name="SeekSlider" Grid.Column="1" Style="{StaticResource FluentSlider}" Maximum="{Binding DurationSeconds}" Value="{Binding PositionSeconds, Mode=TwoWay}"
+                        <c:MediaSlider x:Name="SeekSlider" Grid.Column="1" Height="24" SmallChange="1" LargeChange="10" Maximum="{Binding DurationSeconds}" Value="{Binding PositionSeconds, Mode=TwoWay}"
                                 IsEnabled="{Binding HasCurrentTrack}" VerticalAlignment="Center"
-                                PreviewMouseLeftButtonDown="SeekSlider_PreviewMouseLeftButtonDown" MouseLeftButtonUp="SeekSlider_MouseLeftButtonUp" />
+                                DragStarted="SeekSlider_DragStarted" DragCompleted="SeekSlider_DragCompleted" />
                         <TextBlock Grid.Column="2" Text="{Binding DurationText}" FontSize="11" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" MinWidth="34" Margin="8,0,0,0" TextAlignment="Right" />
                     </Grid>
                 </StackPanel>
@@ -187,7 +187,7 @@
                     </Button>
 
                     <Button Style="{StaticResource VolumeButton}" Command="{Binding ToggleMuteCommand}" Margin="2,0,0,0" />
-                    <Slider Style="{StaticResource FluentSlider}" Width="88" Minimum="0" Maximum="1" Value="{Binding Volume, Mode=TwoWay, Delay=60}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <c:MediaSlider Width="88" Height="24" Minimum="0" Maximum="1" SmallChange="0.02" LargeChange="0.1" Value="{Binding Volume, Mode=TwoWay, Delay=60}" VerticalAlignment="Center" Margin="0,0,6,0" />
                     <Button Command="{Binding ToggleNowPlayingCommand}">
                         <Button.Style>
                             <Style TargetType="{x:Type Button}" BasedOn="{StaticResource IconButton}">

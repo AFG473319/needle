@@ -25,11 +25,10 @@ namespace Needle.Views
 
         #region Seek
 
-        private void SeekSlider_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        private void SeekSlider_DragStarted(object sender, RoutedEventArgs e)
             => Vm.BeginUserSeek();
 
-        // Bubble (not preview) so the thumb has settled at its final value before seeking to it.
-        private void SeekSlider_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        private void SeekSlider_DragCompleted(object sender, RoutedEventArgs e)
             => Vm.EndUserSeek(SeekSlider.Value);
 
         #endregion
