@@ -308,6 +308,8 @@ namespace Needle.ViewModels
         }
         public void Dispose()
         {
+            if (_disposed)
+                return;
             _disposed = true;
             _uiTimer.Stop();
             _volumeSaveTimer.Stop();

@@ -55,7 +55,10 @@ namespace Needle.Models
         public string FileName => Path.GetFileName(FilePath);
         public string FolderName => string.IsNullOrEmpty(FolderPath) ? string.Empty : Path.GetFileName(FolderPath);
         public string Extension => Path.GetExtension(FilePath).ToLowerInvariant();
-        public TimeSpan Duration => TimeSpan.FromSeconds(Math.Max(0, DurationSeconds));
+        public TimeSpan Duration => TimeSpan.FromSeconds(
+            double.IsFinite(DurationSeconds) && DurationSeconds > 0
+                ? Math.Min(DurationSeconds, TimeSpan.MaxValue.TotalSeconds - 1)
+                : 0);
 
         public string DurationText
         {

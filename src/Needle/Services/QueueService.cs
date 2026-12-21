@@ -222,7 +222,9 @@ namespace Needle.Services
                     return _items[_currentIndex];
                 }
 
-                if (_repeatMode == RepeatMode.All || !isAutoAdvance)
+                // Manual next behaves the same in linear and shuffle mode: with repeat off it
+                // stops at the end of the queue instead of secretly wrapping and reshuffling.
+                if (_repeatMode == RepeatMode.All || (!isAutoAdvance && _repeatMode != RepeatMode.Off))
                 {
                     var last = _currentIndex;
                     RebuildShuffleOrder(keepCursorAtCurrent: false);

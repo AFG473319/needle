@@ -48,8 +48,10 @@ namespace Needle.Views
 
         private void TitleBar_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
         {
-            if (e.ButtonState == System.Windows.Input.MouseButtonState.Pressed)
-                DragMove();
+            if (e.ButtonState == System.Windows.Input.MouseButtonState.Pressed && IsLoaded)
+            {
+                try { DragMove(); } catch (InvalidOperationException) { }
+            }
         }
 
         private void Close_Click(object sender, RoutedEventArgs e) => Close();

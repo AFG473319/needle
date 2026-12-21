@@ -25,6 +25,7 @@ namespace Needle.Checks
                 QueueChecks();
                 LyricsChecks(tempRoot);
                 CleanerChecks();
+                RegressionChecks(tempRoot);
                 SleepTimerChecks();
             }
             catch (Exception ex)
@@ -67,7 +68,7 @@ namespace Needle.Checks
             var dbPath = Path.Combine(tempRoot, "checks.db");
             var db = new DatabaseService(dbPath);
 
-            using (var conn = new SqliteConnection($"Data Source={dbPath}"))
+            using (var conn = new SqliteConnection($"Data Source={dbPath};Pooling=False"))
             {
                 conn.Open();
                 using var cmd = conn.CreateCommand();
@@ -338,6 +339,217 @@ namespace Needle.Checks
 
             var fromFile = cleaner.CleanTitle("", "Some Artist", "Some Artist - Real Title.mp3", words);
             Check(fromFile.Title.Length > 0, "blank title falls back to the file name");
+        }
+
+        private static void VacuumInto(string dbPath, string target)
+        {
+            using var conn = new SqliteConnection($"Data Source={dbPath};Pooling=False");
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "VACUUM INTO '" + target.Replace("'", "''") + "';";
+            cmd.ExecuteNonQuery();
+        }
+
+        private static void Execute(string dbPath, string sql, params (string Name, object Value)[] parameters)
+        {
+            using var conn = new SqliteConnection($"Data Source={dbPath};Pooling=False");
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = sql;
+            foreach (var (name, value) in parameters)
+                cmd.Parameters.AddWithValue(name, value);
+            cmd.ExecuteNonQuery();
+        }
+
+        private static bool BackupHasOneTrack(string path)
+        {
+            try
+            {
+                var builder = new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadOnly, Pooling = false };
+                using var conn = new SqliteConnection(builder.ToString());
+                conn.Open();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "SELECT COUNT(*) FROM tracks;";
+                return Convert.ToInt64(cmd.ExecuteScalar()) == 1;
+            }
+            catch { return false; }
+        }
+
+        private static void RegressionChecks(string tempRoot)
+        {
+            var root = Path.Combine(tempRoot, "regression");
+            Directory.CreateDirectory(root);
+            var folder = Path.Combine(root, "music");
+            Directory.CreateDirectory(folder);
+
+            // A zero-length main database must restore from a healthy backup instead of
+            // being opened as a brand new empty library.
+            var restorePath = Path.Combine(root, "restore.db");
+            var seed = new DatabaseService(restorePath);
+            seed.UpsertTracks(new[] { MakeTrack(folder, "seed.mp3") });
+            VacuumInto(restorePath, restorePath + ".bak");
+            File.WriteAllBytes(restorePath, Array.Empty<byte>());
+            var restored = new DatabaseService(restorePath);
+            Check(restored.GetAllTracks().Count == 1, "0-byte database restores the healthy backup");
+
+            // An empty user_version=0 database must not overwrite that backup.
+            var emptyPath = Path.Combine(root, "empty-version.db");
+            var emptyBackup = emptyPath + ".bak";
+            var seed2 = new DatabaseService(emptyPath);
+            seed2.UpsertTracks(new[] { MakeTrack(folder, "seed2.mp3") });
+            VacuumInto(emptyPath, emptyBackup);
+            using (var conn = new SqliteConnection($"Data Source={emptyPath};Pooling=False"))
+            {
+                conn.Open();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "DROP TABLE IF EXISTS tracks; PRAGMA user_version = 0;";
+                cmd.ExecuteNonQuery();
+            }
+            _ = new DatabaseService(emptyPath);
+            Check(BackupHasOneTrack(emptyBackup), "empty user_version=0 database does not replace a healthy backup");
+
+            // A placeholder ISRC must not link unrelated songs, and a path reported twice
+            // (differing only in casing) must not transfer a play count twice.
+            var adoptPath = Path.Combine(root, "adopt.db");
+            var adopt = new DatabaseService(adoptPath);
+            var oldTrack = MakeTrack(folder, "old.mp3");
+            oldTrack.Isrc = "000000000000";
+            var unrelated = MakeTrack(folder, "unrelated.mp3");
+            unrelated.Isrc = "000000000000";
+            adopt.UpsertTracks(new[] { oldTrack, unrelated });
+            var oldRow = adopt.GetAllTracks().Single(t => t.FilePath == oldTrack.FilePath);
+            adopt.SetFavorite(oldRow.Id, true);
+            adopt.AdoptRenamedTracks(new[] { oldRow.FilePath });
+            Check(!adopt.GetAllTracks().Single(t => t.FilePath == unrelated.FilePath).IsFavorite,
+                "placeholder ISRC does not transfer a favorite to an unrelated track");
+
+            var source = MakeTrack(folder, "source.mp3");
+            var target = MakeTrack(folder, "target.mp3");
+            source.Isrc = target.Isrc = "USABC1234567";
+            adopt.UpsertTracks(new[] { source, target });
+            Execute(adoptPath, "UPDATE tracks SET play_count = 2 WHERE file_path = $p;", ("$p", source.FilePath));
+            adopt.AdoptRenamedTracks(new[] { source.FilePath, source.FilePath.ToLowerInvariant() });
+            Check(adopt.GetAllTracks().Single(t => t.FilePath == target.FilePath).PlayCount == 2,
+                "duplicate rename paths transfer plays only once");
+
+            // Replacing playlist order with repeated ids must not hit the unique key.
+            var playlistPath = Path.Combine(root, "playlist.db");
+            var playlistDb = new DatabaseService(playlistPath);
+            var p1 = MakeTrack(folder, "p1.mp3");
+            var p2 = MakeTrack(folder, "p2.mp3");
+            playlistDb.UpsertTracks(new[] { p1, p2 });
+            var rows = playlistDb.GetAllTracks();
+            var playlist = playlistDb.CreatePlaylist("repeats");
+            try
+            {
+                playlistDb.ReplacePlaylistOrder(playlist.Id, new[] { rows[0].Id, rows[0].Id, rows[1].Id });
+                Check(playlistDb.GetPlaylistTracks(playlist.Id).Count == 2,
+                    "duplicate track ids are inserted into a playlist once");
+            }
+            catch (Exception)
+            {
+                Check(false, "duplicate track ids are inserted into a playlist once");
+            }
+
+            // Non-finite settings, durations and history values must never throw.
+            static bool DurationFormats(double value)
+            {
+                try
+                {
+                    _ = new Track { DurationSeconds = value }.DurationText;
+                    _ = DurationFormat.FormatLongDuration(value);
+                    return true;
+                }
+                catch { return false; }
+            }
+            Check(DurationFormats(double.NaN) && DurationFormats(double.PositiveInfinity) && DurationFormats(1e15),
+                "non-finite and huge durations format without crashing");
+
+            var settingsPath = Path.Combine(root, "settings.db");
+            var settingsDb = new DatabaseService(settingsPath);
+            settingsDb.SaveSettings(new AppSettings { Volume = double.NaN });
+            Check(double.IsFinite(new DatabaseService(settingsPath).LoadSettings().Volume),
+                "NaN volume is ignored when settings load");
+            Execute(settingsPath, "INSERT INTO settings(key,value) VALUES('queue_position','NaN') ON CONFLICT(key) DO UPDATE SET value=excluded.value;");
+            Check(double.IsFinite(new DatabaseService(settingsPath).LoadQueueState().PositionSeconds),
+                "non-finite queue position is ignored when state loads");
+            Execute(settingsPath, "INSERT INTO settings(key,value) VALUES('queue_position','Infinity') ON CONFLICT(key) DO UPDATE SET value=excluded.value;");
+            Check(double.IsFinite(new DatabaseService(settingsPath).LoadQueueState().PositionSeconds),
+                "infinite queue position is ignored when state loads");
+            try
+            {
+                settingsDb.RecordPlay(new PlayHistoryEntry { DurationSeconds = double.NaN, ListenedSeconds = double.NaN, PlayedAtUtc = DateTime.UtcNow });
+                Check(true, "NaN play history is stored safely");
+            }
+            catch (Exception)
+            {
+                Check(false, "NaN play history is stored safely");
+            }
+
+            var overflowPath = Path.Combine(root, "overflow.db");
+            _ = new DatabaseService(overflowPath);
+            Execute(overflowPath, "INSERT INTO tracks (file_path,title,artist,album,folder_path,last_modified_utc,date_added_utc,play_count) "
+                + "VALUES ('huge.mp3','huge','a','b','f','2020-01-01T00:00:00Z','2020-01-01T00:00:00Z',2147483648);");
+            Check(new DatabaseService(overflowPath).GetAllTracks().Single().PlayCount == int.MaxValue,
+                "play count above the int range is clamped on read");
+
+            var cleaner = new MetadataCleanerService();
+            var words = MetadataCleanerService.ParseBlocklist(null);
+            try
+            {
+                _ = cleaner.CleanTitle("Song", "Artist", null!, words);
+                Check(true, "a null file path does not crash title cleaning");
+            }
+            catch (Exception)
+            {
+                Check(false, "a null file path does not crash title cleaning");
+            }
+            Check(cleaner.CleanTitle("1999", "Artist", "track01.mp3", words).Title == "1999",
+                "numeric song titles are not treated as junk");
+            Check(cleaner.CleanTitle("4:44", "Artist", "track04.mp3", words).Title == "4:44",
+                "numeric titles with punctuation are not treated as junk");
+            Check(OnlineMetadataService.SongTitlesMatch("Café (Remastered 2009)", "cafe [Live]"),
+                "accented titles compare equal after folding");
+
+            // A handler that starts the next track from PlayRecorded must not have it wiped.
+            var historyPath = Path.Combine(root, "history.db");
+            var historyDb = new DatabaseService(historyPath);
+            var history = new ListeningHistoryService(historyDb);
+            var ta = MakeTrack(folder, "ta.mp3", 10);
+            var tb = MakeTrack(folder, "tb.mp3", 10);
+            history.PlayRecorded += (_, t) => { if (ReferenceEquals(t, ta)) history.BeginTrack(tb); };
+            history.BeginTrack(ta);
+            var listenedField = typeof(ListeningHistoryService).GetField("_listenedSeconds",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            listenedField.SetValue(history, 10.0);
+            history.Flush();
+            listenedField.SetValue(history, 10.0);
+            history.Flush();
+            var plays = historyDb.GetPlayHistory();
+            Check(plays.Count == 2 && plays.Any(p => p.TrackPath == ta.FilePath)
+                    && plays.Any(p => p.TrackPath == tb.FilePath),
+                "PlayRecorded can start the next track without losing it");
+
+            var lyrics = new LyricsService();
+            var lyricsCache = Path.Combine(root, "lyrics-cache");
+            var longSong = MakeTrack(folder, "verylong.mp3", 60_000);
+            longSong.Title = "VeryLong";
+            var savedLong = lyrics.SaveLyricsCache(longSong, new OnlineLyrics { PlainLyrics = "first\nsecond" }, lyricsCache);
+            Check(savedLong != null && lyrics.LoadLyricsForTrack(longSong, lyricsCache).Count == 2,
+                "plain lyrics past 1000 minutes parse back");
+            Check(lyrics.SaveLyricsCache(longSong, new OnlineLyrics { PlainLyrics = null! }, lyricsCache) == null,
+                "null plain lyrics are rejected without throwing");
+
+            var queue = new QueueService();
+            var qa = MakeTrack(folder, "qa.mp3");
+            var qb = MakeTrack(folder, "qb.mp3");
+            queue.SetQueue(new[] { qa, qb }, 0);
+            queue.IsShuffle = true;
+            queue.RepeatMode = RepeatMode.Off;
+            queue.SelectIndex(0);
+            queue.Next(true);
+            Check(queue.Next(false) == null,
+                "manual next at the end of a shuffled queue does not wrap with repeat off");
         }
 
         private static void SleepTimerChecks()

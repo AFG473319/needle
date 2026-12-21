@@ -140,7 +140,7 @@ namespace Needle.Controls
         {
             var width = ActualWidth;
             var height = ActualHeight;
-            if (width <= 0 || height <= 0)
+            if (!double.IsFinite(width) || !double.IsFinite(height) || width <= 0 || height <= 0)
                 return;
 
             // Full-bounds transparent fill so the whole height is hoverable/clickable.
@@ -150,7 +150,9 @@ namespace Needle.Controls
                 dc.PushOpacity(0.45);
 
             var cy = height / 2;
-            var fraction = Maximum > Minimum ? Math.Clamp((Value - Minimum) / (Maximum - Minimum), 0, 1) : 0;
+            var fraction = 0.0;
+            if (double.IsFinite(Minimum) && double.IsFinite(Maximum) && double.IsFinite(Value) && Maximum > Minimum)
+                fraction = Math.Clamp((Value - Minimum) / (Maximum - Minimum), 0, 1);
             var centreX = TravelMargin + fraction * Math.Max(0, width - 2 * TravelMargin);
 
             DrawCapsule(dc, _trackBrush, 0, cy - TrackHeight / 2, width, TrackHeight);
@@ -185,7 +187,8 @@ namespace Needle.Controls
         private void SetValueFromPoint(Point point)
         {
             var usable = ActualWidth - 2 * TravelMargin;
-            if (usable <= 0 || Maximum <= Minimum)
+            if (!double.IsFinite(usable) || usable <= 0 || !double.IsFinite(point.X)
+                || !double.IsFinite(Minimum) || !double.IsFinite(Maximum) || Maximum <= Minimum)
                 return;
             var fraction = Math.Clamp((point.X - TravelMargin) / usable, 0, 1);
             Value = Minimum + fraction * (Maximum - Minimum);

@@ -82,7 +82,7 @@ namespace Needle.Services
         }
 
         private string YouTubeBody(string extra)
-            => $"{{\"context\":{{\"client\":{{\"clientName\":\"WEB_REMIX\",\"clientVersion\":\"{_youTubeClientVersion}\",\"hl\":\"en\",\"gl\":\"US\"}}}},{extra}}}";
+            => $"{{\"context\":{{\"client\":{{\"clientName\":\"WEB_REMIX\",\"clientVersion\":{JsonSerializer.Serialize(_youTubeClientVersion)},\"hl\":\"en\",\"gl\":\"US\"}}}},{extra}}}";
 
         private async Task<JsonDocument> PostYouTubeAsync(string endpoint, string body, CancellationToken token)
         {
@@ -461,7 +461,7 @@ namespace Needle.Services
         private static string LargestThumbnail(JsonElement item)
         {
             var best = string.Empty;
-            var bestSize = 0;
+            long bestSize = 0;
             Visit(item);
 
             return best.Length == 0 ? string.Empty : Regex.Replace(best, @"=w\d+-h\d+", "=w1000-h1000");
@@ -474,7 +474,7 @@ namespace Needle.Services
                     {
                         foreach (var t in thumbs.EnumerateArray())
                         {
-                            var size = GetInt(t, "width") * GetInt(t, "height");
+                            var size = (long)GetInt(t, "width") * GetInt(t, "height");
                             if (size >= bestSize && GetString(t, "url").Length > 0)
                             {
                                 bestSize = size;

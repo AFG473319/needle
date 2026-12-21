@@ -40,7 +40,7 @@ namespace Needle.Services
         {
             var title = Clean(rawTitle, words);
             var artist = Clean(rawArtist, words);
-            var fileName = Path2.GetFileNameWithoutExtension(filePath) ?? string.Empty;
+            var fileName = Path2.GetFileNameWithoutExtension(filePath);
 
             if (string.IsNullOrWhiteSpace(title) || IsJunk(title, words))
             {
@@ -89,8 +89,9 @@ namespace Needle.Services
         private static bool IsJunk(string value, IReadOnlyCollection<string> words)
         {
             var compact = Regex.Replace(value, @"[\W_]", "");
-            if (compact.Length == 0 || compact.All(char.IsDigit))
+            if (compact.Length == 0)
                 return true;
+            // All-digit titles such as "1999" or "4:44" are real songs, not watermark junk.
             var bare = Clean(value, words);
             return string.IsNullOrWhiteSpace(bare) || IsUnknown(bare);
         }
@@ -139,9 +140,13 @@ namespace Needle.Services
 
     internal static class Path2
     {
-        public static string? GetFileNameWithoutExtension(string path)
+        public static string GetFileNameWithoutExtension(string? path)
         {
+            if (string.IsNullOrEmpty(path))
+                return string.Empty;
             var name = System.IO.Path.GetFileName(path);
+            if (string.IsNullOrEmpty(name))
+                return string.Empty;
             var dot = name.LastIndexOf('.');
             return dot > 0 ? name[..dot] : name;
         }

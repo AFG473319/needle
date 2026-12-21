@@ -113,7 +113,7 @@ namespace Needle.ViewModels
             get => _volume;
             set
             {
-                var clamped = Math.Clamp(value, 0, 1);
+                var clamped = double.IsFinite(value) ? Math.Clamp(value, 0, 1) : _volume;
                 if (SetProperty(ref _volume, clamped))
                 {
                     _player.Volume = clamped;
@@ -281,9 +281,55 @@ namespace Needle.ViewModels
             if (track == null) return;
             var idx = QueueTracks.IndexOf(track);
             if (idx < 0) return;
-            var target = _queue.SelectIndex(idx);
+            PlayQueueTrackAt(idx);
+        }
+
+        /// <summary>Index-based variant used by the UI: the same Track object can appear at
+        /// several queue positions, and IndexOf would always target the first one.</summary>
+        public void PlayQueueTrackAt(int index)
+        {
+            if (index < 0 || index >= _queue.Items.Count) return;
+            var target = _queue.SelectIndex(index);
             if (target != null)
                 LoadAndPlay(target, 0, autoPlay: true);
+        }
+
+        public void MoveQueueItemAt(int index, int delta)
+        {
+            var target = index + delta;
+            if (index < 0 || target < 0 || target >= _queue.Items.Count) return;
+            _queue.MoveItem(index, target);
+            SyncQueueObservable();
+            SaveQueueState();
+        }
+
+        public void RemoveQueueTracksAt(IReadOnlyList<int> indices)
+        {
+            var sorted = indices.Where(i => i >= 0 && i < _queue.Items.Count)
+                                .Distinct().OrderByDescending(i => i).ToList();
+            if (sorted.Count == 0) return;
+            var removedCurrent = sorted.Contains(_queue.CurrentIndex);
+            foreach (var index in sorted)
+                _queue.RemoveAt(index);
+
+            SyncQueueObservable();
+            if (removedCurrent)
+            {
+                _history.Flush();
+                if (_queue.CurrentTrack != null)
+                    LoadAndPlay(_queue.CurrentTrack, 0, autoPlay: IsPlaying);
+                else
+                {
+                    Interlocked.Increment(ref _trackLoadGeneration);
+                    Interlocked.Increment(ref _lyricsLoadGeneration);
+                    _player.Stop();
+                    CurrentTrack = null;
+                    CurrentArtwork = null;
+                    PositionSeconds = 0;
+                    DurationSeconds = 0;
+                }
+            }
+            SaveQueueState();
         }
 
         private void LoadAndPlay(Track track, double initialPosition, bool autoPlay)
@@ -563,53 +609,25 @@ namespace Needle.ViewModels
 
         private void RemoveTrackFromQueue(Track? track)
         {
-            if (track == null) return;
-            var idx = QueueTracks.IndexOf(track);
-            if (idx < 0) return;
-
-            bool removedCurrent = _queue.RemoveAt(idx);
-            SyncQueueObservable();
-            if (removedCurrent)
-            {
-                _history.Flush();
-                if (_queue.CurrentTrack != null)
-                    LoadAndPlay(_queue.CurrentTrack, 0, autoPlay: IsPlaying);
-                else
-                {
-                    Interlocked.Increment(ref _trackLoadGeneration);
-                    Interlocked.Increment(ref _lyricsLoadGeneration);
-                    _player.Stop();
-                    CurrentTrack = null;
-                    CurrentArtwork = null;
-                    PositionSeconds = 0;
-                    DurationSeconds = 0;
-                }
-            }
-            SaveQueueState();
+            if (track != null)
+                RemoveTracksFromQueue(new[] { track });
         }
+
+        /// <summary>Removes a multi-selection in one pass: loading a new track for every
+        /// intermediate removal would replay a string of songs the user never asked for.</summary>
+        public void RemoveTracksFromQueue(IReadOnlyList<Track> tracks)
+            => RemoveQueueTracksAt(tracks.Select(t => QueueTracks.IndexOf(t)).ToList());
 
         private void MoveQueueItemUp(Track? track)
         {
-            if (track == null) return;
-            var idx = QueueTracks.IndexOf(track);
-            if (idx > 0)
-            {
-                _queue.MoveItem(idx, idx - 1);
-                SyncQueueObservable();
-                SaveQueueState();
-            }
+            if (track != null)
+                MoveQueueItemAt(QueueTracks.IndexOf(track), -1);
         }
 
         private void MoveQueueItemDown(Track? track)
         {
-            if (track == null) return;
-            var idx = QueueTracks.IndexOf(track);
-            if (idx >= 0 && idx + 1 < QueueTracks.Count)
-            {
-                _queue.MoveItem(idx, idx + 1);
-                SyncQueueObservable();
-                SaveQueueState();
-            }
+            if (track != null)
+                MoveQueueItemAt(QueueTracks.IndexOf(track), 1);
         }
 
         private void ClearQueue()
@@ -688,6 +706,23 @@ namespace Needle.ViewModels
         public void SaveQueueState()
         {
             try { _db.SaveQueueState(_queue.GetTrackPaths(), _queue.CurrentIndex, PositionSeconds); } catch { }
+        }
+
+        /// <summary>Called after a music-folder purge: the saved queue has already been repaired,
+        /// so rebuild the in-memory queue and stop anything still playing from the old folder.</summary>
+        internal void ResetPlaybackAfterLibraryPurge()
+        {
+            _history.Flush();
+            _player.Stop();
+            _queue.Clear();
+            SyncQueueObservable();
+            Interlocked.Increment(ref _trackLoadGeneration);
+            Interlocked.Increment(ref _lyricsLoadGeneration);
+            CurrentTrack = null;
+            CurrentArtwork = null;
+            PositionSeconds = 0;
+            DurationSeconds = 0;
+            RestoreQueueState();
         }
 
 
@@ -821,7 +856,8 @@ namespace Needle.ViewModels
             {
                 if (HasLocalLyrics(t))
                     continue;
-                var key = t.Title.Trim() + "|" + t.Artist.Trim() + "|" + (int)Math.Round(t.DurationSeconds);
+                var duration = double.IsFinite(t.DurationSeconds) ? Math.Round(t.DurationSeconds) : 0;
+                var key = t.Artist + "|" + t.Title + "|" + t.Album + "|" + (int)duration + "|" + t.FilePath;
                 if (!missing.ContainsKey(key))
                     missing[key] = t;
             }
@@ -832,13 +868,13 @@ namespace Needle.ViewModels
                 return;
             }
 
+            _lyricsCacheStop?.Dispose();
             _lyricsCacheStop = new System.Threading.CancellationTokenSource();
             var token = _lyricsCacheStop.Token;
             var window = new Views.LyricsCacheWindow(
-                $"{missing.Count} song{(missing.Count == 1 ? "" : "s")} ha{(missing.Count == 1 ? "s" : "ve")} no lyrics yet. Needle asks LRCLIB about each one and saves what it finds on this computer.")
-            {
-                Owner = Application.Current.MainWindow
-            };
+                $"{missing.Count} song{(missing.Count == 1 ? "" : "s")} ha{(missing.Count == 1 ? "s" : "ve")} no lyrics yet. Needle asks LRCLIB about each one and saves what it finds on this computer.");
+            if (Application.Current?.MainWindow is Window mainWindow)
+                window.Owner = mainWindow;
             _lyricsCacheWindow = window;
             window.StopRequested += (_, _) => _lyricsCacheStop?.Cancel();
             window.Closed += (_, _) =>
@@ -910,11 +946,13 @@ namespace Needle.ViewModels
             }
             catch (Exception)
             {
+                DisposeLyricsCacheStop();
                 window.Finish("Lyrics caching could not start.");
                 StatusMessage = "Lyrics caching could not start.";
                 return;
             }
 
+            DisposeLyricsCacheStop();
             var summary = token.IsCancellationRequested
                 ? $"Stopped — lyrics cached for {cached} song{(cached == 1 ? "" : "s")}."
                 : offline
@@ -924,6 +962,12 @@ namespace Needle.ViewModels
             StatusMessage = summary;
             if (CurrentTrack != null && !token.IsCancellationRequested)
                 LoadLyrics(CurrentTrack);
+        }
+
+        private void DisposeLyricsCacheStop()
+        {
+            _lyricsCacheStop?.Dispose();
+            _lyricsCacheStop = null;
         }
 
         private void UpdateActiveLyric(double positionSeconds)
@@ -1060,7 +1104,11 @@ namespace Needle.ViewModels
             {
                 var live = _allTracks.FirstOrDefault(t => t.FilePath.Equals(track.FilePath, StringComparison.OrdinalIgnoreCase));
                 if (live != null) live.PlayCount++;
-                RefreshWrappedYears();
+                // Refreshing the year list is a database query; do it only when a new year
+                // appeared or Wrapped is the visible page.
+                var year = DateTime.Now.Year;
+                if (CurrentPage == NavPage.Wrapped || !AvailableYears.Contains(year))
+                    RefreshWrappedYears();
                 if (CurrentPage == NavPage.Wrapped)
                     RefreshWrapped();
             });

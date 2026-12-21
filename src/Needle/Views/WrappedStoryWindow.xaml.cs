@@ -52,7 +52,8 @@ namespace Needle.Views
                     Cursor = System.Windows.Input.Cursors.Hand,
                     Tag = i
                 };
-                dot.MouseLeftButtonUp += (_, _) => GoTo(i);
+                var pageIndex = i;
+                dot.MouseLeftButtonUp += (_, _) => GoTo(pageIndex);
                 Dots.Children.Add(dot);
             }
         }

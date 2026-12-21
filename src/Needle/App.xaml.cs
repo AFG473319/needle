@@ -11,6 +11,7 @@ namespace Needle
     public partial class App : Application
     {
         private static Mutex? _singleInstanceMutex;
+        private static readonly object CrashLogLock = new object();
         private bool _startupComplete;
 
         protected override void OnStartup(StartupEventArgs e)
@@ -46,6 +47,8 @@ namespace Needle
             {
                 var window = new Views.MainWindow();
                 MainWindow = window;
+                // Windows can end the session without raising Window.Closing.
+                SessionEnding += (_, _) => window.FlushBeforeExit();
 
                 // --minimized opens straight in the tray, for starting with Windows
                 if (!e.Args.Contains("--minimized", StringComparer.OrdinalIgnoreCase))
@@ -80,19 +83,22 @@ namespace Needle
         {
             if (ex == null)
                 return;
-            try
+            lock (CrashLogLock)
             {
-                var dir = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "Needle", "logs");
-                Directory.CreateDirectory(dir);
-                var path = Path.Combine(dir, "crash.log");
-                var info = new FileInfo(path);
-                if (info.Exists && info.Length > 1024 * 1024)
-                    File.Move(path, path + ".old", overwrite: true);
-                File.AppendAllText(path, $"[{DateTime.Now:O}] {ex}\n\n");
+                try
+                {
+                    var dir = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                        "Needle", "logs");
+                    Directory.CreateDirectory(dir);
+                    var path = Path.Combine(dir, "crash.log");
+                    var info = new FileInfo(path);
+                    if (info.Exists && info.Length > 1024 * 1024)
+                        File.Move(path, path + ".old", overwrite: true);
+                    File.AppendAllText(path, $"[{DateTime.Now:O}] {ex}\n\n");
+                }
+                catch { }
             }
-            catch { }
         }
     }
 }

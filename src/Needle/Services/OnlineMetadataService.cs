@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -346,6 +347,10 @@ namespace Needle.Services
                 using var response = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token);
                 if (!response.IsSuccessStatusCode)
                     return null;
+                // A captive portal can answer 200 with an HTML page; never save that as cover art.
+                var mediaType = response.Content.Headers.ContentType?.MediaType ?? string.Empty;
+                if (!mediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+                    return null;
                 const long maxBytes = 10L * 1024 * 1024;
                 if (response.Content.Headers.ContentLength is long declared && declared > maxBytes)
                     return null;
@@ -360,10 +365,11 @@ namespace Needle.Services
                     imageMemory.Write(buffer, 0, read);
                 }
                 var bytes = imageMemory.ToArray();
-                if (bytes.Length == 0)
+                var extension = DetectImageExtension(bytes);
+                if (extension == null)
                     return null;
 
-                var path = Path.Combine(_coverCacheDirectory, MakeSafeFileName(fileStem) + ".jpg");
+                var path = Path.Combine(_coverCacheDirectory, MakeSafeFileName(fileStem) + extension);
                 var tempPath = path + ".tmp-" + Guid.NewGuid().ToString("N");
                 try
                 {
@@ -385,6 +391,18 @@ namespace Needle.Services
             {
                 return null;
             }
+        }
+
+        /// <summary>Checks the actual bytes, not just the declared Content-Type.</summary>
+        private static string? DetectImageExtension(byte[] b)
+        {
+            if (b.Length >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF) return ".jpg";
+            if (b.Length >= 8 && b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47) return ".png";
+            if (b.Length >= 6 && b[0] == (byte)'G' && b[1] == (byte)'I' && b[2] == (byte)'F') return ".gif";
+            if (b.Length >= 12 && b[0] == (byte)'R' && b[1] == (byte)'I' && b[2] == (byte)'F'
+                && b[8] == (byte)'W' && b[9] == (byte)'E' && b[10] == (byte)'B' && b[11] == (byte)'P') return ".webp";
+            if (b.Length >= 2 && b[0] == (byte)'B' && b[1] == (byte)'M') return ".bmp";
+            return null;
         }
 
         private static string Search(string entity, string query) => Api + entity + "/?query=" + Uri.EscapeDataString(query) + "&fmt=json&limit=40";
@@ -433,7 +451,14 @@ namespace Needle.Services
                     memory.Write(buffer, 0, read);
                 }
                 memory.Position = 0;
-                return await JsonDocument.ParseAsync(memory, cancellationToken: token);
+                try
+                {
+                    return await JsonDocument.ParseAsync(memory, cancellationToken: token);
+                }
+                catch (JsonException)
+                {
+                    throw new OnlineLookupFailed($"{provider} sent a response that was not JSON. Try again in a minute.", offline: false);
+                }
             }
             catch (HttpRequestException)
             {
@@ -683,7 +708,9 @@ namespace Needle.Services
         // Letters and digits only, lower case and without accents, so spellings compare equal.
         private static string Fold(string s)
         {
-            var plain = s.Normalize(NormalizationForm.FormKC);
+            // FormKD decomposes precomposed accents (Café -> Cafe); FormKC composes them back
+            // and the NonSpacingMark filter then misses the accent entirely.
+            var plain = s.Normalize(NormalizationForm.FormKD);
             var text = new string(plain.Where(ch => CharUnicodeInfo.GetUnicodeCategory(ch) != UnicodeCategory.NonSpacingMark && !char.IsControl(ch)).ToArray())
                 .ToLowerInvariant();
             return string.Join(' ', text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
@@ -740,9 +767,27 @@ namespace Needle.Services
 
         private static string MakeSafeFileName(string s)
         {
-            var chars = (s ?? "").Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c).ToArray();
-            var name = new string(chars);
-            return name.Length > 60 ? name[..60] : name;
+            // Include a short hash of the full stem: songs whose first 60 characters match
+            // used to overwrite one another's cached cover art.
+            var raw = (s ?? string.Empty).Trim();
+            var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(raw)))[..8].ToLowerInvariant();
+            var chars = raw.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c).ToArray();
+            var name = new string(chars).Trim(' ', '.');
+            if (name.Length > 48) name = name[..48].TrimEnd(' ', '.');
+            if (name.Length == 0) name = "cover";
+            if (IsReservedFileName(name)) name = "_" + name;
+            return name + "-" + hash;
+        }
+
+        private static bool IsReservedFileName(string name)
+        {
+            var dot = name.IndexOf('.');
+            var stem = (dot < 0 ? name : name[..dot]).ToUpperInvariant();
+            if (stem is "CON" or "PRN" or "AUX" or "NUL")
+                return true;
+            return stem.Length == 4
+                && (stem.StartsWith("COM", StringComparison.Ordinal) || stem.StartsWith("LPT", StringComparison.Ordinal))
+                && stem[3] >= '1' && stem[3] <= '9';
         }
 
         public void Dispose() => _http.Dispose();

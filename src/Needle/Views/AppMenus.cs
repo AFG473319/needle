@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -64,18 +65,40 @@ namespace Needle.Views
             return menu;
         }
 
-        public static ContextMenu QueueMenu(MainViewModel vm, IReadOnlyList<Track> tracks, Track anchor)
+        public static ContextMenu QueueMenu(MainViewModel vm, IReadOnlyList<Track> tracks, Track anchor, IList? items = null)
         {
             var one = tracks.Count == 1;
             var menu = new ContextMenu();
-            menu.Items.Add(Item("Play now", "I.Play", () => vm.PlayQueueTrackCommand.Execute(anchor)));
+
+            // Resolve real positions from the list so the action hits the clicked row even if
+            // the same Track object was queued more than once.
+            var anchorIndex = items?.IndexOf(anchor) ?? -1;
+            if (anchorIndex >= 0)
+                menu.Items.Add(Item("Play now", "I.Play", () => vm.PlayQueueTrackAt(anchorIndex)));
+            else
+                menu.Items.Add(Item("Play now", "I.Play", () => vm.PlayQueueTrackCommand.Execute(anchor)));
+
             if (one)
             {
-                menu.Items.Add(Item("Move up", "I.ArrowUp", () => vm.MoveQueueUpCommand.Execute(anchor)));
-                menu.Items.Add(Item("Move down", "I.ArrowDown", () => vm.MoveQueueDownCommand.Execute(anchor)));
+                if (anchorIndex >= 0)
+                {
+                    menu.Items.Add(Item("Move up", "I.ArrowUp", () => vm.MoveQueueItemAt(anchorIndex, -1)));
+                    menu.Items.Add(Item("Move down", "I.ArrowDown", () => vm.MoveQueueItemAt(anchorIndex, 1)));
+                }
+                else
+                {
+                    menu.Items.Add(Item("Move up", "I.ArrowUp", () => vm.MoveQueueUpCommand.Execute(anchor)));
+                    menu.Items.Add(Item("Move down", "I.ArrowDown", () => vm.MoveQueueDownCommand.Execute(anchor)));
+                }
             }
-            menu.Items.Add(Item(one ? "Remove from queue" : $"Remove {tracks.Count} tracks from queue", "I.Minus",
-                () => { foreach (var t in tracks) vm.RemoveFromQueueCommand.Execute(t); }));
+
+            var indices = items == null ? null : tracks.Select(t => items.IndexOf(t)).Where(i => i >= 0).ToList();
+            var label = one ? "Remove from queue" : $"Remove {tracks.Count} tracks from queue";
+            if (indices is { Count: > 0 })
+                menu.Items.Add(Item(label, "I.Minus", () => vm.RemoveQueueTracksAt(indices)));
+            else
+                menu.Items.Add(Item(label, "I.Minus", () => vm.RemoveTracksFromQueue(tracks)));
+
             menu.Items.Add(new Separator());
             menu.Items.Add(Item("Clear queue", "I.Trash", () => vm.ClearQueueCommand.Execute(null)));
             return menu;

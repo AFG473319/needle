@@ -9,6 +9,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -23,6 +24,18 @@ namespace Needle.ViewModels
         // Music folder, library scans, sort order and the saved settings
         private bool _isScanning;
         private bool _choosingFolder;
+        private bool _hasMusicFolder;
+
+        /// <summary>Cached so UI state checks never block on a sleeping drive or network share.</summary>
+        internal void RefreshHasMusicFolder()
+        {
+            try
+            {
+                _hasMusicFolder = !string.IsNullOrWhiteSpace(_settings.MusicFolder)
+                    && Directory.Exists(_settings.MusicFolder);
+            }
+            catch { _hasMusicFolder = false; }
+        }
         public sealed record SortChoice(string Label, SortField Field);
 
         public IReadOnlyList<SortChoice> SortChoices { get; } = new[]
@@ -90,6 +103,7 @@ namespace Needle.ViewModels
                 if (_settings.MusicFolder != value)
                 {
                     _settings.MusicFolder = value;
+                    RefreshHasMusicFolder();
                     SaveSettingsSafe();
                     OnPropertyChanged();
                     UpdatePageState();
@@ -142,6 +156,7 @@ namespace Needle.ViewModels
 
         private void InitializeLibraryFromCache()
         {
+            RefreshHasMusicFolder();
             ReloadFromDatabase();
             RefreshPlaylists();
             RestoreQueueState();
@@ -154,19 +169,41 @@ namespace Needle.ViewModels
             RefreshHome();
         }
 
-        /// <summary>Gives every artist its picture: the chosen one, or one built from the artist's covers.</summary>
+        private int _artistImageGeneration;
+
+        /// <summary>Gives every artist its picture: the chosen one, or one built from the artist's covers.
+        /// Mosaics are rendered off the UI thread and only the finished images are assigned back.</summary>
         private void ApplyArtistImages()
         {
+            var generation = Interlocked.Increment(ref _artistImageGeneration);
             var chosen = _db.GetArtistImages();
-            foreach (var artist in Artists)
+            var work = Artists.Select(artist =>
             {
                 var path = chosen.TryGetValue(artist.Artist, out var p) && File.Exists(p) ? p : null;
                 var covers = path == null
                     ? _allTracks.Where(t => t.Artist.Equals(artist.Artist, StringComparison.OrdinalIgnoreCase))
                                 .Select(t => t.ArtworkPath).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
                     : new List<string?> { path };
-                artist.Image = _artwork.LoadArtistImage(artist.Artist, covers);
-            }
+                return (artist, covers);
+            }).ToList();
+
+            _ = Task.Run(() =>
+            {
+                var results = new List<(ArtistGroup Artist, ImageSource? Image)>();
+                foreach (var (artist, covers) in work)
+                {
+                    if (generation != Volatile.Read(ref _artistImageGeneration))
+                        return;
+                    results.Add((artist, _artwork.LoadArtistImage(artist.Artist, covers)));
+                }
+                Application.Current?.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (generation != Volatile.Read(ref _artistImageGeneration))
+                        return;
+                    foreach (var (artist, image) in results)
+                        artist.Image = image;
+                }));
+            });
         }
 
         private void ChooseArtistImage(ArtistGroup? artist)
@@ -407,6 +444,9 @@ namespace Needle.ViewModels
                     }
 
                     _settings.MusicFolder = newFolder;
+                    RefreshHasMusicFolder();
+                    ReloadFromDatabase();
+                    ResetPlaybackAfterLibraryPurge();
                     OnPropertyChanged(nameof(MusicFolder));
                     UpdatePageState();
                 }
@@ -421,6 +461,7 @@ namespace Needle.ViewModels
                         StatusMessage = $"The new folder was not saved: {ex.Message}";
                         return;
                     }
+                    RefreshHasMusicFolder();
                     OnPropertyChanged(nameof(MusicFolder));
                     UpdatePageState();
                 }
@@ -530,6 +571,7 @@ namespace Needle.ViewModels
 
         private void OnLibraryFolderChanged(object? sender, EventArgs e)
         {
+            RefreshHasMusicFolder();
             try
             {
                 Application.Current?.Dispatcher.BeginInvoke(new Action(async () =>

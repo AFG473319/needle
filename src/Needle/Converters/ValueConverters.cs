@@ -95,7 +95,7 @@ namespace Needle.Converters
             double seconds = 0;
             if (value is double d) seconds = d;
             else if (value is int i) seconds = i;
-            if (double.IsNaN(seconds) || double.IsInfinity(seconds) || seconds < 0)
+            if (!double.IsFinite(seconds) || seconds < 0 || seconds >= TimeSpan.MaxValue.TotalSeconds)
                 seconds = 0;
 
             var ts = TimeSpan.FromSeconds(seconds);
@@ -133,7 +133,7 @@ namespace Needle.Converters
             if (values.Length < 2 || values[0] is not double fraction || values[1] is not double maxWidth)
                 return 0d;
 
-            if (double.IsNaN(fraction) || double.IsNaN(maxWidth) || maxWidth <= 0)
+            if (!double.IsFinite(fraction) || !double.IsFinite(maxWidth) || maxWidth <= 0)
                 return 0d;
 
             fraction = Math.Clamp(fraction, 0.04, 1.0);
@@ -178,11 +178,13 @@ namespace Needle.Converters
             var parts = (parameter as string)?.Split(';');
             if (parts is { Length: 2 })
             {
-                double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out min);
-                double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out gap);
+                if (!double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out min) || !double.IsFinite(min) || min <= 0)
+                    min = 170;
+                if (!double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out gap) || !double.IsFinite(gap) || gap < 0)
+                    gap = 20;
             }
 
-            if (value is not double width || double.IsNaN(width) || width <= 0)
+            if (value is not double width || !double.IsFinite(width) || width <= 0)
                 return min;
 
             var columns = Math.Max(1, (int)Math.Floor((width + gap) / (min + gap)));
@@ -230,8 +232,8 @@ namespace Needle.Converters
             var count = value switch
             {
                 int i => i,
-                long l => (int)l,
-                double d => (int)d,
+                long l => l > int.MaxValue ? int.MaxValue : (int)Math.Max(0, l),
+                double d => !double.IsFinite(d) || d >= int.MaxValue ? int.MaxValue : (int)Math.Max(0, d),
                 _ => 0
             };
             var noun = parameter as string ?? "item";

@@ -31,10 +31,10 @@ namespace Needle.Models
     {
         public static string FormatLongDuration(double seconds)
         {
-            if (double.IsNaN(seconds) || seconds <= 0)
+            if (!double.IsFinite(seconds) || seconds <= 0)
                 return "0 min";
 
-            var total = TimeSpan.FromSeconds(seconds);
+            var total = TimeSpan.FromSeconds(Math.Min(seconds, TimeSpan.MaxValue.TotalSeconds - 1));
             if (total.TotalHours >= 1)
                 return total.Minutes > 0 ? $"{(int)total.TotalHours} hr {total.Minutes} min" : $"{(int)total.TotalHours} hr";
             return $"{Math.Max(1, (int)total.TotalMinutes)} min";

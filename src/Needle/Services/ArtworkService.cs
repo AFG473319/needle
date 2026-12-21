@@ -20,6 +20,8 @@ namespace Needle.Services
             "album.jpg", "album.png", "front.jpg", "front.png"
         };
 
+        private static readonly string[] ArtistImageExtensions = { ".jpg", ".jpeg", ".png", ".webp", ".bmp" };
+
         private readonly string _cacheDirectory;
         private readonly ConcurrentDictionary<string, BitmapImage?> _cache = new ConcurrentDictionary<string, BitmapImage?>(StringComparer.OrdinalIgnoreCase);
 
@@ -110,7 +112,7 @@ namespace Needle.Services
             }
             catch
             {
-                _cache[key] = null;
+                // A transient lock or read error must not cache "no image" forever.
                 return null;
             }
         }
@@ -119,17 +121,28 @@ namespace Needle.Services
 
         // An artist image is either a file the user picked (copied into the app's own folder) or
         // a picture built from the covers of the artist's albums.
-        public string ArtistImageDirectory => Path.Combine(Path.GetDirectoryName(_cacheDirectory) ?? _cacheDirectory, "ArtistImages");
+        public string ArtistImageDirectory => Path.Combine(
+            Path.GetDirectoryName(Path.GetFullPath(_cacheDirectory).TrimEnd('\\', '/')) ?? _cacheDirectory,
+            "ArtistImages");
 
         /// <summary>Copies a user-chosen picture into the app data folder and returns its path.</summary>
         public string ImportArtistImage(string artist, string sourcePath)
         {
             Directory.CreateDirectory(ArtistImageDirectory);
-            var name = ComputeShortHash(Encoding.UTF8.GetBytes(artist.Trim().ToLowerInvariant())) + Path.GetExtension(sourcePath).ToLowerInvariant();
-            var target = Path.Combine(ArtistImageDirectory, name);
+            var stem = ComputeShortHash(Encoding.UTF8.GetBytes(artist.Trim().ToLowerInvariant()));
+            var extension = Path.GetExtension(sourcePath).ToLowerInvariant();
+            var target = Path.Combine(ArtistImageDirectory, stem + extension);
             var tempTarget = target + ".tmp";
             File.Copy(sourcePath, tempTarget, overwrite: true);
             File.Move(tempTarget, target, overwrite: true);
+            // Remove pictures imported earlier: LoadArtistImage probes several extensions, and
+            // leaving an old one behind would show a stale image forever.
+            foreach (var ext in ArtistImageExtensions)
+            {
+                if (string.Equals(ext, extension, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                try { File.Delete(Path.Combine(ArtistImageDirectory, stem + ext)); } catch { }
+            }
             return target;
         }
 
@@ -143,7 +156,7 @@ namespace Needle.Services
         public ImageSource? LoadArtistImage(string artist, IReadOnlyList<string?> coverPaths, int size = 300)
         {
             var chosen = Path.Combine(ArtistImageDirectory, ComputeShortHash(Encoding.UTF8.GetBytes(artist.Trim().ToLowerInvariant())));
-            var picked = new[] { ".jpg", ".jpeg", ".png", ".webp" }.Select(ext => chosen + ext).FirstOrDefault(File.Exists);
+            var picked = ArtistImageExtensions.Select(ext => chosen + ext).FirstOrDefault(File.Exists);
             if (picked != null)
                 return LoadImage(picked, size);
 

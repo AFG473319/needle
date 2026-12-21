@@ -99,15 +99,30 @@ namespace Needle.ViewModels
 
         public RelayCommand RecleanCommand { get; private set; } = null!;
         public RelayCommand FillAlbumsOnlineCommand { get; private set; } = null!;
-        public string BlocklistDraft { get; set; } = string.Empty;
+
+        private string _blocklistDraft = string.Empty;
+        /// <summary>Settings binds on LostFocus, so a draft is kept even if the page is left without pressing Re-check.</summary>
+        public string BlocklistDraft
+        {
+            get => _blocklistDraft;
+            set
+            {
+                var text = value ?? string.Empty;
+                if (_blocklistDraft == text) return;
+                _blocklistDraft = text;
+                _settings.WatermarkBlocklist = text;
+                SaveSettingsSafe();
+                OnPropertyChanged();
+            }
+        }
 
         private void InitMetadataCommands()
         {
-            BlocklistDraft = _settings.WatermarkBlocklist;
+            _blocklistDraft = _settings.WatermarkBlocklist;
             FillAlbumsOnlineCommand = new RelayCommand(() => FillAlbumsOnline(_allTracks.Where(NeedsInfo).ToList()));
             RecleanCommand = new RelayCommand(() =>
             {
-                WatermarkBlocklist = BlocklistDraft.Trim();
+                WatermarkBlocklist = (_blocklistDraft ?? string.Empty).Trim();
                 _overrides = _db.GetOverrides();
                 RecleanLibrary();
                 StatusMessage = "Library re-checked.";
@@ -128,14 +143,30 @@ namespace Needle.ViewModels
             _pendingCover = null;
             var first = tracks[0];
             var one = tracks.Count == 1;
+            _deferredOnlineLookup = null;
             var dialog = new Views.EditDialog(
                 one ? "Edit info" : $"Edit {tracks.Count} tracks",
-                one ? first.Title : null, first.Artist, first.Album)
-            {
-                Owner = Application.Current.MainWindow
-            };
+                one ? first.Title : null, first.Artist, first.Album);
+            if (Application.Current?.MainWindow is Window mainWindow)
+                dialog.Owner = mainWindow;
             dialog.OnlineRequested += () => LookUpOnline(dialog, tracks);
-            if (dialog.ShowDialog() != true)
+            var accepted = dialog.ShowDialog() == true;
+            var deferred = _deferredOnlineLookup;
+            _deferredOnlineLookup = null;
+
+            // A multi-track lookup is library-wide and modeless. Starting it here would leave it
+            // behind this modal dialog, so open it only after the dialog has closed.
+            if (deferred != null)
+            {
+                if (accepted)
+                    ApplyEditResult(tracks, dialog.Choice, _pendingCover);
+                else
+                    _pendingCover = null;
+                FillAlbumsOnline(deferred);
+                return;
+            }
+
+            if (!accepted)
             {
                 _pendingCover = null;
                 return;
@@ -147,8 +178,14 @@ namespace Needle.ViewModels
                 _pendingCover = null;
                 return;
             }
-            var cover = _pendingCover;
+            ApplyEditResult(tracks, result, _pendingCover);
+        }
+
+        private void ApplyEditResult(IReadOnlyList<Track> tracks, Views.EditDialog.Outcome? result, string? cover)
+        {
             _pendingCover = null;
+            if (result == null) return;
+
             var wrote = 0;
             var failed = 0;
             foreach (var t in tracks)
@@ -177,6 +214,22 @@ namespace Needle.ViewModels
 
             RecleanLibrary();
             OnPropertyChanged(nameof(PageTitle));
+
+            // Editing the current track must show up in the player bar immediately; it still
+            // holds its own Track instance, which may not be the library's copy.
+            if (CurrentTrack != null)
+            {
+                var live = _allTracks.FirstOrDefault(t => string.Equals(t.FilePath, CurrentTrack.FilePath, StringComparison.OrdinalIgnoreCase));
+                if (live != null && !ReferenceEquals(live, CurrentTrack))
+                    CurrentTrack = live;
+                else
+                {
+                    OnPropertyChanged(nameof(CurrentTitle));
+                    OnPropertyChanged(nameof(CurrentArtist));
+                    OnPropertyChanged(nameof(CurrentAlbum));
+                }
+            }
+
             StatusMessage = failed > 0
                 ? $"{failed} file(s) could not be changed (read-only or unsupported). The library was updated anyway."
                 : wrote > 0 ? $"Saved. Tags written to {wrote} file(s)." : "Info updated.";
@@ -204,6 +257,7 @@ namespace Needle.ViewModels
         }
 
         private string? _pendingCover;
+        private IReadOnlyList<Track>? _deferredOnlineLookup;
 
         /// <summary>True when a track shows no cover at all, so a fetched one is worth keeping.</summary>
         private static bool HasNoArt(Track t) => string.IsNullOrEmpty(t.ArtworkPath) || !System.IO.File.Exists(t.ArtworkPath);
@@ -213,14 +267,16 @@ namespace Needle.ViewModels
         {
             if (seed.Count != 1)
             {
-                FillAlbumsOnline(seed);
+                _deferredOnlineLookup = seed.ToList();
                 return;
             }
 
             var track = seed[0];
             using var online = new OnlineMetadataService(OnlineCacheDirectory(), _settings.ProxyAddress);
             var window = new Views.OnlineLookupWindow(dialog.SongTitle, dialog.Artist, dialog.Album, online, HasNoArt(track),
-                track.DurationSeconds, track.TrackNumber, track.Isrc, track.MusicBrainzRecordingId, track.MusicBrainzReleaseId) { Owner = dialog };
+                track.DurationSeconds, track.TrackNumber, track.Isrc, track.MusicBrainzRecordingId, track.MusicBrainzReleaseId);
+            if (dialog.IsLoaded)
+                window.Owner = dialog;
             if (window.ShowDialog() != true || window.Confirmed == null) return;
 
             var release = window.Confirmed;
@@ -295,9 +351,25 @@ namespace Needle.ViewModels
 
             // Modeless on purpose: the lookup takes minutes, and playback and the main window stay usable meanwhile.
             var online = new OnlineMetadataService(OnlineCacheDirectory(), _settings.ProxyAddress);
-            var window = new Views.OnlineFixWindow(intro, items, online) { Owner = Application.Current.MainWindow };
+            Views.OnlineFixWindow window;
+            try
+            {
+                window = new Views.OnlineFixWindow(intro, items, online);
+                if (Application.Current?.MainWindow is Window mainWindow)
+                    window.Owner = mainWindow;
+            }
+            catch
+            {
+                online.Dispose();
+                throw;
+            }
             window.ApplyRequested += (_, _) => ApplyOnlineFixItems(items);
-            window.Closed += (_, _) => online.Dispose();
+            // Closing cancels the pass; dispose the HTTP client only once its tasks have ended.
+            window.Closed += async (_, _) =>
+            {
+                await window.WaitForActivePassAsync();
+                online.Dispose();
+            };
             window.Show();
         }
 

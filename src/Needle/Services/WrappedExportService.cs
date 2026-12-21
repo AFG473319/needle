@@ -129,7 +129,8 @@ namespace Needle.Services
                 double barY = rowY + 27;
                 double barWidth = width - 68;
                 dc.DrawRoundedRectangle(barTrack, null, new Rect(x + 48, barY, barWidth, 5), 3, 3);
-                double fill = Math.Clamp(item.BarFraction, 0.05, 1.0) * barWidth;
+                var fraction = double.IsFinite(item.BarFraction) ? Math.Clamp(item.BarFraction, 0.05, 1.0) : 0.05;
+                double fill = fraction * barWidth;
                 dc.DrawRoundedRectangle(accent, null, new Rect(x + 48, barY, fill, 5), 3, 3);
 
                 rowY += 50;
@@ -157,7 +158,11 @@ namespace Needle.Services
         private static string Truncate(string value, int maxLen)
         {
             if (string.IsNullOrEmpty(value) || value.Length <= maxLen) return value;
-            return value.Substring(0, maxLen - 1) + "…";
+            var length = Math.Max(1, maxLen - 1);
+            // Never cut between the halves of a surrogate pair (emoji, some CJK names).
+            if (char.IsHighSurrogate(value[length - 1]) && length < value.Length && char.IsLowSurrogate(value[length]))
+                length--;
+            return value[..length] + "…";
         }
     }
 }

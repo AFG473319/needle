@@ -116,7 +116,10 @@ namespace Needle.ViewModels
                 StatusMessage = "Listen to a few tracks before opening Wrapped stories.";
                 return;
             }
-            new Views.WrappedStoryWindow(WrappedReport, Application.Current.MainWindow) { Owner = Application.Current.MainWindow }.ShowDialog();
+            var story = new Views.WrappedStoryWindow(WrappedReport, Application.Current.MainWindow);
+            if (Application.Current?.MainWindow is Window mainWindow)
+                story.Owner = mainWindow;
+            story.ShowDialog();
         }
 
         private void ExportWrappedPng()

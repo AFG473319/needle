@@ -1,7 +1,22 @@
+using System;
 using System.Collections.Generic;
 
 namespace Needle.Models
 {
+    internal static class ListeningTime
+    {
+        // No one has listened ten thousand hours; this also keeps Infinity from saturating
+        // the integer minute counter into an absurd "35791394h 7m" display.
+        private const double MaxDisplayMinutes = 9999 * 60;
+
+        internal static int WholeMinutes(double seconds)
+        {
+            if (!double.IsFinite(seconds) || seconds <= 0)
+                return 0;
+            return (int)Math.Min(seconds / 60, MaxDisplayMinutes);
+        }
+    }
+
     public class RankedItem
     {
         public int Rank { get; set; }
@@ -18,7 +33,7 @@ namespace Needle.Models
         {
             get
             {
-                var minutes = (int)(ListenedSeconds / 60);
+                var minutes = ListeningTime.WholeMinutes(ListenedSeconds);
                 if (minutes < 60)
                     return $"{minutes}m";
                 var hours = minutes / 60;
@@ -49,7 +64,7 @@ namespace Needle.Models
         {
             get
             {
-                var totalMinutes = (int)(TotalListenedSeconds / 60);
+                var totalMinutes = ListeningTime.WholeMinutes(TotalListenedSeconds);
                 if (totalMinutes < 60)
                     return $"{totalMinutes} min";
                 var hours = totalMinutes / 60;

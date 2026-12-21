@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Hardened database recovery: a zero-length database restores from its backup, an empty database no longer replaces a healthy backup, and rename adoption rejects placeholder IDs and repeated reports. Playlist reordering tolerates duplicate ids.
+- Guarded non-finite values throughout settings, playback, durations and Wrapped charts; fixed small-screen window placement, lyric auto-scroll and shutdown crashes.
+- Made online lookups safer: accent-insensitive title matching, verified cover-art responses and file names, cancellable downloads, and disposal-safe lookup windows.
+- Fixed history re-entrancy, numeric song titles, long-lyric caching, stale artist images, repeated queue removals and per-keystroke settings writes.
+- Added regression checks for the database, formatting, metadata and queue fixes.
+
 ## 1.1.0
 
 - Retargeted to .NET 10 (Windows 10 2004 or Windows 11, 64-bit) and updated dependencies. .NET 8 ended support in November 2026.

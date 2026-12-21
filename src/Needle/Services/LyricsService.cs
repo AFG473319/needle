@@ -12,8 +12,10 @@ namespace Needle.Services
 {
     public sealed class LyricsService
     {
-        private static readonly Regex TimeTagRegex = new Regex(@"\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]", RegexOptions.Compiled);
+        // Four digits so plain lyrics cached for tracks over 1000 minutes parse back.
+        private static readonly Regex TimeTagRegex = new Regex(@"\[(\d{1,4}):(\d{2})(?:\.(\d{1,3}))?\]", RegexOptions.Compiled);
         private static readonly Regex OffsetRegex = new Regex(@"^\[offset:\s*([+-]?\d+)\s*\]$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private const long MaxLrcBytes = 2L * 1024 * 1024;
 
         /// <summary>Lyrics saved next to the audio file, if any.</summary>
         public List<LyricLine> LoadLyricsForTrack(string? audioFilePath)
@@ -25,9 +27,7 @@ namespace Needle.Services
             try
             {
                 var lrcPath = Path.ChangeExtension(audioFilePath, ".lrc");
-                if (!File.Exists(lrcPath))
-                    return result;
-                return ParseLrc(File.ReadLines(lrcPath));
+                return LoadLrcFile(lrcPath);
             }
             catch
             {
@@ -48,13 +48,30 @@ namespace Needle.Services
             try
             {
                 var cached = CachePathFor(track, cacheDirectory);
-                if (cached != null && File.Exists(cached))
-                    return ParseLrc(File.ReadLines(cached));
+                if (cached != null)
+                    return LoadLrcFile(cached);
             }
             catch
             {
             }
             return new List<LyricLine>();
+        }
+
+        private static List<LyricLine> LoadLrcFile(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+                return new List<LyricLine>();
+            try
+            {
+                // A corrupt or enormous .lrc must not be streamed into memory line by line.
+                if (new FileInfo(path).Length > MaxLrcBytes)
+                    return new List<LyricLine>();
+                return ParseLrc(File.ReadLines(path));
+            }
+            catch
+            {
+                return new List<LyricLine>();
+            }
         }
 
         /// <summary>Saves fetched lyrics in the cache (synced text as-is; plain text evenly timed) and returns the file path.</summary>
@@ -66,8 +83,12 @@ namespace Needle.Services
 
             try
             {
+                var text = lyrics.HasSynced
+                    ? lyrics.SyncedLyrics
+                    : TimestampPlain(lyrics.PlainLyrics ?? string.Empty, track.DurationSeconds);
+                if (string.IsNullOrWhiteSpace(text))
+                    return null;
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                var text = lyrics.HasSynced ? lyrics.SyncedLyrics : TimestampPlain(lyrics.PlainLyrics, track.DurationSeconds);
                 var tempPath = path + ".tmp";
                 File.WriteAllText(tempPath, text, Encoding.UTF8);
                 File.Move(tempPath, path, overwrite: true);
@@ -100,7 +121,10 @@ namespace Needle.Services
                              .ToList();
             if (lines.Count == 0)
                 return string.Empty;
-            var step = durationSeconds > 0 ? durationSeconds / lines.Count : 4.0;
+            var duration = double.IsFinite(durationSeconds) && durationSeconds > 0
+                ? Math.Min(durationSeconds, TimeSpan.MaxValue.TotalSeconds - 1)
+                : 0;
+            var step = duration > 0 ? duration / lines.Count : 4.0;
             var builder = new StringBuilder();
             for (var i = 0; i < lines.Count; i++)
             {

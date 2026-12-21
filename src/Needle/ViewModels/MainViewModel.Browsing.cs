@@ -97,7 +97,7 @@ namespace Needle.ViewModels
         public int LibraryAlbumCount => Albums.Count;
         public int LibraryArtistCount => Artists.Count;
 
-        public bool HasMusicFolder => !string.IsNullOrWhiteSpace(MusicFolder) && Directory.Exists(MusicFolder);
+        public bool HasMusicFolder => _hasMusicFolder;
         public bool IsLibraryEmpty => _allTracks.Count == 0;
         public bool IsSearching => !string.IsNullOrWhiteSpace(SearchQuery);
         public bool HasQueueItems => QueueTracks.Count > 0;

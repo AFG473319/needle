@@ -50,7 +50,8 @@ namespace Needle.Services
             get => _volume;
             set
             {
-                _volume = Math.Clamp(value, 0.0, 1.0);
+                if (double.IsFinite(value))
+                    _volume = Math.Clamp(value, 0.0, 1.0);
                 ApplyVolume();
             }
         }
@@ -107,6 +108,9 @@ namespace Needle.Services
                 return false;
             }
 
+            var loaded = false;
+            var started = false;
+            string? error = null;
             lock (_lock)
             {
                 if (_disposed)
@@ -130,23 +134,25 @@ namespace Needle.Services
 
                     ApplyVolumeLocked();
 
-                    if (initialPositionSeconds > 0 && reader.TotalTime.TotalSeconds > 1)
+                    if (double.IsFinite(initialPositionSeconds) && initialPositionSeconds > 0
+                        && reader.TotalTime.TotalSeconds > 1)
                     {
-                        var clamped = Math.Clamp(initialPositionSeconds, 0, reader.TotalTime.TotalSeconds - 0.5);
-                        reader.CurrentTime = TimeSpan.FromSeconds(clamped);
+                        // A corrupt or VBR file can refuse the seek; play from the start instead
+                        // of throwing away an otherwise playable track.
+                        try
+                        {
+                            var clamped = Math.Clamp(initialPositionSeconds, 0, reader.TotalTime.TotalSeconds - 0.5);
+                            reader.CurrentTime = TimeSpan.FromSeconds(clamped);
+                        }
+                        catch { }
                     }
 
                     if (autoPlay)
                     {
                         output.Play();
-                        PlayStateChanged?.Invoke(this, true);
+                        started = true;
                     }
-                    else
-                    {
-                        PlayStateChanged?.Invoke(this, false);
-                    }
-
-                    return true;
+                    loaded = true;
                 }
                 catch (Exception ex)
                 {
@@ -161,11 +167,17 @@ namespace Needle.Services
                         try { reader.Dispose(); } catch { }
                     }
                     DisposeCurrentLocked();
-                    PlaybackError?.Invoke(this, $"Unable to play \"{Path.GetFileName(filePath)}\": {ex.Message}");
-                    PlayStateChanged?.Invoke(this, false);
-                    return false;
+                    error = $"Unable to play \"{Path.GetFileName(filePath)}\": {ex.Message}";
                 }
             }
+
+            // Never raise events under _lock: a subscriber must be able to call back into
+            // IsPlaying, Stop or Dispose without deadlocking.
+            if (error != null)
+                PlaybackError?.Invoke(this, error);
+            if (loaded || error != null)
+                PlayStateChanged?.Invoke(this, started);
+            return loaded;
         }
 
         private static WaveStream CreateReader(string filePath)
@@ -304,7 +316,8 @@ namespace Needle.Services
             if (_outputDevice == null) return;
             try
             {
-                _outputDevice.Volume = _isMuted ? 0f : (float)Math.Clamp(_volume, 0.0, 1.0);
+                var level = double.IsFinite(_volume) ? Math.Clamp(_volume, 0.0, 1.0) : 0.75;
+                _outputDevice.Volume = _isMuted ? 0f : (float)level;
             }
             catch
             {

@@ -38,6 +38,10 @@ namespace Needle.Services
             }.ToString();
 
             var dbExisted = File.Exists(_dbPath) && new FileInfo(_dbPath).Length > 0;
+            // A crash or a full disk can leave a valid but zero-length database file. SQLite opens
+            // that as a fresh empty database without throwing, so consult the last good backup first.
+            if (File.Exists(_dbPath) && !dbExisted && TryRestoreBackup())
+                dbExisted = true;
             try
             {
                 InitializeSchema(dbExisted);
@@ -89,6 +93,8 @@ namespace Needle.Services
                     if (!File.Exists(path))
                         continue;
                     var brokenPath = _dbPath + ".broken" + suffix;
+                    if (File.Exists(brokenPath))
+                        brokenPath = _dbPath + ".broken." + DateTime.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture) + suffix;
                     File.Move(path, brokenPath, overwrite: true);
                     movedAside.Add((path, brokenPath));
                 }
@@ -136,6 +142,27 @@ namespace Needle.Services
             }
         }
 
+        /// <summary>True only when the live database itself is intact and still holds a library.
+        /// Used before overwriting the backup so an empty or damaged file cannot destroy good data.</summary>
+        private bool LiveDatabaseHealthy(SqliteConnection conn)
+        {
+            try
+            {
+                using var check = conn.CreateCommand();
+                check.CommandText = "PRAGMA integrity_check;";
+                if (!string.Equals(check.ExecuteScalar() as string, "ok", StringComparison.OrdinalIgnoreCase))
+                    return false;
+
+                using var count = conn.CreateCommand();
+                count.CommandText = "SELECT COUNT(*) FROM tracks;";
+                return Convert.ToInt64(count.ExecuteScalar()) > 0;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         private SqliteConnection OpenConnection()
         {
             var conn = new SqliteConnection(_connectionString);
@@ -156,6 +183,12 @@ namespace Needle.Services
         }
 
         private const int CurrentSchemaVersion = 2;
+        private static readonly double MaxSeconds = TimeSpan.MaxValue.TotalSeconds - 1;
+
+        /// <summary>Database values that came from tags or an old build can be NaN/Infinity; SQLite
+        /// rejects those outright, so normalize them before writing.</summary>
+        private static double FiniteSeconds(double value)
+            => double.IsFinite(value) && value > 0 ? Math.Min(value, MaxSeconds) : 0;
 
         private void InitializeSchema(bool dbExisted)
         {
@@ -173,7 +206,7 @@ namespace Needle.Services
                 if (schemaVersion > CurrentSchemaVersion)
                     throw new InvalidOperationException($"SCHEMA_VERSION_NEWER: database schema version {schemaVersion} is newer than supported version {CurrentSchemaVersion}.");
 
-                if (schemaVersion < CurrentSchemaVersion && dbExisted)
+                if (schemaVersion < CurrentSchemaVersion && dbExisted && LiveDatabaseHealthy(conn))
                     BackupDatabaseFile(conn);
 
                 using var cmd = conn.CreateCommand();
@@ -285,7 +318,7 @@ CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
                     // builds or restored from a backup); healing is a no-op when there are none.
                     if (dbExisted)
                         HealCaseDuplicates(conn);
-                    if (dbExisted && IsBackupStale())
+                    if (dbExisted && IsBackupStale() && LiveDatabaseHealthy(conn))
                         BackupDatabaseFile(conn);
                 }
             }
@@ -647,6 +680,28 @@ ORDER BY title COLLATE UNICASE ASC;";
             {
                 using var conn = OpenConnection();
                 using var tx = conn.BeginTransaction();
+
+                // Two cheap passes instead of two SELECTs per track: on a 5k library the old
+                // per-row duplicate probe and lookup dominated the whole scan.
+                var existing = new Dictionary<string, (long Id, string Path)>(StringComparer.OrdinalIgnoreCase);
+                using (var probe = conn.CreateCommand())
+                {
+                    probe.Transaction = tx;
+                    probe.CommandText = "SELECT id, file_path FROM tracks;";
+                    using var pr = probe.ExecuteReader();
+                    while (pr.Read())
+                        existing[DbStr(pr, 1)] = (DbLong(pr, 0), DbStr(pr, 1));
+                }
+                var caseDuplicates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                using (var dup = conn.CreateCommand())
+                {
+                    dup.Transaction = tx;
+                    dup.CommandText = "SELECT file_path FROM tracks GROUP BY file_path COLLATE UNICASE HAVING COUNT(*) > 1;";
+                    using var dr = dup.ExecuteReader();
+                    while (dr.Read())
+                        caseDuplicates.Add(DbStr(dr, 0));
+                }
+
                 using var cmd = conn.CreateCommand();
                 cmd.Transaction = tx;
                 cmd.CommandText = @"
@@ -689,10 +744,6 @@ ON CONFLICT(file_path) DO UPDATE SET
                 var pRecordingId = cmd.Parameters.Add("$recording_id", SqliteType.Text);
                 var pReleaseId = cmd.Parameters.Add("$release_id", SqliteType.Text);
 
-                using var lookup = conn.CreateCommand();
-                lookup.Transaction = tx;
-                lookup.CommandText = "SELECT id, file_path FROM tracks WHERE file_path = $path COLLATE UNICASE;";
-                var pLookup = lookup.Parameters.Add("$path", SqliteType.Text);
                 using var recase = conn.CreateCommand();
                 recase.Transaction = tx;
                 recase.CommandText = "UPDATE tracks SET file_path = $new_path WHERE id = $id;";
@@ -701,36 +752,43 @@ ON CONFLICT(file_path) DO UPDATE SET
 
                 foreach (var t in tracks)
                 {
-                    MergeCaseDuplicateTracks(conn, tx, t.FilePath);
-                    pLookup.Value = t.FilePath;
-                    using (var reader = lookup.ExecuteReader())
+                    if (caseDuplicates.Contains(t.FilePath))
                     {
-                        if (reader.Read())
-                        {
-                            var existingPath = DbStr(reader, 1);
-                            if (!string.Equals(existingPath, t.FilePath, StringComparison.Ordinal))
-                            {
-                                var existingId = DbLong(reader, 0);
-                                reader.Close();
-                                pRecasePath.Value = t.FilePath;
-                                pRecaseId.Value = existingId;
-                                recase.ExecuteNonQuery();
+                        MergeCaseDuplicateTracks(conn, tx, t.FilePath);
+                        // The merge may have removed or repointed rows, so refresh only this key.
+                        using var refresh = conn.CreateCommand();
+                        refresh.Transaction = tx;
+                        refresh.CommandText = "SELECT id, file_path FROM tracks WHERE file_path = $path COLLATE UNICASE;";
+                        refresh.Parameters.AddWithValue("$path", t.FilePath);
+                        using var rr = refresh.ExecuteReader();
+                        if (rr.Read())
+                            existing[t.FilePath] = (DbLong(rr, 0), DbStr(rr, 1));
+                        else
+                            existing.Remove(t.FilePath);
+                    }
 
-                                using var auxQueue = conn.CreateCommand();
-                                auxQueue.Transaction = tx;
-                                auxQueue.CommandText = "UPDATE queue_items SET track_path = $new WHERE track_path = $old COLLATE UNICASE;";
-                                auxQueue.Parameters.AddWithValue("$new", t.FilePath);
-                                auxQueue.Parameters.AddWithValue("$old", existingPath);
-                                auxQueue.ExecuteNonQuery();
+                    if (existing.TryGetValue(t.FilePath, out var found)
+                        && !string.Equals(found.Path, t.FilePath, StringComparison.Ordinal))
+                    {
+                        pRecasePath.Value = t.FilePath;
+                        pRecaseId.Value = found.Id;
+                        recase.ExecuteNonQuery();
 
-                                using var auxHistory = conn.CreateCommand();
-                                auxHistory.Transaction = tx;
-                                auxHistory.CommandText = "UPDATE play_history SET track_path = $new WHERE track_path = $old COLLATE UNICASE;";
-                                auxHistory.Parameters.AddWithValue("$new", t.FilePath);
-                                auxHistory.Parameters.AddWithValue("$old", existingPath);
-                                auxHistory.ExecuteNonQuery();
-                            }
-                        }
+                        using var auxQueue = conn.CreateCommand();
+                        auxQueue.Transaction = tx;
+                        auxQueue.CommandText = "UPDATE queue_items SET track_path = $new WHERE track_path = $old COLLATE UNICASE;";
+                        auxQueue.Parameters.AddWithValue("$new", t.FilePath);
+                        auxQueue.Parameters.AddWithValue("$old", found.Path);
+                        auxQueue.ExecuteNonQuery();
+
+                        using var auxHistory = conn.CreateCommand();
+                        auxHistory.Transaction = tx;
+                        auxHistory.CommandText = "UPDATE play_history SET track_path = $new WHERE track_path = $old COLLATE UNICASE;";
+                        auxHistory.Parameters.AddWithValue("$new", t.FilePath);
+                        auxHistory.Parameters.AddWithValue("$old", found.Path);
+                        auxHistory.ExecuteNonQuery();
+
+                        existing[t.FilePath] = (found.Id, t.FilePath);
                     }
 
                     pPath.Value = t.FilePath;
@@ -779,6 +837,37 @@ ON CONFLICT(file_path) DO UPDATE SET
             }
         }
 
+        private static bool IsPlaceholderId(string? value)
+        {
+            var s = (value ?? string.Empty).Trim();
+            if (s.Length == 0 || s.All(c => c == '0'))
+                return true;
+            return s.Equals("n/a", StringComparison.OrdinalIgnoreCase)
+                || s.Equals("na", StringComparison.OrdinalIgnoreCase)
+                || s.Equals("none", StringComparison.OrdinalIgnoreCase)
+                || s.Equals("null", StringComparison.OrdinalIgnoreCase)
+                || s.Equals("unknown", StringComparison.OrdinalIgnoreCase)
+                || s == "-";
+        }
+
+        /// <summary>A real ISRC: two-letter country code, three-character registrant, seven digits.
+        /// Placeholders such as all zeros must never link two unrelated songs.</summary>
+        private static bool IsValidIsrc(string? value)
+        {
+            var s = (value ?? string.Empty).Trim().ToUpperInvariant();
+            if (s.Length != 12 || IsPlaceholderId(s))
+                return false;
+            if (!(s[0] >= 'A' && s[0] <= 'Z') || !(s[1] >= 'A' && s[1] <= 'Z'))
+                return false;
+            for (var i = 2; i < 5; i++)
+                if (!char.IsAsciiLetterOrDigit(s[i]))
+                    return false;
+            for (var i = 5; i < 12; i++)
+                if (!(s[i] >= '0' && s[i] <= '9'))
+                    return false;
+            return true;
+        }
+
         /// <summary>Transfers favorites, play counts, playlist memberships and overrides from
         /// removed paths to newly added rows carrying the same ISRC or MusicBrainz recording ID,
         /// so renaming or moving a file inside the library keeps its user data.</summary>
@@ -787,7 +876,15 @@ ON CONFLICT(file_path) DO UPDATE SET
             if (removedPaths.Count == 0)
                 return;
 
-            var removedSet = new HashSet<string>(removedPaths, StringComparer.OrdinalIgnoreCase);
+            // A path can be reported twice when only its casing changed; adopting it twice
+            // would double the transferred play count. Keep one occurrence per path and per row.
+            var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var distinctPaths = removedPaths.Where(p => !string.IsNullOrWhiteSpace(p) && seenPaths.Add(p)).ToList();
+            if (distinctPaths.Count == 0)
+                return;
+
+            var removedSet = new HashSet<string>(distinctPaths, StringComparer.OrdinalIgnoreCase);
+            var adoptedOldIds = new HashSet<long>();
             lock (_lock)
             {
                 using var conn = OpenConnection();
@@ -812,7 +909,7 @@ WHERE (TRIM(isrc) COLLATE UNICASE = $isrc AND $isrc <> '') OR (TRIM(musicbrainz_
                 var pMergePlays = merge.Parameters.Add("$plays", SqliteType.Integer);
                 var pMergeId = merge.Parameters.Add("$id", SqliteType.Integer);
 
-                foreach (var oldPath in removedPaths)
+                foreach (var oldPath in distinctPaths)
                 {
                     long oldId;
                     bool oldFav;
@@ -825,16 +922,18 @@ WHERE (TRIM(isrc) COLLATE UNICASE = $isrc AND $isrc <> '') OR (TRIM(musicbrainz_
                         if (!r.Read())
                             continue;
                         oldId = DbLong(r, 0);
+                        if (!adoptedOldIds.Add(oldId))
+                            continue; // the same row was already adopted via a casing variant
                         oldFav = DbInt(r, 1) == 1;
                         oldPlays = DbLong(r, 2);
                         isrc = DbStr(r, 3);
                         rid = DbStr(r, 4);
                     }
-                    if (string.IsNullOrWhiteSpace(isrc) && string.IsNullOrWhiteSpace(rid))
-                        continue;
 
-                    var wantIsrc = isrc.Trim();
-                    var wantRid = rid.Trim();
+                    var wantIsrc = IsValidIsrc(isrc) ? isrc.Trim().ToUpperInvariant() : string.Empty;
+                    var wantRid = IsPlaceholderId(rid) ? string.Empty : rid.Trim();
+                    if (wantIsrc.Length == 0 && wantRid.Length == 0)
+                        continue;
                     pIsrc.Value = wantIsrc;
                     pRid.Value = wantRid;
                     var candidates = new List<(long Id, string Path, bool Fav, long Plays, int Score)>();
@@ -991,7 +1090,7 @@ WHERE (TRIM(isrc) COLLATE UNICASE = $isrc AND $isrc <> '') OR (TRIM(musicbrainz_
                     delOverrides.Transaction = tx;
                     delOverrides.CommandText = "DELETE FROM track_overrides WHERE track_path = $path COLLATE UNICASE;";
                     var pDelOverridePath = delOverrides.Parameters.Add("$path", SqliteType.Text);
-                    foreach (var removedPath in removedPaths)
+                    foreach (var removedPath in distinctPaths)
                     {
                         pDelPath.Value = removedPath;
                         delTracks.ExecuteNonQuery();
@@ -1039,13 +1138,17 @@ WHERE (TRIM(isrc) COLLATE UNICASE = $isrc AND $isrc <> '') OR (TRIM(musicbrainz_
                 }
                 var currentQueuePath = savedQueueIndex >= 0 && savedQueueIndex < queuePaths.Count ? queuePaths[savedQueueIndex] : null;
 
+                var separator = Path.DirectorySeparatorChar;
                 foreach (var (table, column) in new[] { ("tracks", "file_path"), ("track_overrides", "track_path"), ("queue_items", "track_path") })
                 {
+                    // Normalize both separators to the platform separator; PrefixOf uses the same one.
+                    var normalized = $"replace(replace({column}, '/', $sep), '\\', $sep)";
                     using var del = conn.CreateCommand();
                     del.Transaction = tx;
                     del.CommandText = except == null
-                        ? $"DELETE FROM {table} WHERE substr(replace({column}, '/', '\\'), 1, length($prefix)) COLLATE UNICASE = $prefix;"
-                        : $"DELETE FROM {table} WHERE substr(replace({column}, '/', '\\'), 1, length($prefix)) COLLATE UNICASE = $prefix AND substr(replace({column}, '/', '\\'), 1, length($except)) COLLATE UNICASE <> $except;";
+                        ? $"DELETE FROM {table} WHERE substr({normalized}, 1, length($prefix)) COLLATE UNICASE = $prefix;"
+                        : $"DELETE FROM {table} WHERE substr({normalized}, 1, length($prefix)) COLLATE UNICASE = $prefix AND substr({normalized}, 1, length($except)) COLLATE UNICASE <> $except;";
+                    del.Parameters.AddWithValue("$sep", separator.ToString());
                     del.Parameters.AddWithValue("$prefix", prefix);
                     if (except != null)
                         del.Parameters.AddWithValue("$except", except);
@@ -1136,8 +1239,8 @@ VALUES (
                     insert.Parameters.AddWithValue("$title", entry.Title ?? string.Empty);
                     insert.Parameters.AddWithValue("$artist", entry.Artist ?? string.Empty);
                     insert.Parameters.AddWithValue("$album", entry.Album ?? string.Empty);
-                    insert.Parameters.AddWithValue("$duration_seconds", entry.DurationSeconds);
-                    insert.Parameters.AddWithValue("$listened_seconds", entry.ListenedSeconds);
+                    insert.Parameters.AddWithValue("$duration_seconds", FiniteSeconds(entry.DurationSeconds));
+                    insert.Parameters.AddWithValue("$listened_seconds", FiniteSeconds(entry.ListenedSeconds));
                     insert.Parameters.AddWithValue("$played_at_utc", FormatUtc(entry.PlayedAtUtc));
                     insert.ExecuteNonQuery();
                 }
@@ -1402,10 +1505,16 @@ VALUES (
                     var pTid = ins.Parameters.Add("$tid", SqliteType.Integer);
                     var pPos = ins.Parameters.Add("$pos", SqliteType.Integer);
                     pPid.Value = playlistId;
-                    for (int i = 0; i < orderedTrackIds.Count; i++)
+                    // The same track can reach here twice if the UI reordered a duplicate row.
+                    // playlist_tracks has a (playlist_id, track_id) primary key, so skip repeats.
+                    var seen = new HashSet<long>();
+                    var position = 0;
+                    foreach (var trackId in orderedTrackIds)
                     {
-                        pTid.Value = orderedTrackIds[i];
-                        pPos.Value = i;
+                        if (!seen.Add(trackId))
+                            continue;
+                        pTid.Value = trackId;
+                        pPos.Value = position++;
                         ins.ExecuteNonQuery();
                     }
                 }
@@ -1422,7 +1531,7 @@ VALUES (
             var s = new AppSettings();
             var raw = GetAllSettings();
             if (raw.TryGetValue("music_folder", out var folder)) s.MusicFolder = folder;
-            if (raw.TryGetValue("volume", out var vol) && double.TryParse(vol, NumberStyles.Float, CultureInfo.InvariantCulture, out var vd))
+            if (raw.TryGetValue("volume", out var vol) && double.TryParse(vol, NumberStyles.Float, CultureInfo.InvariantCulture, out var vd) && double.IsFinite(vd))
                 s.Volume = Math.Clamp(vd, 0, 1);
             if (raw.TryGetValue("is_muted", out var muted)) s.IsMuted = muted == "1";
             if (raw.TryGetValue("is_shuffle", out var shuffle)) s.IsShuffle = shuffle == "1";
@@ -1507,8 +1616,8 @@ VALUES (
                     var value = DbStr(settingsReader, 1);
                     if (key == "queue_index" && int.TryParse(value, out var iVal))
                         state.CurrentIndex = iVal;
-                    else if (key == "queue_position" && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var dVal))
-                        state.PositionSeconds = Math.Max(0, dVal);
+                    else if (key == "queue_position" && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var dVal) && double.IsFinite(dVal))
+                        state.PositionSeconds = Math.Clamp(dVal, 0, MaxSeconds);
                 }
             }
             return state;
@@ -1542,7 +1651,7 @@ VALUES (
                 }
 
                 UpsertSettingInTx(conn, tx, "queue_index", currentIndex.ToString(CultureInfo.InvariantCulture));
-                UpsertSettingInTx(conn, tx, "queue_position", Math.Max(0, positionSeconds).ToString("0.00", CultureInfo.InvariantCulture));
+                UpsertSettingInTx(conn, tx, "queue_position", FiniteSeconds(positionSeconds).ToString("0.00", CultureInfo.InvariantCulture));
                 tx.Commit();
             }
         }
@@ -1554,7 +1663,7 @@ VALUES (
                 using var conn = OpenConnection();
                 using var tx = conn.BeginTransaction();
                 UpsertSettingInTx(conn, tx, "queue_index", currentIndex.ToString(CultureInfo.InvariantCulture));
-                UpsertSettingInTx(conn, tx, "queue_position", Math.Max(0, positionSeconds).ToString("0.00", CultureInfo.InvariantCulture));
+                UpsertSettingInTx(conn, tx, "queue_position", FiniteSeconds(positionSeconds).ToString("0.00", CultureInfo.InvariantCulture));
                 tx.Commit();
             }
         }
@@ -1732,6 +1841,15 @@ ON CONFLICT(key) DO UPDATE SET value = excluded.value;";
 
         private static double DbDouble(SqliteDataReader r, int i) => r.IsDBNull(i) ? 0 : r.GetDouble(i);
 
+        // Merge/adoption code accumulates plays in a long; the UI model is an int, so cap at the
+        // top of its range instead of overflowing when a count outgrows it.
+        private static int DbPlayCount(SqliteDataReader r, int i)
+        {
+            var value = DbLong(r, i);
+            if (value <= 0) return 0;
+            return value > int.MaxValue ? int.MaxValue : (int)value;
+        }
+
         private static Track ReadTrack(SqliteDataReader r)
         {
             return new Track
@@ -1749,7 +1867,7 @@ ON CONFLICT(key) DO UPDATE SET value = excluded.value;";
                 DateAddedUtc = ParseUtc(DbStr(r, 10)),
                 ArtworkPath = r.IsDBNull(11) ? null : r.GetString(11),
                 IsFavorite = DbInt(r, 12) == 1,
-                PlayCount = DbInt(r, 13),
+                PlayCount = DbPlayCount(r, 13),
                 Isrc = DbStr(r, 14),
                 MusicBrainzRecordingId = DbStr(r, 15),
                 MusicBrainzReleaseId = DbStr(r, 16)

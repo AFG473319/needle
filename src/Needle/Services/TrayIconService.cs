@@ -8,9 +8,12 @@ namespace Needle.Services
     public sealed class TrayIconService : IDisposable
     {
         private readonly NotifyIcon _notifyIcon;
+        private readonly ContextMenuStrip _menu;
+        private readonly Font _menuFont;
         private readonly ToolStripMenuItem _playPauseItem;
         private readonly ToolStripMenuItem _muteItem;
         private Icon? _icon;
+        private IntPtr _fallbackIconHandle;
 
         public event EventHandler? ShowRequested;
         public event EventHandler? PlayPauseRequested;
@@ -23,13 +26,14 @@ namespace Needle.Services
         {
             _icon = CreateAppIcon() ?? (Icon)SystemIcons.Application.Clone();
 
-            var menu = new ContextMenuStrip
+            _menuFont = new Font("Segoe UI", 10f);
+            var menu = _menu = new ContextMenuStrip
             {
                 BackColor = Color.FromArgb(26, 22, 19),
                 ForeColor = Color.FromArgb(240, 234, 226),
                 ShowImageMargin = false,
                 RenderMode = ToolStripRenderMode.System,
-                Font = new Font("Segoe UI", 10f)
+                Font = _menuFont
             };
 
             _playPauseItem = new ToolStripMenuItem("Play / Pause", null, (_, _) => PlayPauseRequested?.Invoke(this, EventArgs.Empty));
@@ -74,14 +78,19 @@ namespace Needle.Services
                     ? "Needle"
                     : $"Needle — {nowPlayingTitle}";
                 if (tip.Length > 63)
-                    tip = tip.Substring(0, 60) + "...";
+                {
+                    var cut = 60;
+                    if (char.IsHighSurrogate(tip[cut - 1]) && char.IsLowSurrogate(tip[cut]))
+                        cut--;
+                    tip = tip[..cut] + "...";
+                }
                 _notifyIcon.Text = tip;
             }
             catch { }
         }
 
         // The tray uses the application's own icon, scaled down from the executable.
-        private static Icon? CreateAppIcon()
+        private Icon? CreateAppIcon()
         {
             try
             {
@@ -104,7 +113,8 @@ namespace Needle.Services
                     using var center = new SolidBrush(Color.FromArgb(233, 180, 86));
                     g.FillEllipse(center, 12, 12, 8, 8);
                 }
-                return Icon.FromHandle(bmp.GetHicon());
+                _fallbackIconHandle = bmp.GetHicon();
+                return Icon.FromHandle(_fallbackIconHandle);
             }
             catch (Exception)
             {
@@ -118,9 +128,17 @@ namespace Needle.Services
         public void Dispose()
         {
             try { _notifyIcon.Visible = false; } catch { }
+            try { _notifyIcon.ContextMenuStrip = null; } catch { }
             try { _notifyIcon.Dispose(); } catch { }
+            try { _menu.Dispose(); } catch { }
+            try { _menuFont.Dispose(); } catch { }
             try { _icon?.Dispose(); } catch { }
             _icon = null;
+            if (_fallbackIconHandle != IntPtr.Zero)
+            {
+                try { DestroyIcon(_fallbackIconHandle); } catch { }
+                _fallbackIconHandle = IntPtr.Zero;
+            }
         }
     }
 }

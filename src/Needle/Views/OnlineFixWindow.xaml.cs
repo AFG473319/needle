@@ -25,6 +25,8 @@ namespace Needle.Views
         private readonly OnlineMetadataService _service;
         private readonly Dictionary<OnlineFixItem, List<OnlineRelease>> _foundByItem = new();
         private CancellationTokenSource? _stop;
+        private Task _activePass = Task.CompletedTask;
+        private bool _fallbackRunning;
         private bool _fallbackTried;
         private readonly string _intro;
         private string _source = "MusicBrainz";
@@ -67,13 +69,29 @@ namespace Needle.Views
 
         private void TitleBar_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
         {
-            if (e.ButtonState == System.Windows.Input.MouseButtonState.Pressed)
-                DragMove();
+            // DragMove throws if the button was released before this handler runs.
+            if (e.ButtonState == System.Windows.Input.MouseButtonState.Pressed && IsLoaded)
+            {
+                try { DragMove(); } catch (InvalidOperationException) { }
+            }
         }
 
         private void SourceMb_Click(object sender, RoutedEventArgs e) => SetSource("MusicBrainz");
         private void SourceItunes_Click(object sender, RoutedEventArgs e) => SetSource("iTunes");
         private void SourceYt_Click(object sender, RoutedEventArgs e) => SetSource("YouTube Music");
+
+        private CancellationTokenSource NewStop()
+        {
+            _stop?.Dispose();
+            _stop = new CancellationTokenSource();
+            return _stop;
+        }
+
+        /// <summary>Lets the owner dispose its HTTP client only after a cancelled pass has ended.</summary>
+        public async Task WaitForActivePassAsync()
+        {
+            try { await _activePass; } catch { }
+        }
 
         internal void ShowStep(int step)
         {
@@ -82,12 +100,15 @@ namespace Needle.Views
             ReviewPanel.Visibility = step == 2 ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        private async void Start_Click(object sender, RoutedEventArgs e)
+        private void Start_Click(object sender, RoutedEventArgs e)
+            => _activePass = RunLookupAsync();
+
+        private async Task RunLookupAsync()
         {
             try
             {
-            _stop = new CancellationTokenSource();
-            var token = _stop.Token;
+            var stop = NewStop();
+            var token = stop.Token;
             ShowStep(1);
             ShowProgress(string.Empty, stopped: false);
 
@@ -123,7 +144,7 @@ namespace Needle.Views
                 catch (OnlineLookupFailed ex) when (ex.Offline)
                 {
                     banner = "The connection was lost along the way. The matches found so far are shown below; run the lookup again later for the rest.";
-                    _stop.Cancel();
+                    stop.Cancel();
                     break;
                 }
                 catch (OperationCanceledException)
@@ -240,6 +261,10 @@ namespace Needle.Views
                         SameAlbum = basis.SameAlbum,
                         Status = basis.Status,
                         Score = basis.Score,
+                        // Keep the source and its direct cover address: resetting them would
+                        // send an iTunes/YouTube ID to the Cover Art Archive and lose the art.
+                        Source = basis.Source,
+                        CoverUrl = basis.CoverUrl,
                         RecordingLengthMs = onRelease.LengthMs > 0 ? onRelease.LengthMs : basis.RecordingLengthMs,
                         DurationDiffSeconds = diff >= 0 ? diff : basis.DurationDiffSeconds,
                         ExactId = basis.ExactId,
@@ -313,15 +338,19 @@ namespace Needle.Views
         /// then YouTube Music when iTunes has no certain match. Runs only on this explicit press,
         /// one song at a time through the shared one-request-per-second gate.
         /// </summary>
-        private async void Fallback_Click(object sender, RoutedEventArgs e)
+        private void Fallback_Click(object sender, RoutedEventArgs e)
+            => _activePass = RunFallbackAsync();
+
+        private async Task RunFallbackAsync()
         {
+            _fallbackRunning = true;
             try
             {
             _fallbackTried = true;
             FallbackButton.IsEnabled = false;
             FallbackButton.Content = "Trying iTunes & YouTube Music…";
-            _stop = new CancellationTokenSource();
-            var token = _stop.Token;
+            var stop = NewStop();
+            var token = stop.Token;
             var banner = string.Empty;
             var gained = 0;
 
@@ -356,6 +385,7 @@ namespace Needle.Views
                     catch (OnlineLookupFailed ex) when (ex.Offline)
                     {
                         banner = "The connection was lost during the iTunes and YouTube Music pass. Matches found so far are shown below.";
+                        break; // stop the whole pass; further requests would fail offline too
                     }
                     catch (Exception)
                     {
@@ -385,6 +415,10 @@ namespace Needle.Views
             catch (Exception)
             {
                 try { RenderReview(string.Empty); } catch { }
+            }
+            finally
+            {
+                _fallbackRunning = false;
             }
         }
 
@@ -427,9 +461,13 @@ namespace Needle.Views
         {
             if (e.Key != Key.Escape) return;
             e.Handled = true;
-            // While the lookup runs, Esc stops it and shows what was found instead of throwing it away.
-            if (RunPanel.Visibility == Visibility.Visible && _stop != null && !_stop.IsCancellationRequested) _stop.Cancel();
-            else Cancel_Click(sender, e);
+            // While either pass runs, Esc stops it and shows what was found instead of
+            // closing the window and throwing the work away.
+            if ((RunPanel.Visibility == Visibility.Visible || _fallbackRunning)
+                && _stop != null && !_stop.IsCancellationRequested)
+                _stop.Cancel();
+            else
+                Cancel_Click(sender, e);
         }
     }
 }

@@ -37,10 +37,14 @@ namespace Needle.Views
 
             // Open inside the usable screen area, even on small or heavily scaled displays
             var workArea = SystemParameters.WorkArea;
-            Width = Math.Min(Width, workArea.Width - 24);
-            Height = Math.Min(Height, workArea.Height - 24);
-            MinWidth = Math.Min(MinWidth, workArea.Width - 24);
-            MinHeight = Math.Min(MinHeight, workArea.Height - 24);
+            // An RDP reconnect or extreme DPI transition can briefly report a tiny work area;
+            // Math.Min(x, negative) would otherwise set an invalid MinWidth/Height.
+            var availableWidth = Math.Max(100, workArea.Width - 24);
+            var availableHeight = Math.Max(100, workArea.Height - 24);
+            Width = double.IsFinite(Width) ? Math.Min(Width, availableWidth) : availableWidth;
+            Height = double.IsFinite(Height) ? Math.Min(Height, availableHeight) : availableHeight;
+            MinWidth = Math.Min(MinWidth, availableWidth);
+            MinHeight = Math.Min(MinHeight, availableHeight);
 
             _iconPrev = CreateThumbIcon("I.Prev");
             _iconPlay = CreateThumbIcon("I.Play");
@@ -167,9 +171,16 @@ namespace Needle.Views
             {
                 width = Math.Min(width, Math.Max(MinWidth, screen.Width));
                 height = Math.Min(height, Math.Max(MinHeight, screen.Height));
-                // Keep the title bar reachable when part of the rect is off-screen.
-                left = Math.Clamp(left, screen.Left - width + 100, screen.Right - 100);
-                top = Math.Clamp(top, screen.Top, screen.Bottom - 40);
+                // Keep the title bar reachable when part of the rect is off-screen. On a very
+                // narrow/short virtual screen the computed bounds can cross; Math.Clamp would throw.
+                var minLeft = screen.Left - width + 100;
+                var maxLeft = screen.Right - 100;
+                if (minLeft <= maxLeft)
+                    left = Math.Clamp(left, minLeft, maxLeft);
+                var minTop = screen.Top;
+                var maxTop = screen.Bottom - 40;
+                if (minTop <= maxTop)
+                    top = Math.Clamp(top, minTop, maxTop);
                 normalBounds = new Rect(left, top, width, height);
             }
             else
@@ -291,6 +302,13 @@ namespace Needle.Views
 
             if (WindowState == WindowState.Minimized && _vm.MinimizeToTray)
                 Hide();
+        }
+
+        /// <summary>Flush pending history, queue position and window placement on logoff/shutdown.</summary>
+        internal void FlushBeforeExit()
+        {
+            try { SaveWindowPlacementNow(); } catch { }
+            try { _vm.Dispose(); } catch { }
         }
 
         private void Window_Closing(object? sender, CancelEventArgs e)

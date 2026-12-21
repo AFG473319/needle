@@ -9,6 +9,7 @@ namespace Needle.Services
         private Track? _activeTrack;
         private double _listenedSeconds;
         private bool _logged;
+        private bool _flushing;
         private DateTime? _lastTickUtc;
 
         public event EventHandler<Track>? PlayRecorded;
@@ -73,37 +74,44 @@ namespace Needle.Services
 
         public void Flush()
         {
+            // A PlayRecorded handler may start the next track; that nested Flush must be a no-op.
+            if (_flushing)
+                return;
+
             if (_activeTrack == null || _logged)
             {
-                _activeTrack = null;
-                _listenedSeconds = 0;
-                _lastTickUtc = null;
+                ClearActive();
                 return;
             }
 
+            _flushing = true;
+            var track = _activeTrack;
             try
             {
-                var duration = Math.Max(0, _activeTrack.DurationSeconds);
+                var duration = double.IsFinite(track.DurationSeconds) && track.DurationSeconds > 0
+                    ? track.DurationSeconds
+                    : 0;
+                var listened = double.IsFinite(_listenedSeconds) && _listenedSeconds > 0 ? _listenedSeconds : 0;
                 var threshold = duration > 0 && duration < 60
                     ? duration * 0.5
                     : 30.0;
 
-                if (_listenedSeconds >= threshold && _listenedSeconds > 0.5)
+                if (listened >= threshold && listened > 0.5)
                 {
                     var entry = new PlayHistoryEntry
                     {
-                        TrackPath = _activeTrack.FilePath,
-                        Title = _activeTrack.Title,
-                        Artist = _activeTrack.Artist,
-                        Album = _activeTrack.Album,
+                        TrackPath = track.FilePath,
+                        Title = track.Title,
+                        Artist = track.Artist,
+                        Album = track.Album,
                         DurationSeconds = duration,
-                        ListenedSeconds = Math.Round(Math.Min(_listenedSeconds, duration > 0 ? duration * 1.25 : _listenedSeconds), 2),
+                        ListenedSeconds = Math.Round(Math.Min(listened, duration > 0 ? duration * 1.25 : listened), 2),
                         PlayedAtUtc = DateTime.UtcNow
                     };
 
                     _db.RecordPlay(entry);
                     _logged = true;
-                    PlayRecorded?.Invoke(this, _activeTrack);
+                    PlayRecorded?.Invoke(this, track);
                 }
             }
             catch
@@ -112,10 +120,18 @@ namespace Needle.Services
             }
             finally
             {
-                _activeTrack = null;
-                _listenedSeconds = 0;
-                _lastTickUtc = null;
+                _flushing = false;
+                // Only reset if the event handler did not already move to another track.
+                if (ReferenceEquals(_activeTrack, track))
+                    ClearActive();
             }
+        }
+
+        private void ClearActive()
+        {
+            _activeTrack = null;
+            _listenedSeconds = 0;
+            _lastTickUtc = null;
         }
     }
 }

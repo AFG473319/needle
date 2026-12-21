@@ -31,6 +31,7 @@ namespace Needle.Views
         private readonly string _originalArtist;
         private CancellationTokenSource? _search;
         private CancellationTokenSource? _preview;
+        private CancellationTokenSource? _confirm;
         private string _song;
         private string _album;
         private bool _bySong = true;
@@ -59,7 +60,7 @@ namespace Needle.Views
             SetSource("MusicBrainz");
 
             Loaded += async (_, _) => await SearchAsync();
-            Closed += (_, _) => { _search?.Cancel(); _preview?.Cancel(); };
+            Closed += (_, _) => { _search?.Cancel(); _preview?.Cancel(); _confirm?.Cancel(); };
             FieldBox.KeyDown += (_, e) => { if (e.Key == Key.Enter) Search_Click(FieldBox, e); };
             ArtistBox.KeyDown += (_, e) => { if (e.Key == Key.Enter) Search_Click(ArtistBox, e); };
         }
@@ -245,7 +246,11 @@ namespace Needle.Views
             ConfirmButton.Content = "Fetching cover…";
             try
             {
-                CoverPath = await _service.DownloadCoverAsync(release, release.Artist + " - " + release.Title);
+                // The download is cancellable: closing the window must not leave it running
+                // while the caller disposes the shared HTTP client.
+                _confirm?.Dispose();
+                _confirm = new CancellationTokenSource();
+                CoverPath = await _service.DownloadCoverAsync(release, release.Artist + " - " + release.Title, _confirm.Token);
             }
             catch (Exception)
             {

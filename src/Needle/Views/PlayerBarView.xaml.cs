@@ -15,7 +15,7 @@ namespace Needle.Views
     /// <summary>The bar under every page: what is playing, transport, seek, queue, sleep timer and volume.</summary>
     public partial class PlayerBarView : UserControl
     {
-        private MainViewModel Vm => (MainViewModel)DataContext;
+        private MainViewModel? Vm => DataContext as MainViewModel;
 
         public PlayerBarView()
         {
@@ -26,10 +26,10 @@ namespace Needle.Views
         #region Seek
 
         private void SeekSlider_DragStarted(object sender, RoutedEventArgs e)
-            => Vm.BeginUserSeek();
+            => Vm?.BeginUserSeek();
 
         private void SeekSlider_DragCompleted(object sender, RoutedEventArgs e)
-            => Vm.EndUserSeek(SeekSlider.Value);
+            => Vm?.EndUserSeek(SeekSlider.Value);
 
         #endregion
 
@@ -41,10 +41,16 @@ namespace Needle.Views
         private bool _sleepOpenAtPress;
 
         private void QueueButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-            => _queueOpenAtPress = Vm.IsQueueOpen;
+        {
+            if (Vm is MainViewModel vm)
+                _queueOpenAtPress = vm.IsQueueOpen;
+        }
 
         private void QueueButton_Click(object sender, RoutedEventArgs e)
-            => Vm.IsQueueOpen = !_queueOpenAtPress;
+        {
+            if (Vm is MainViewModel vm)
+                vm.IsQueueOpen = !_queueOpenAtPress;
+        }
 
         private void SleepButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
             => _sleepOpenAtPress = SleepMenu.IsOpen;
@@ -80,7 +86,7 @@ namespace Needle.Views
             if (AppMenus.FindAncestor<ListViewItem>(e.OriginalSource as DependencyObject)?.DataContext is Track track)
             {
                 e.Handled = true;
-                Vm.PlayQueueTrackCommand.Execute(track);
+                Vm?.PlayQueueTrackAt(QueueList.Items.IndexOf(track));
             }
         }
 
@@ -94,7 +100,9 @@ namespace Needle.Views
             if (tracks.Count == 0)
                 tracks.Add(track);
 
-            var menu = AppMenus.QueueMenu(Vm, tracks, track);
+            if (Vm is not MainViewModel vm)
+                return;
+            var menu = AppMenus.QueueMenu(vm, tracks, track, QueueList.Items);
             menu.PlacementTarget = QueueList;
             menu.IsOpen = true;
         }

@@ -102,6 +102,16 @@ namespace Needle.Views
 
         #region Lyrics
 
+        private static bool IsAncestorOf(DependencyObject ancestor, DependencyObject node)
+        {
+            while (System.Windows.Media.VisualTreeHelper.GetParent(node) is DependencyObject parent)
+            {
+                if (ReferenceEquals(parent, ancestor)) return true;
+                node = parent;
+            }
+            return false;
+        }
+
         private void OnActiveLyricChanged(object? sender, int index)
         {
             if (index < 0 || index >= LyricsList.Items.Count)
@@ -111,6 +121,8 @@ namespace Needle.Views
             {
                 LyricsList.UpdateLayout();
                 if (LyricsList.ItemContainerGenerator.ContainerFromIndex(index) is not FrameworkElement line)
+                    return;
+                if (!LyricsScroller.IsLoaded || !IsAncestorOf(LyricsScroller, line))
                     return;
 
                 var top = line.TransformToVisual(LyricsScroller).Transform(new Point(0, 0)).Y + LyricsScroller.VerticalOffset;

@@ -14,7 +14,7 @@ namespace Needle.Views
     {
         private MainViewModel? _vm;
 
-        private MainViewModel Vm => (MainViewModel)DataContext;
+        private MainViewModel? Vm => DataContext as MainViewModel;
 
         public DetailPanelView()
         {
@@ -43,11 +43,26 @@ namespace Needle.Views
                 if (PanelLyricsList.ItemContainerGenerator.ContainerFromIndex(index) is not FrameworkElement line)
                     return;
 
+                // The callback runs at Background priority: the view may have been unloaded or
+                // replaced by then, and TransformToVisual throws without a shared ancestor.
+                if (!PanelLyricsScroller.IsLoaded || !IsAncestorOf(PanelLyricsScroller, line))
+                    return;
+
                 // The preview window follows the active line on its own; it never moves
                 // the panel itself, so browsing artwork or Up Next is unaffected.
                 var top = line.TransformToVisual(PanelLyricsScroller).Transform(new Point(0, 0)).Y + PanelLyricsScroller.VerticalOffset;
                 PanelLyricsScroller.ScrollToVerticalOffset(top - PanelLyricsScroller.ViewportHeight / 2 + line.ActualHeight / 2);
             }), DispatcherPriority.Background);
+        }
+
+        private static bool IsAncestorOf(DependencyObject ancestor, DependencyObject node)
+        {
+            while (System.Windows.Media.VisualTreeHelper.GetParent(node) is DependencyObject parent)
+            {
+                if (ReferenceEquals(parent, ancestor)) return true;
+                node = parent;
+            }
+            return false;
         }
 
         // The panel lyrics are a preview window, not a second full lyrics view:
@@ -57,10 +72,11 @@ namespace Needle.Views
 
         private void PanelQueueList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
-            if (AppMenus.FindAncestor<ListViewItem>(e.OriginalSource as DependencyObject)?.DataContext is Track track)
+            if (Vm is MainViewModel vm
+                && AppMenus.FindAncestor<ListViewItem>(e.OriginalSource as DependencyObject)?.DataContext is Track track)
             {
                 e.Handled = true;
-                Vm.PlayQueueTrackCommand.Execute(track);
+                vm.PlayQueueTrackAt(PanelQueueList.Items.IndexOf(track));
             }
         }
 
@@ -74,7 +90,9 @@ namespace Needle.Views
             if (tracks.Count == 0)
                 tracks.Add(track);
 
-            var menu = AppMenus.QueueMenu(Vm, tracks, track);
+            if (Vm is not MainViewModel vm)
+                return;
+            var menu = AppMenus.QueueMenu(vm, tracks, track, PanelQueueList.Items);
             menu.PlacementTarget = PanelQueueList;
             menu.IsOpen = true;
         }

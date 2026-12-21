@@ -10,6 +10,8 @@ namespace Needle.Services
     {
         private readonly DatabaseService _db;
 
+        private static double SafeSeconds(double value) => double.IsFinite(value) && value > 0 ? value : 0;
+
         public WrappedService(DatabaseService db)
         {
             _db = db;
@@ -48,7 +50,7 @@ namespace Needle.Services
                 Year = year,
                 Month = Math.Clamp(month, 1, 12),
                 TotalPlays = entries.Count,
-                TotalListenedSeconds = entries.Sum(e => e.ListenedSeconds)
+                TotalListenedSeconds = entries.Sum(e => SafeSeconds(e.ListenedSeconds))
             };
 
             if (entries.Count == 0)
@@ -78,13 +80,13 @@ namespace Needle.Services
 
             var topHour = entries
                 .GroupBy(e => SafeToLocal(e.PlayedAtUtc).Hour)
-                .OrderByDescending(g => g.Sum(x => x.ListenedSeconds))
+                .OrderByDescending(g => g.Sum(x => SafeSeconds(x.ListenedSeconds)))
                 .First();
             report.TopHourLabel = DateTime.Today.AddHours(topHour.Key).ToString("h tt", CultureInfo.InvariantCulture);
 
             var topDay = entries
                 .GroupBy(e => SafeToLocal(e.PlayedAtUtc).DayOfWeek)
-                .OrderByDescending(g => g.Sum(x => x.ListenedSeconds))
+                .OrderByDescending(g => g.Sum(x => SafeSeconds(x.ListenedSeconds)))
                 .First();
             report.TopDayLabel = topDay.Key.ToString();
 
@@ -100,7 +102,7 @@ namespace Needle.Services
                     Title = g.First().Title,
                     Artist = g.First().Artist,
                     Plays = g.Count(),
-                    Seconds = g.Sum(x => x.ListenedSeconds)
+                    Seconds = g.Sum(x => SafeSeconds(x.ListenedSeconds))
                 })
                 .OrderByDescending(x => x.Plays)
                 .ThenByDescending(x => x.Seconds)
@@ -129,7 +131,7 @@ namespace Needle.Services
                 {
                     Artist = g.Key,
                     Plays = g.Count(),
-                    Seconds = g.Sum(x => x.entry.ListenedSeconds)
+                    Seconds = g.Sum(x => SafeSeconds(x.entry.ListenedSeconds))
                 })
                 .OrderByDescending(x => x.Seconds)
                 .ThenByDescending(x => x.Plays)
@@ -157,7 +159,7 @@ namespace Needle.Services
                     Album = g.First().Album,
                     Artist = g.First().Artist,
                     Plays = g.Count(),
-                    Seconds = g.Sum(x => x.ListenedSeconds)
+                    Seconds = g.Sum(x => SafeSeconds(x.ListenedSeconds))
                 })
                 .OrderByDescending(x => x.Seconds)
                 .ThenByDescending(x => x.Plays)

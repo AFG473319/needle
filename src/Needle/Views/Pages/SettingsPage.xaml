@@ -78,7 +78,7 @@
                     </Grid>
                     <TextBlock Text="ALSO STRIP THESE WORDS" Style="{StaticResource Eyebrow}" Margin="2,18,0,6" />
                     <Border Background="{StaticResource BgBase}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" CornerRadius="8" Padding="10,8">
-                        <TextBox Text="{Binding BlocklistDraft, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SearchTextBox}" AcceptsReturn="True" MinHeight="56" MaxHeight="120"
+                        <TextBox Text="{Binding BlocklistDraft, UpdateSourceTrigger=LostFocus}" Style="{StaticResource SearchTextBox}" AcceptsReturn="True" MinHeight="56" MaxHeight="120"
                                  TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" />
                     </Border>
                     <StackPanel Margin="0,10,0,0">
@@ -117,7 +117,7 @@
                     </Grid>
                     <TextBlock Text="PROXY FOR ONLINE LOOKUPS" Style="{StaticResource Eyebrow}" Margin="58,18,0,6" />
                     <Border Background="{StaticResource BgBase}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="58,0,0,0">
-                        <TextBox Text="{Binding ProxyAddress, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SearchTextBox}" FontSize="13" />
+                        <TextBox Text="{Binding ProxyAddress, UpdateSourceTrigger=LostFocus}" Style="{StaticResource SearchTextBox}" FontSize="13" />
                     </Border>
                     <TextBlock Text="Only online lookups use it, never playback or scanning. For example http://127.0.0.1:8080 or socks5://127.0.0.1:1080. Leave empty to use the system default." Style="{StaticResource SettingDescription}" TextWrapping="Wrap" Margin="58,6,0,0" />
                 </StackPanel>

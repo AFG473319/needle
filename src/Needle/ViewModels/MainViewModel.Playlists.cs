@@ -110,10 +110,18 @@ namespace Needle.ViewModels
         private void DeletePlaylist(Playlist? playlist)
         {
             if (playlist == null) return;
-            _db.DeletePlaylist(playlist.Id);
-            Playlists.Remove(playlist);
-            SelectedPlaylist = Playlists.FirstOrDefault();
-            RefreshSelectedPlaylistTracks();
+            try
+            {
+                _db.DeletePlaylist(playlist.Id);
+                Playlists.Remove(playlist);
+                SelectedPlaylist = Playlists.FirstOrDefault();
+                RefreshSelectedPlaylistTracks();
+                StatusMessage = $"Deleted playlist \"{playlist.Name}\".";
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = $"Could not delete the playlist: {ex.Message}";
+            }
         }
 
         public void AddTrackToPlaylist(Playlist playlist, Track track)
