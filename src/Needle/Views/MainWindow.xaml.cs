@@ -23,6 +23,8 @@ namespace Needle.Views
         private readonly ImageSource _iconPlay;
         private readonly ImageSource _iconPause;
         private readonly ImageSource _iconNext;
+        private readonly ImageSource _iconHeart;
+        private readonly ImageSource _iconHeartFilled;
         private readonly DispatcherTimer _toastTimer;
         private readonly DispatcherTimer _windowSaveTimer;
         private Rect _normalBounds;
@@ -50,10 +52,13 @@ namespace Needle.Views
             _iconPlay = CreateThumbIcon("I.Play");
             _iconPause = CreateThumbIcon("I.Pause");
             _iconNext = CreateThumbIcon("I.Next");
+            _iconHeart = CreateThumbIcon("I.Heart");
+            _iconHeartFilled = CreateThumbIcon("I.Heart", filled: true);
 
             ThumbPrev.ImageSource = _iconPrev;
             ThumbPlayPause.ImageSource = _iconPlay;
             ThumbNext.ImageSource = _iconNext;
+            ThumbFavorite.ImageSource = _iconHeart;
 
             _vm = new MainViewModel();
             DataContext = _vm;
@@ -130,12 +135,16 @@ namespace Needle.Views
 
             ThumbPlayPause.ImageSource = playing ? _iconPause : _iconPlay;
             ThumbPlayPause.Description = playing ? "Pause" : "Play";
+            var isFavorite = track?.IsFavorite == true;
+            ThumbFavorite.ImageSource = isFavorite ? _iconHeartFilled : _iconHeart;
+            ThumbFavorite.Description = isFavorite ? "Remove from Favorites" : "Add to Favorites";
             TaskbarInfo.Description = track != null
                 ? $"{track.Title} — {track.Artist}"
                 : "Needle";
 
             _tray.UpdateState(track?.Title, playing, _vm.IsMuted);
             _mediaKeys.UpdateMetadata(track, playing);
+            AudioSessionTitleService.SetTitle(track == null ? null : $"{track.Title} — {track.Artist}");
         }
 
         #region Notices
@@ -337,9 +346,10 @@ namespace Needle.Views
         private void ThumbPrev_Click(object? sender, EventArgs e) => _vm.SkipPrevious();
         private void ThumbPlayPause_Click(object? sender, EventArgs e) => _vm.TogglePlayPause();
         private void ThumbNext_Click(object? sender, EventArgs e) => _vm.SkipNext(false);
+        private void ThumbFavorite_Click(object? sender, EventArgs e) => _vm.ToggleCurrentFavoriteCommand.Execute(null);
 
         // The toolbar buttons use the same line icons as the window, drawn in the off-white text colour.
-        private static ImageSource CreateThumbIcon(string geometryKey)
+        private static ImageSource CreateThumbIcon(string geometryKey, bool filled = false)
         {
             var geometry = Application.Current?.TryFindResource(geometryKey) as Geometry ?? Geometry.Empty;
             var brush = new SolidColorBrush(Color.FromRgb(0xF3, 0xEE, 0xE5));
@@ -351,7 +361,9 @@ namespace Needle.Views
             };
 
             var group = new DrawingGroup();
-            group.Children.Add(new GeometryDrawing(brush, pen, geometry));
+            group.Children.Add(filled
+                ? new GeometryDrawing(brush, null, geometry)
+                : new GeometryDrawing(brush, pen, geometry));
 
             // Centre the glyph's bounds in the 16px canvas; the play triangle also shifts by its
             // centroid offset (a sixth of its width) so it sits optically in the middle.
@@ -417,6 +429,15 @@ namespace Needle.Views
                 return;
             }
 
+            // Up/Down adjust volume anywhere outside a list, combo box or focused slider.
+            if (e.Key is Key.Up or Key.Down
+                && Keyboard.FocusedElement is not (ListBoxItem or System.Windows.Controls.Primitives.RangeBase or System.Windows.Controls.ComboBox))
+            {
+                _vm.Volume = Math.Clamp(_vm.Volume + (e.Key == Key.Up ? 0.05 : -0.05), 0, 1);
+                e.Handled = true;
+                return;
+            }
+
             // Arrow keys and Enter belong to a list that has the focus.
             if (Keyboard.FocusedElement is ListBoxItem && e.Key is Key.Left or Key.Right or Key.Enter or Key.Up or Key.Down)
                 return;
@@ -424,7 +445,7 @@ namespace Needle.Views
             // Focused buttons and sliders keep their navigation keys: Space activates
             // the button, arrows adjust the slider instead of seeking. The letter
             // shortcuts (M/S/R) still apply in that state.
-            if (e.Key is Key.Space or Key.Enter or Key.Left or Key.Right or Key.Up or Key.Down
+            if (e.Key is Key.Space or Key.Enter or Key.Left or Key.Right
                     or Key.PageUp or Key.PageDown or Key.Home or Key.End)
             {
                 if (Keyboard.FocusedElement is System.Windows.Controls.Primitives.ButtonBase
@@ -449,6 +470,10 @@ namespace Needle.Views
                     break;
                 case Key.M:
                     _vm.ToggleMute();
+                    e.Handled = true;
+                    break;
+                case Key.F:
+                    _vm.ToggleCurrentFavoriteCommand.Execute(null);
                     e.Handled = true;
                     break;
                 case Key.S:

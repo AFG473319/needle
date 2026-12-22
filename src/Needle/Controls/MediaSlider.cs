@@ -162,9 +162,6 @@ namespace Needle.Controls
             if (IsMouseOver || _dragging || IsKeyboardFocused)
                 dc.DrawEllipse(_thumbBrush, null, new Point(centreX, cy), ThumbRadius, ThumbRadius);
 
-            if (IsKeyboardFocused && IsEnabled)
-                dc.DrawRoundedRectangle(null, new Pen(_fillBrush, 2), new Rect(1.5, 1.5, width - 3, height - 3), 4, 4);
-
             if (!IsEnabled)
                 dc.Pop();
         }

@@ -56,8 +56,13 @@ namespace Needle.ViewModels
                 StatusMessage = $"Could not update Favorites: {ex.Message}";
             }
 
-            if (changed && CurrentPage == NavPage.Favorites)
-                RefreshDisplayedTracks();
+            if (changed)
+            {
+                if (CurrentPage == NavPage.Favorites)
+                    RefreshDisplayedTracks();
+                if (CurrentTrack != null && tracks.Any(t => ReferenceEquals(t, CurrentTrack)))
+                    PlaybackVisualStateChanged?.Invoke(this, EventArgs.Empty);
+            }
         }
 
         private void InsertPlaylistSorted(Playlist playlist)

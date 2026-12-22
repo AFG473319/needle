@@ -207,7 +207,7 @@
                     </Button>
 
                     <Button Style="{StaticResource VolumeButton}" Command="{Binding ToggleMuteCommand}" Margin="2,0,0,0" />
-                    <c:MediaSlider Width="88" Height="24" Minimum="0" Maximum="1" SmallChange="0.02" LargeChange="0.1" Value="{Binding Volume, Mode=TwoWay, Delay=60}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <c:MediaSlider Width="88" Height="24" Minimum="0" Maximum="1" SmallChange="0.05" LargeChange="0.1" Value="{Binding Volume, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,6,0" />
                     <Button Command="{Binding ToggleNowPlayingCommand}">
                         <Button.Style>
                             <Style TargetType="{x:Type Button}" BasedOn="{StaticResource IconButton}">

@@ -22,6 +22,7 @@
                     <ThumbButtonInfo x:Name="ThumbPrev" Description="Previous" Click="ThumbPrev_Click" />
                     <ThumbButtonInfo x:Name="ThumbPlayPause" Description="Play" Click="ThumbPlayPause_Click" />
                     <ThumbButtonInfo x:Name="ThumbNext" Description="Next" Click="ThumbNext_Click" />
+                        <ThumbButtonInfo x:Name="ThumbFavorite" Description="Favorite" Click="ThumbFavorite_Click" />
                 </ThumbButtonInfoCollection>
             </TaskbarItemInfo.ThumbButtonInfos>
         </TaskbarItemInfo>
