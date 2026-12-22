@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.3
+
+- Fixed downloads failing with "WinError 448: untrusted mount point" on machines whose PATH contains a junction (for example a driver tool folder): yt-dlp now gets a sanitized PATH with junction/symlink entries removed and the registry PATH merged in, so deno/ffmpeg installed since logon are still found.
+
 ## 1.2.2
 
 - Bundled the single-file yt-dlp.exe with both the portable build and the installer, so the Download page works with no separate install and no large dependency downloads (no FFmpeg or Deno needed; ready-made audio files are fetched without merging or converting). Downloads are rate-limited to 20 MB/s, and the help text no longer suggests winget.
