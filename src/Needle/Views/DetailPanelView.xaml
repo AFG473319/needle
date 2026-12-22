@@ -85,7 +85,8 @@
                         </Grid>
                         <ListView x:Name="PanelQueueList" Grid.Row="1" ItemsSource="{Binding QueueTracks}" ItemTemplate="{StaticResource QueueRowTemplate}"
                                   Height="184" SelectionMode="Single" BorderThickness="0" Background="Transparent" VirtualizingPanel.ScrollUnit="Pixel"
-                                  MouseDoubleClick="PanelQueueList_MouseDoubleClick" ContextMenuOpening="PanelQueueList_ContextMenuOpening"
+                                  PreviewMouseLeftButtonDown="PanelQueueList_PreviewMouseLeftButtonDown"
+                                   MouseDoubleClick="PanelQueueList_MouseDoubleClick" ContextMenuOpening="PanelQueueList_ContextMenuOpening"
                                   Visibility="{Binding HasQueueItems, Converter={StaticResource BoolToVis}}" />
                         <TextBlock Grid.Row="1" Text="Nothing queued. Right-click any track and choose Play next or Add to queue."
                                    Style="{StaticResource EmptyHint}" TextWrapping="Wrap" Margin="2,6,6,0"

@@ -36,15 +36,15 @@ namespace Needle.Services
             _artwork = artwork;
         }
 
-        public async Task<(int Added, int Updated, int Removed, bool Complete)> ScanFolderAsync(string rootFolder, CancellationToken cancellationToken = default)
+        public async Task<(int Added, int Updated, int Removed, bool Complete, Dictionary<string, string> AdoptedPaths)> ScanFolderAsync(string rootFolder, CancellationToken cancellationToken = default)
         {
             if (_disposed)
-                return (0, 0, 0, true);
+                return (0, 0, 0, true, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
             if (string.IsNullOrWhiteSpace(rootFolder) || !Directory.Exists(rootFolder))
-                return (0, 0, 0, true);
+                return (0, 0, 0, true, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
 
             if (Interlocked.Exchange(ref _scanning, 1) == 1)
-                return (0, 0, 0, true);
+                return (0, 0, 0, true, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
 
             try
             {
@@ -115,6 +115,7 @@ namespace Needle.Services
                         _db.UpsertTracks(toUpsert);
 
                     var removedCount = 0;
+                    var adoptedPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                     if (complete)
                     {
                         var rootPrefix = Path.GetFullPath(rootFolder).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
@@ -124,7 +125,7 @@ namespace Needle.Services
 
                         if (removedPaths.Count > 0)
                         {
-                            _db.AdoptRenamedTracks(removedPaths);
+                            adoptedPaths = _db.AdoptRenamedTracks(removedPaths);
                             _db.DeleteTracksByPaths(removedPaths);
                         }
                         removedCount = removedPaths.Count;
@@ -133,7 +134,7 @@ namespace Needle.Services
                     if (refreshIds && complete)
                         _db.SetSettingValue(backfillKey, "1");
 
-                    return (added, updated, removedCount, complete);
+                    return (added, updated, removedCount, complete, adoptedPaths);
                 }, cancellationToken);
             }
             finally

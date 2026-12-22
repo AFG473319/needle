@@ -264,9 +264,7 @@
                 <TextBlock Text="{Binding Artist}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0" />
             </StackPanel>
             <Button x:Name="Remove" Grid.Column="2" Style="{StaticResource IconButton}" Width="26" Height="26" Padding="0" Visibility="Hidden"
-                    Tag="{StaticResource I.Close}" ToolTip="Remove from queue"
-                    Command="{Binding DataContext.RemoveFromQueueCommand, RelativeSource={RelativeSource AncestorType=ListView}}"
-                    CommandParameter="{Binding}" />
+                    Tag="{StaticResource I.Close}" ToolTip="Remove from queue" />
         </Grid>
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">

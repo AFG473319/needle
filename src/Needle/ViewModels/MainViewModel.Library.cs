@@ -181,7 +181,7 @@ namespace Needle.ViewModels
             {
                 var path = chosen.TryGetValue(artist.Artist, out var p) && File.Exists(p) ? p : null;
                 var covers = path == null
-                    ? _allTracks.Where(t => t.Artist.Equals(artist.Artist, StringComparison.OrdinalIgnoreCase))
+                    ? _allTracks.Where(t => ArtistNames.Split(t.Artist).Contains(artist.Artist, StringComparer.OrdinalIgnoreCase))
                                 .Select(t => t.ArtworkPath).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
                     : new List<string?> { path };
                 return (artist, covers);
@@ -241,7 +241,7 @@ namespace Needle.ViewModels
             OnPropertyChanged(nameof(PageArtwork));
         }
 
-        private void ReloadFromDatabase()
+        private void ReloadFromDatabase(Dictionary<string, string>? adoptedPaths = null)
         {
             _allTracks.Clear();
             var tracks = _db.GetAllTracks();
@@ -257,20 +257,33 @@ namespace Needle.ViewModels
             RefreshDisplayedTracks();
             RefreshHome();
             QueueArtworkWarmup();
-            ReconcileQueueAndPlaylistAfterReload();
+            ReconcileQueueAndPlaylistAfterReload(adoptedPaths);
         }
 
         /// <summary>
         /// A rescan rebuilds every Track as a new instance, so the queue and the open playlist
         /// (which hold their own references) can be left pointing at stale, possibly deleted,
-        /// entries. Drop what no longer exists and swap survivors for the fresh instances, the
+        /// entries. Re-point rows adopted during the scan (a file renamed in Explorer), drop
+        /// what genuinely no longer exists, and swap survivors for the fresh instances — the
         /// same reconciliation RestoreQueueState already does on startup.
         /// </summary>
-        private void ReconcileQueueAndPlaylistAfterReload()
+        private void ReconcileQueueAndPlaylistAfterReload(Dictionary<string, string>? adoptedPaths = null)
         {
             var byPath = new Dictionary<string, Track>(StringComparer.OrdinalIgnoreCase);
             foreach (var t in _allTracks)
                 byPath.TryAdd(t.FilePath, t);
+
+            if (adoptedPaths is { Count: > 0 })
+            {
+                var remapped = new Dictionary<string, string>(adoptedPaths, StringComparer.OrdinalIgnoreCase);
+                _queue.RemapTrackPaths(remapped, byPath);
+                if (CurrentTrack != null
+                    && remapped.TryGetValue(CurrentTrack.FilePath, out var adoptedCurrent)
+                    && byPath.TryGetValue(adoptedCurrent, out var adoptedTrack))
+                {
+                    CurrentTrack = adoptedTrack;
+                }
+            }
 
             var staleQueueIndices = new List<int>();
             for (var i = 0; i < _queue.Items.Count; i++)
@@ -293,6 +306,8 @@ namespace Needle.ViewModels
             {
                 CurrentTrack = currentFresh;
             }
+            NotifyCurrentTrackChanged();
+            MarkPlayingTrack(CurrentTrack);
 
             if (SelectedPlaylist != null)
                 RefreshSelectedPlaylistTracks();
@@ -349,6 +364,11 @@ namespace Needle.ViewModels
             var selectedAlbumKey = SelectedAlbum?.Album;
             var selectedArtistKey = SelectedArtist?.Artist;
             var selectedFolderKey = SelectedFolder?.FolderPath;
+            // Keep track of the selected groups' files so editing an album or artist name
+            // follows the renamed group instead of kicking the user back to the grid.
+            var selectedAlbumPaths = SelectedAlbum?.Tracks.Select(t => t.FilePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var selectedArtistPaths = SelectedArtist?.Tracks.Select(t => t.FilePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var selectedFolderPaths = SelectedFolder?.Tracks.Select(t => t.FilePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
             Albums.Clear();
             foreach (var g in _allTracks
@@ -406,11 +426,14 @@ namespace Needle.ViewModels
             // An open album/artist/folder page must follow the rebuilt group instances,
             // otherwise it keeps showing the orphaned pre-rescan tracks and artwork.
             if (selectedAlbumKey != null)
-                SelectedAlbum = Albums.FirstOrDefault(a => string.Equals(a.Album, selectedAlbumKey, StringComparison.OrdinalIgnoreCase));
+                SelectedAlbum = Albums.FirstOrDefault(a => string.Equals(a.Album, selectedAlbumKey, StringComparison.OrdinalIgnoreCase))
+                    ?? Albums.FirstOrDefault(a => a.Tracks.Any(t => selectedAlbumPaths!.Contains(t.FilePath)));
             if (selectedArtistKey != null)
-                SelectedArtist = Artists.FirstOrDefault(a => string.Equals(a.Artist, selectedArtistKey, StringComparison.OrdinalIgnoreCase));
+                SelectedArtist = Artists.FirstOrDefault(a => string.Equals(a.Artist, selectedArtistKey, StringComparison.OrdinalIgnoreCase))
+                    ?? Artists.FirstOrDefault(a => a.Tracks.Any(t => selectedArtistPaths!.Contains(t.FilePath)));
             if (selectedFolderKey != null)
-                SelectedFolder = Folders.FirstOrDefault(f => string.Equals(f.FolderPath, selectedFolderKey, StringComparison.OrdinalIgnoreCase));
+                SelectedFolder = Folders.FirstOrDefault(f => string.Equals(f.FolderPath, selectedFolderKey, StringComparison.OrdinalIgnoreCase))
+                    ?? Folders.FirstOrDefault(f => f.Tracks.Any(t => selectedFolderPaths!.Contains(t.FilePath)));
             if (selectedAlbumKey != null || selectedArtistKey != null || selectedFolderKey != null)
                 RefreshDisplayedTracks();
 
@@ -578,6 +601,8 @@ namespace Needle.ViewModels
             }
         }
 
+        private bool _rescanRequestedDuringScan;
+
         public async Task RescanLibraryAsync()
         {
             if (string.IsNullOrWhiteSpace(MusicFolder) || !Directory.Exists(MusicFolder))
@@ -586,14 +611,19 @@ namespace Needle.ViewModels
                 return;
             }
 
-            if (IsScanning) return;
+            if (IsScanning)
+            {
+                _rescanRequestedDuringScan = true;
+                return;
+            }
             IsScanning = true;
+            _rescanRequestedDuringScan = false;
             StatusMessage = "Scanning music folder...";
 
             try
             {
-                var (added, updated, removed, complete) = await _scanner.ScanFolderAsync(MusicFolder);
-                ReloadFromDatabase();
+                var (added, updated, removed, complete, adoptedPaths) = await _scanner.ScanFolderAsync(MusicFolder);
+                ReloadFromDatabase(adoptedPaths);
                 RefreshPlaylists();
                 StatusMessage = $"Scan complete · {added} added, {updated} updated, {removed} removed"
                     + (complete ? string.Empty : " · some folders could not be read and were left untouched");
@@ -605,6 +635,12 @@ namespace Needle.ViewModels
             finally
             {
                 IsScanning = false;
+                // A file changed while this scan ran must not be silently lost: run one more pass.
+                if (_rescanRequestedDuringScan)
+                {
+                    _rescanRequestedDuringScan = false;
+                    SafeBeginInvoke(() => _ = RescanLibraryAsync());
+                }
             }
         }
 
@@ -615,7 +651,11 @@ namespace Needle.ViewModels
             {
                 Application.Current?.Dispatcher.BeginInvoke(new Action(async () =>
                 {
-                    if (!IsScanning && !string.IsNullOrWhiteSpace(MusicFolder))
+                    if (string.IsNullOrWhiteSpace(MusicFolder))
+                        return;
+                    if (IsScanning)
+                        _rescanRequestedDuringScan = true;
+                    else
                         await RescanLibraryAsync();
                 }));
             }

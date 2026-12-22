@@ -65,14 +65,16 @@ namespace Needle.Views
             return menu;
         }
 
-        public static ContextMenu QueueMenu(MainViewModel vm, IReadOnlyList<Track> tracks, Track anchor, IList? items = null)
+        public static ContextMenu QueueMenu(MainViewModel vm, IReadOnlyList<Track> tracks, Track anchor, ListView? listView = null, int clickedIndex = -1)
         {
             var one = tracks.Count == 1;
             var menu = new ContextMenu();
 
-            // Resolve real positions from the list so the action hits the clicked row even if
-            // the same Track object was queued more than once.
-            var anchorIndex = items?.IndexOf(anchor) ?? -1;
+            // Use the clicked row's real position, never IndexOf(track): the same Track instance
+            // can be queued at several positions, and IndexOf always finds the first one.
+            var anchorIndex = listView != null && clickedIndex >= 0 && clickedIndex < listView.Items.Count
+                ? clickedIndex
+                : -1;
             if (anchorIndex >= 0)
                 menu.Items.Add(Item("Play now", "I.Play", () => vm.PlayQueueTrackAt(anchorIndex)));
             else
@@ -92,7 +94,7 @@ namespace Needle.Views
                 }
             }
 
-            var indices = items == null ? null : tracks.Select(t => items.IndexOf(t)).Where(i => i >= 0).ToList();
+            var indices = listView == null ? null : SelectedQueueIndices(listView, tracks);
             var label = one ? "Remove from queue" : $"Remove {tracks.Count} tracks from queue";
             if (indices is { Count: > 0 })
                 menu.Items.Add(Item(label, "I.Minus", () => vm.RemoveQueueTracksAt(indices)));
@@ -102,6 +104,47 @@ namespace Needle.Views
             menu.Items.Add(new Separator());
             menu.Items.Add(Item("Clear queue", "I.Trash", () => vm.ClearQueueCommand.Execute(null)));
             return menu;
+        }
+
+        /// <summary>Consumes one occurrence per selected Track as it walks the rows, so selecting
+        /// both copies of a duplicated song removes both rather than the first one twice.</summary>
+        private static List<int> SelectedQueueIndices(ListView list, IReadOnlyList<Track> selected)
+        {
+            var remaining = new Dictionary<Track, int>(ReferenceEqualityComparer.Instance);
+            foreach (var t in selected)
+            {
+                if (t != null)
+                    remaining[t] = remaining.GetValueOrDefault(t) + 1;
+            }
+            var indices = new List<int>();
+            for (var i = 0; i < list.Items.Count; i++)
+            {
+                if (list.Items[i] is not Track t || !remaining.TryGetValue(t, out var count) || count <= 0)
+                    continue;
+                indices.Add(i);
+                remaining[t] = count - 1;
+            }
+            return indices;
+        }
+
+        /// <summary>Handles the ✕ button in a queue row using its real row index, so removing one
+        /// of two copies of the same song removes the one that was clicked.</summary>
+        public static bool TryRemoveQueueRow(DependencyObject? source, ListView list, MainViewModel vm)
+        {
+            var button = FindAncestor<Button>(source);
+            if (button == null || button.Name != "Remove")
+                return false;
+
+            var container = FindAncestor<ListViewItem>(button);
+            if (container == null || !ReferenceEquals(ItemsControl.ItemsControlFromItemContainer(container), list))
+                return false;
+
+            var index = list.ItemContainerGenerator.IndexFromContainer(container);
+            if (index < 0)
+                return false;
+
+            vm.RemoveQueueTracksAt(new[] { index });
+            return true;
         }
 
         /// <summary>Submenu listing every playlist, or the way to make the first one.</summary>

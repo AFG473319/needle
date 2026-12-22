@@ -72,18 +72,27 @@ namespace Needle.Views
 
         private void PanelQueueList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
-            if (Vm is MainViewModel vm
-                && AppMenus.FindAncestor<ListViewItem>(e.OriginalSource as DependencyObject)?.DataContext is Track track)
-            {
+            var container = AppMenus.FindAncestor<ListViewItem>(e.OriginalSource as DependencyObject);
+            if (container?.DataContext is not Track)
+                return;
+
+            e.Handled = true;
+            var index = PanelQueueList.ItemContainerGenerator.IndexFromContainer(container);
+            if (index >= 0)
+                Vm?.PlayQueueTrackAt(index);
+        }
+
+        private void PanelQueueList_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (Vm is MainViewModel vm && AppMenus.TryRemoveQueueRow(e.OriginalSource as DependencyObject, PanelQueueList, vm))
                 e.Handled = true;
-                vm.PlayQueueTrackAt(PanelQueueList.Items.IndexOf(track));
-            }
         }
 
         private void PanelQueueList_ContextMenuOpening(object sender, ContextMenuEventArgs e)
         {
             e.Handled = true;
-            if (AppMenus.FindAncestor<ListViewItem>(e.OriginalSource as DependencyObject)?.DataContext is not Track track)
+            var container = AppMenus.FindAncestor<ListViewItem>(e.OriginalSource as DependencyObject);
+            if (container?.DataContext is not Track track)
                 return;
 
             var tracks = PanelQueueList.SelectedItems.Cast<Track>().ToList();
@@ -92,7 +101,8 @@ namespace Needle.Views
 
             if (Vm is not MainViewModel vm)
                 return;
-            var menu = AppMenus.QueueMenu(vm, tracks, track, PanelQueueList.Items);
+            var clickedIndex = PanelQueueList.ItemContainerGenerator.IndexFromContainer(container);
+            var menu = AppMenus.QueueMenu(vm, tracks, track, PanelQueueList, clickedIndex);
             menu.PlacementTarget = PanelQueueList;
             menu.IsOpen = true;
         }

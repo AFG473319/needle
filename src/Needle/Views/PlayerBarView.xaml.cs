@@ -95,10 +95,17 @@ namespace Needle.Views
                 Vm?.PlayQueueTrackAt(index);
         }
 
+        private void QueueList_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (Vm is MainViewModel vm && AppMenus.TryRemoveQueueRow(e.OriginalSource as DependencyObject, QueueList, vm))
+                e.Handled = true;
+        }
+
         private void QueueList_ContextMenuOpening(object sender, ContextMenuEventArgs e)
         {
             e.Handled = true;
-            if (AppMenus.FindAncestor<ListViewItem>(e.OriginalSource as DependencyObject)?.DataContext is not Track track)
+            var container = AppMenus.FindAncestor<ListViewItem>(e.OriginalSource as DependencyObject);
+            if (container?.DataContext is not Track track)
                 return;
 
             var tracks = QueueList.SelectedItems.Cast<Track>().ToList();
@@ -107,7 +114,8 @@ namespace Needle.Views
 
             if (Vm is not MainViewModel vm)
                 return;
-            var menu = AppMenus.QueueMenu(vm, tracks, track, QueueList.Items);
+            var clickedIndex = QueueList.ItemContainerGenerator.IndexFromContainer(container);
+            var menu = AppMenus.QueueMenu(vm, tracks, track, QueueList, clickedIndex);
             menu.PlacementTarget = QueueList;
             menu.IsOpen = true;
         }

@@ -258,7 +258,7 @@ namespace Needle.Services
 
         public Track? Previous()
         {
-            if (_items.Count == 0) return null;
+            if (_items.Count == 0 || _currentIndex < 0) return null;
 
             if (_isShuffle)
             {
@@ -303,6 +303,18 @@ namespace Needle.Services
             for (var i = 0; i < _items.Count; i++)
             {
                 if (byPath.TryGetValue(_items[i].FilePath, out var fresh))
+                    _items[i] = fresh;
+            }
+        }
+
+        /// <summary>Re-points queued items whose file was adopted to a new path by a rename,
+        /// before any stale-entry removal can treat them as deleted.</summary>
+        public void RemapTrackPaths(IReadOnlyDictionary<string, string> oldToNew, IReadOnlyDictionary<string, Track> byPath)
+        {
+            for (var i = 0; i < _items.Count; i++)
+            {
+                if (oldToNew.TryGetValue(_items[i].FilePath, out var newPath)
+                    && byPath.TryGetValue(newPath, out var fresh))
                     _items[i] = fresh;
             }
         }
