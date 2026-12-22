@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1
+
+- Fixed a startup crash: the download progress bar's two-way binding targeted a read-only property, so showing the window threw. The library database was never damaged; the error dialog also no longer blames the database for unrelated startup failures.
+
 ## 1.2.0
 
 - Added a Download page: search YouTube or paste a link from YouTube Music, SoundCloud or any other site yt-dlp supports, and save the audio into a chosen folder. Downloads run only when you press the button, through a locally installed yt-dlp (next to Needle.exe, in %LocalAppData%\Needle\tools, or on the PATH); files saved inside the music folder join the library automatically, with title and artist filled in from the search result.

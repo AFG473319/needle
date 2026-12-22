@@ -2,7 +2,7 @@
 ; Build with installer\build-installer.ps1, which publishes the app first.
 
 #define MyAppName "Needle"
-#define MyAppVersion "1.2.0"
+#define MyAppVersion "1.2.1"
 #define MyAppExeName "Needle.exe"
 
 [Setup]
