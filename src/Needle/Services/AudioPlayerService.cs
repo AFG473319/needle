@@ -23,6 +23,17 @@ namespace Needle.Services
 
         public string? CurrentFilePath => _currentFilePath;
 
+        /// <summary>Updates the path reported with the end callback when the loaded file is
+        /// renamed or moved on disk; the open decoder keeps playing the same file.</summary>
+        public void UpdateCurrentFilePath(string newPath)
+        {
+            lock (_lock)
+            {
+                if (_reader != null && !string.IsNullOrWhiteSpace(newPath))
+                    _currentFilePath = newPath;
+            }
+        }
+
         public bool IsPlaying
         {
             get

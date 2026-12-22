@@ -61,6 +61,16 @@ namespace Needle.Services
             _lastTickUtc = null;
         }
 
+        /// <summary>Re-points the active listen at the fresh Track instance created by a rescan,
+        /// preserving the accumulated listening time so one play is not split or counted twice.</summary>
+        public void UpdateActiveTrack(Track track)
+        {
+            if (_activeTrack == null || !string.Equals(_activeTrack.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase))
+                return;
+            _activeTrack = track;
+            _lastTickUtc = null;
+        }
+
         public void ResumeTrack(Track track)
         {
             if (_activeTrack != null && !_logged && ReferenceEquals(_activeTrack, track))

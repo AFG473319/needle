@@ -307,7 +307,11 @@ namespace Needle.ViewModels
             if (CurrentTrack != null && byPath.TryGetValue(CurrentTrack.FilePath, out var currentFresh)
                 && !ReferenceEquals(currentFresh, CurrentTrack))
             {
+                var previousPath = CurrentTrack.FilePath;
                 CurrentTrack = currentFresh;
+                _history.UpdateActiveTrack(currentFresh);
+                if (!string.Equals(previousPath, currentFresh.FilePath, StringComparison.OrdinalIgnoreCase))
+                    _player.UpdateCurrentFilePath(currentFresh.FilePath);
             }
             NotifyCurrentTrackChanged();
             MarkPlayingTrack(CurrentTrack);

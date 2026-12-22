@@ -1557,7 +1557,8 @@ ORDER BY pt.position ASC;";
             return list;
         }
 
-        public void AddTrackToPlaylist(long playlistId, long trackId)
+        /// <summary>Adds a track to a playlist; returns false when it was already present or missing.</summary>
+        public bool AddTrackToPlaylist(long playlistId, long trackId)
         {
             lock (_lock)
             {
@@ -1567,7 +1568,7 @@ ORDER BY pt.position ASC;";
                     exists.CommandText = "SELECT 1 FROM tracks WHERE id = $tid;";
                     exists.Parameters.AddWithValue("$tid", trackId);
                     if (exists.ExecuteScalar() == null)
-                        return;
+                        return false;
                 }
 
                 using var cmd = conn.CreateCommand();
@@ -1580,7 +1581,7 @@ VALUES (
 );";
                 cmd.Parameters.AddWithValue("$pid", playlistId);
                 cmd.Parameters.AddWithValue("$tid", trackId);
-                cmd.ExecuteNonQuery();
+                return cmd.ExecuteNonQuery() > 0;
             }
         }
 

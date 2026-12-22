@@ -239,7 +239,7 @@ namespace Needle.ViewModels
         private void PlayTrackFromContext(Track? track)
         {
             if (track == null) return;
-            var context = CurrentPage == NavPage.Playlists && SelectedPlaylist != null
+            var context = CurrentPage == NavPage.Playlists && SelectedPlaylist != null && !IsSearching
                 ? PlaylistTracks.ToList()
                 : DisplayedTracks.ToList();
 
@@ -1079,14 +1079,17 @@ namespace Needle.ViewModels
         private void OnPlayerTrackEnded(object? sender, string endedPath)
         {
             var stopGeneration = _stopGeneration;
+            var loadGeneration = _trackLoadGeneration;
             SafeBeginInvoke(() =>
             {
-                if (stopGeneration != _stopGeneration || !IsPlaying)
+                if (stopGeneration != _stopGeneration || loadGeneration != _trackLoadGeneration || !IsPlaying)
                     return;
                 if (CurrentTrack == null)
                     return;
-                // Drop stale callbacks for a track that is no longer current.
+                // Drop callbacks for a file other than the loaded one, but allow the old path
+                // when the file was renamed mid-playback (the open decoder is the same file).
                 if (!string.IsNullOrEmpty(endedPath)
+                    && !string.Equals(_player.CurrentFilePath, CurrentTrack.FilePath, StringComparison.OrdinalIgnoreCase)
                     && !string.Equals(endedPath, CurrentTrack.FilePath, StringComparison.OrdinalIgnoreCase))
                     return;
                 var elapsed = Environment.TickCount64 - _lastLoadTick;

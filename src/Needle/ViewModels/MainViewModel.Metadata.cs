@@ -186,6 +186,8 @@ namespace Needle.ViewModels
         {
             _pendingCover = null;
             if (result == null) return;
+            if (result.Reset)
+                cover = null;
 
             var wrote = 0;
             var failed = 0;
@@ -201,7 +203,18 @@ namespace Needle.ViewModels
                     if (result.Reset) _db.SaveOverride(t.FilePath, null);
                     else
                     {
-                        var updated = new DatabaseService.Override(result.Title ?? tags.Title, result.Artist ?? tags.Artist, result.Album ?? tags.Album);
+                        // An empty box means "no value", not an override that blanks the row:
+                        // fall back to the file name / unknown labels instead of storing "".
+                        var title = result.Title;
+                        if (title != null && string.IsNullOrWhiteSpace(title))
+                            title = string.IsNullOrWhiteSpace(Path2.GetFileNameWithoutExtension(t.FilePath)) ? "Unknown Title" : Path2.GetFileNameWithoutExtension(t.FilePath);
+                        var artist = result.Artist;
+                        if (artist != null && string.IsNullOrWhiteSpace(artist))
+                            artist = "Unknown Artist";
+                        var album = result.Album;
+                        if (album != null && string.IsNullOrWhiteSpace(album))
+                            album = "Unknown Album";
+                        var updated = new DatabaseService.Override(title ?? tags.Title, artist ?? tags.Artist, album ?? tags.Album);
                         _db.SaveOverride(t.FilePath, updated);
                         if (result.WriteToFiles)
                         {
@@ -406,7 +419,9 @@ namespace Needle.ViewModels
                 {
                     // The lookup can run for minutes while the user edits tags or a rescan
                     // replaces Track instances; always write from the live library copy.
-                    var live = _allTracks.FirstOrDefault(x => string.Equals(x.FilePath, t.FilePath, StringComparison.OrdinalIgnoreCase)) ?? t;
+                    var live = _allTracks.FirstOrDefault(x => string.Equals(x.FilePath, t.FilePath, StringComparison.OrdinalIgnoreCase));
+                    if (live == null)
+                        continue;
                     var artist = IsMissing(live.Artist) ? release.Artist : live.Artist;
                     try { _db.SaveOverride(live.FilePath, new DatabaseService.Override(live.Title, artist, release.Title)); }
                     catch { continue; }
