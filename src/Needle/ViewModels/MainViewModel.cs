@@ -186,6 +186,7 @@ namespace Needle.ViewModels
             ShufflePlayDisplayedCommand = new RelayCommand(() => PlayList(DisplayedTracks.ToList(), 0, shuffle: true));
             OpenAlbumCommand = new RelayCommand<AlbumGroup?>(g =>
             {
+                ClearSearchForNavigation();
                 SelectedAlbum = g;
                 CurrentPage = NavPage.Albums;
                 RefreshDisplayedTracks();
@@ -193,12 +194,14 @@ namespace Needle.ViewModels
             PlayAlbumCommand = new RelayCommand<AlbumGroup?>(g => { if (g != null) PlayList(g.Tracks, 0, shuffle: false); });
             OpenArtistCommand = new RelayCommand<ArtistGroup?>(g =>
             {
+                ClearSearchForNavigation();
                 SelectedArtist = g;
                 CurrentPage = NavPage.Artists;
                 RefreshDisplayedTracks();
             });
             OpenFolderCommand = new RelayCommand<FolderGroup?>(g =>
             {
+                ClearSearchForNavigation();
                 SelectedFolder = g;
                 CurrentPage = NavPage.Folders;
                 RefreshDisplayedTracks();
@@ -241,6 +244,7 @@ namespace Needle.ViewModels
             OpenPlaylistCommand = new RelayCommand<Playlist?>(p =>
             {
                 if (p == null) return;
+                ClearSearchForNavigation();
                 SelectedPlaylist = p;
                 CurrentPage = NavPage.Playlists;
             });

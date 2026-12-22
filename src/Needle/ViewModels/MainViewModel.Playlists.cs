@@ -60,6 +60,15 @@ namespace Needle.ViewModels
                 RefreshDisplayedTracks();
         }
 
+        private void InsertPlaylistSorted(Playlist playlist)
+        {
+            var index = 0;
+            while (index < Playlists.Count
+                && string.Compare(Playlists[index].Name, playlist.Name, StringComparison.OrdinalIgnoreCase) < 0)
+                index++;
+            Playlists.Insert(index, playlist);
+        }
+
         private void RefreshPlaylists()
         {
             var keepId = SelectedPlaylist?.Id;
@@ -100,7 +109,7 @@ namespace Needle.ViewModels
             Playlist created;
             try { created = _db.CreatePlaylist(name.Trim()); }
             catch (Exception ex) { StatusMessage = $"Could not create the playlist: {ex.Message}"; return; }
-            Playlists.Add(created);
+            InsertPlaylistSorted(created);
             SelectedPlaylist = created;
             StatusMessage = $"Created playlist \"{created.Name}\".";
         }
@@ -115,6 +124,8 @@ namespace Needle.ViewModels
             {
                 _db.RenamePlaylist(playlist.Id, name.Trim());
                 playlist.Name = name.Trim();
+                Playlists.Remove(playlist);
+                InsertPlaylistSorted(playlist);
                 OnPropertyChanged(nameof(PageTitle));
             }
             catch (Exception ex)
@@ -223,12 +234,8 @@ namespace Needle.ViewModels
             try
             {
                 _db.ReplacePlaylistOrder(SelectedPlaylist.Id, PlaylistTracks.Select(t => t.Id).ToList());
-                // The page binds to DisplayedTracks, a separate snapshot of PlaylistTracks.
-                var shownIdx = DisplayedTracks.IndexOf(track);
-                if (shownIdx >= 0 && target >= 0 && target < DisplayedTracks.Count)
-                    DisplayedTracks.Move(shownIdx, target);
-                else
-                    RefreshDisplayedTracks();
+                // Rebuild the displayed snapshot: a plain Move leaves row-number bindings stale.
+                RefreshDisplayedTracks();
             }
             catch
             {

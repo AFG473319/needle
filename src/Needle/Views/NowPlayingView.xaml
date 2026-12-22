@@ -10,7 +10,9 @@
         <Grid Margin="24,14,48,30">
             <Button Style="{StaticResource IconButton}" Tag="{StaticResource I.ChevronDown}" ToolTip="Back (Esc)" AutomationProperties.Name="Close Now Playing" Command="{Binding ToggleNowPlayingCommand}"
                     HorizontalAlignment="Left" VerticalAlignment="Top" />
-            <Grid VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="1000" Margin="40,40,40,0">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <Grid MinHeight="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}"
+                      VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="1000" Margin="40,40,40,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" MinWidth="320" />
@@ -69,7 +71,8 @@
                         <Button Content="{Binding FetchLyricsText}" Command="{Binding FetchLyricsCommand}" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,12,0,0" />
                     </StackPanel>
                 </StackPanel>
-            </Grid>
+                </Grid>
+            </ScrollViewer>
         </Grid>
     </Grid>
 

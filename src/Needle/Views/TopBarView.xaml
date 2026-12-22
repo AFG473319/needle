@@ -12,10 +12,13 @@
                 <ControlTemplate TargetType="{x:Type ProgressBar}">
                     <Grid ClipToBounds="True" Background="{StaticResource BgActive}">
                         <Border x:Name="PART_Track" Background="{StaticResource BgActive}" />
-                        <Border x:Name="PART_Indicator" Width="150" HorizontalAlignment="Left" Background="{StaticResource Accent}">
-                            <Border.RenderTransform>
-                                <TranslateTransform />
-                            </Border.RenderTransform>
+                        <Border x:Name="PART_Indicator">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                    <GradientStop x:Name="SweepHead" Color="{StaticResource AccentColor}" Offset="0" />
+                                    <GradientStop x:Name="SweepTail" Color="#00E6A23C" Offset="0.15" />
+                                </LinearGradientBrush>
+                            </Border.Background>
                         </Border>
                     </Grid>
                     <ControlTemplate.Triggers>
@@ -23,9 +26,10 @@
                             <Trigger.EnterActions>
                                 <BeginStoryboard>
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="PART_Indicator"
-                                                         Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)"
-                                                         From="-150" To="1700" Duration="0:0:1.5" RepeatBehavior="Forever" />
+                                        <DoubleAnimation Storyboard.TargetName="SweepHead" Storyboard.TargetProperty="Offset"
+                                                         From="-0.15" To="1.0" Duration="0:0:1.5" RepeatBehavior="Forever" />
+                                        <DoubleAnimation Storyboard.TargetName="SweepTail" Storyboard.TargetProperty="Offset"
+                                                         From="0" To="1.15" Duration="0:0:1.5" RepeatBehavior="Forever" />
                                     </Storyboard>
                                 </BeginStoryboard>
                             </Trigger.EnterActions>

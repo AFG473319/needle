@@ -276,6 +276,17 @@ namespace Needle.ViewModels
         };
 
 
+        /// <summary>Clears an active search before navigating to a concrete page, so the search
+        /// overlay cannot mask the target (see UpdatePageState).</summary>
+        private void ClearSearchForNavigation()
+        {
+            if (_searchQuery.Length == 0)
+                return;
+            _searchQuery = string.Empty;
+            OnPropertyChanged(nameof(SearchQuery));
+            OnPropertyChanged(nameof(IsSearching));
+        }
+
         private void NavigateTo(object? param)
         {
             var target = param switch
@@ -380,7 +391,7 @@ namespace Needle.ViewModels
             ShowSettings = !searching && CurrentPage == NavPage.Settings;
             ShowNowPlaying = nowPlaying;
 
-            var browsing = ShowHome || ShowListPage || ShowAlbumsGrid || ShowArtistsGrid || ShowFoldersGrid || ShowPlaylistsHome;
+            var browsing = !searching && (ShowHome || ShowListPage || ShowAlbumsGrid || ShowArtistsGrid || ShowFoldersGrid || ShowPlaylistsHome);
             ShowWelcome = browsing && !HasMusicFolder;
             ShowLibraryEmpty = browsing && HasMusicFolder && IsLibraryEmpty && !IsScanning;
             ShowSearchTools = !ShowWelcome && !ShowLibraryEmpty && !nowPlaying && !ShowSettings && !ShowWrapped;
