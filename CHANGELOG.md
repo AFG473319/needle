@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.3
+
+- Made Left/Right seek ±5 seconds consistently regardless of whether a transport button, list row or the seek slider has focus; the seek slider's arrow step now matches the shortcut.
+
 ## 1.1.2
 
 - Fixed rename adoption when a file is also retagged, including a column mismatch in the similarity fallback and loss of album-only/artist-only overrides and online cover art.

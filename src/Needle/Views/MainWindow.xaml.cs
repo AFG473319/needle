@@ -433,6 +433,16 @@ namespace Needle.Views
                 return;
             }
 
+            // Left/Right seek 5 seconds even when a button or list row has focus; only a
+            // focused slider keeps the arrows for itself (seek slider uses the same 5 s step).
+            if (e.Key is Key.Left or Key.Right
+                && Keyboard.FocusedElement is not (System.Windows.Controls.Primitives.RangeBase or System.Windows.Controls.ComboBox))
+            {
+                _vm.SeekBy(e.Key == Key.Right ? 5 : -5);
+                e.Handled = true;
+                return;
+            }
+
             // Up/Down adjust volume anywhere outside a list, combo box or focused slider.
             if (e.Key is Key.Up or Key.Down
                 && Keyboard.FocusedElement is not (ListBoxItem or ListView or ListBox
@@ -450,7 +460,7 @@ namespace Needle.Views
             // Focused buttons and sliders keep their navigation keys: Space activates
             // the button, arrows adjust the slider instead of seeking. The letter
             // shortcuts (M/S/R) still apply in that state.
-            if (e.Key is Key.Space or Key.Enter or Key.Left or Key.Right
+            if (e.Key is Key.Space or Key.Enter
                     or Key.PageUp or Key.PageDown or Key.Home or Key.End)
             {
                 if (Keyboard.FocusedElement is System.Windows.Controls.Primitives.ButtonBase
@@ -470,14 +480,6 @@ namespace Needle.Views
             {
                 case Key.Space:
                     _vm.TogglePlayPause();
-                    e.Handled = true;
-                    break;
-                case Key.Right:
-                    _vm.SeekBy(5);
-                    e.Handled = true;
-                    break;
-                case Key.Left:
-                    _vm.SeekBy(-5);
                     e.Handled = true;
                     break;
                 case Key.M:

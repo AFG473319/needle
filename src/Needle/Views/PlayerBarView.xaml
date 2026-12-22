@@ -136,7 +136,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{Binding PositionText}" FontSize="11" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" MinWidth="34" Margin="0,0,8,0" />
-                        <c:MediaSlider x:Name="SeekSlider" Grid.Column="1" Height="24" SmallChange="1" LargeChange="10" AutomationProperties.Name="Seek" Maximum="{Binding DurationSeconds}" Value="{Binding PositionSeconds, Mode=TwoWay}"
+                        <c:MediaSlider x:Name="SeekSlider" Grid.Column="1" Height="24" SmallChange="5" LargeChange="10" AutomationProperties.Name="Seek" Maximum="{Binding DurationSeconds}" Value="{Binding PositionSeconds, Mode=TwoWay}"
                                 IsEnabled="{Binding HasCurrentTrack}" VerticalAlignment="Center"
                                 DragStarted="SeekSlider_DragStarted" DragCompleted="SeekSlider_DragCompleted" />
                         <TextBlock Grid.Column="2" Text="{Binding DurationText}" FontSize="11" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" MinWidth="34" Margin="8,0,0,0" TextAlignment="Right" />
