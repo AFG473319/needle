@@ -339,7 +339,7 @@ namespace Needle.Views
         // The toolbar buttons use the same line icons as the window, drawn in the off-white text colour.
         private static ImageSource CreateThumbIcon(string geometryKey)
         {
-            var geometry = (Geometry)Application.Current.FindResource(geometryKey);
+            var geometry = Application.Current?.TryFindResource(geometryKey) as Geometry ?? Geometry.Empty;
             var brush = new SolidColorBrush(Color.FromRgb(0xF3, 0xEE, 0xE5));
             var pen = new Pen(brush, 1.7)
             {
@@ -353,16 +353,21 @@ namespace Needle.Views
 
             // Centre the glyph's bounds in the 16px canvas; the play triangle also shifts by its
             // centroid offset (a sixth of its width) so it sits optically in the middle.
+            // A missing resource leaves an empty geometry with infinite bounds; skip the transform
+            // rather than divide by it, so the fallback is a blank icon instead of a bad one.
             var bounds = geometry.Bounds;
-            var scale = 14.0 / Math.Max(bounds.Width, bounds.Height);
-            var tx = 8 - (bounds.X + bounds.Width / 2) * scale;
-            if (geometryKey == "I.Play")
-                tx += bounds.Width / 6 * scale;
-            var ty = 8 - (bounds.Y + bounds.Height / 2) * scale;
-            group.Transform = new TransformGroup
+            if (!bounds.IsEmpty && double.IsFinite(bounds.Width) && double.IsFinite(bounds.Height) && Math.Max(bounds.Width, bounds.Height) > 0)
             {
-                Children = { new ScaleTransform(scale, scale), new TranslateTransform(tx, ty) }
-            };
+                var scale = 14.0 / Math.Max(bounds.Width, bounds.Height);
+                var tx = 8 - (bounds.X + bounds.Width / 2) * scale;
+                if (geometryKey == "I.Play")
+                    tx += bounds.Width / 6 * scale;
+                var ty = 8 - (bounds.Y + bounds.Height / 2) * scale;
+                group.Transform = new TransformGroup
+                {
+                    Children = { new ScaleTransform(scale, scale), new TranslateTransform(tx, ty) }
+                };
+            }
 
             var image = new DrawingImage(group);
             image.Freeze();

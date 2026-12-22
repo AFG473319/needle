@@ -22,10 +22,11 @@ namespace Needle.Views
         private readonly string _fileStem;
         private int _index;
 
-        public WrappedStoryWindow(WrappedReport report, Window owner)
+        public WrappedStoryWindow(WrappedReport report, Window? owner)
         {
             InitializeComponent();
-            Owner = owner;
+            if (owner != null)
+                Owner = owner;
             // Borderless fullscreen over the whole virtual screen: no title bar, no taskbar strip.
             Left = SystemParameters.VirtualScreenLeft;
             Top = SystemParameters.VirtualScreenTop;

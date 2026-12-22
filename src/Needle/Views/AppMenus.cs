@@ -27,7 +27,7 @@ namespace Needle.Views
         public static Icon MenuIcon(string geometryKey)
             => new()
             {
-                Data = (Geometry)Application.Current.FindResource(geometryKey),
+                Data = Application.Current?.TryFindResource(geometryKey) as Geometry ?? Geometry.Empty,
                 Width = 16,
                 Height = 16
             };
