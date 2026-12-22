@@ -266,7 +266,7 @@ namespace Needle.ViewModels
         private static readonly string[] PageStateProperties =
         {
             nameof(PageTitle), nameof(PageEyebrow), nameof(PageSubtitle), nameof(PageTile), nameof(PageArtwork),
-            nameof(PageArtist), nameof(CanGoBack), nameof(IsSearching), nameof(ShowSortControls),
+            nameof(PageArtist), nameof(Greeting), nameof(CanGoBack), nameof(IsSearching), nameof(ShowSortControls),
             nameof(IsAlbumPage), nameof(IsArtistPage), nameof(IsFolderPage), nameof(IsPlaylistPage),
             nameof(IsFavoritesPage), nameof(IsLibraryPage),
             nameof(ShowListPage), nameof(ShowAlbumsGrid), nameof(ShowArtistsGrid), nameof(ShowFoldersGrid),
@@ -278,22 +278,25 @@ namespace Needle.ViewModels
 
         private void NavigateTo(object? param)
         {
-            if (param is NavPage page)
+            var target = param switch
             {
-                SelectedAlbum = null;
-                SelectedArtist = null;
-                SelectedFolder = null;
-                CurrentPage = page;
-                OnPropertyChanged(nameof(PageTitle));
-            }
-            else if (param is string str && Enum.TryParse<NavPage>(str, true, out var parsed))
-            {
-                SelectedAlbum = null;
-                SelectedArtist = null;
-                SelectedFolder = null;
-                CurrentPage = parsed;
-                OnPropertyChanged(nameof(PageTitle));
-            }
+                NavPage page => page,
+                string str when Enum.TryParse<NavPage>(str, true, out var parsed) => parsed,
+                _ => (NavPage?)null
+            };
+            if (target == null)
+                return;
+
+            // Search results are an overlay on browsing, not a page of their own. Leaving them
+            // through navigation must clear the query, otherwise ShowListPage masks the page
+            // the user just asked for (Settings, Home, Wrapped, ...).
+            _searchQuery = string.Empty;
+            SelectedAlbum = null;
+            SelectedArtist = null;
+            SelectedFolder = null;
+            CurrentPage = target.Value;
+            OnPropertyChanged(nameof(SearchQuery));
+            OnPropertyChanged(nameof(PageTitle));
         }
 
         private void RefreshDisplayedTracks()
@@ -354,7 +357,10 @@ namespace Needle.ViewModels
         /// <summary>Works out which page is showing and everything the header needs, then notifies the view.</summary>
         private void UpdatePageState()
         {
-            var searching = IsSearching;
+            // Now Playing covers the whole page area; suppress the underlying layers so only
+            // one page layer is ever visible at a time.
+            var nowPlaying = CurrentPage == NavPage.NowPlaying;
+            var searching = IsSearching && !nowPlaying;
             IsAlbumPage = !searching && CurrentPage == NavPage.Albums && SelectedAlbum != null;
             IsArtistPage = !searching && CurrentPage == NavPage.Artists && SelectedArtist != null;
             IsFolderPage = !searching && CurrentPage == NavPage.Folders && SelectedFolder != null;
@@ -370,12 +376,12 @@ namespace Needle.ViewModels
             ShowHome = !searching && CurrentPage == NavPage.Home;
             ShowWrapped = !searching && CurrentPage == NavPage.Wrapped;
             ShowSettings = !searching && CurrentPage == NavPage.Settings;
-            ShowNowPlaying = CurrentPage == NavPage.NowPlaying;
+            ShowNowPlaying = nowPlaying;
 
             var browsing = ShowHome || ShowListPage || ShowAlbumsGrid || ShowArtistsGrid || ShowFoldersGrid || ShowPlaylistsHome;
             ShowWelcome = browsing && !HasMusicFolder;
             ShowLibraryEmpty = browsing && HasMusicFolder && IsLibraryEmpty && !IsScanning;
-            ShowSearchTools = !ShowWelcome && !ShowLibraryEmpty;
+            ShowSearchTools = !ShowWelcome && !ShowLibraryEmpty && !nowPlaying && !ShowSettings && !ShowWrapped;
             ShowPageMore = IsAlbumPage || IsArtistPage || IsFolderPage || IsPlaylistPage;
 
             (EmptyListTitle, EmptyListMessage) = IsSearching
@@ -471,7 +477,7 @@ namespace Needle.ViewModels
             for (var i = 0; i < paths.Count; i++)
                 PlaylistCovers[i] = _artwork.LoadImage(paths[i], 200);
 
-            OnPropertyChanged(nameof(HasPlaylistArtwork));
+            NotifyPlaylistCoversChanged();
         }
 
 

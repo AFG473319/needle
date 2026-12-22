@@ -323,6 +323,8 @@ namespace Needle.ViewModels
                     Interlocked.Increment(ref _trackLoadGeneration);
                     Interlocked.Increment(ref _lyricsLoadGeneration);
                     _player.Stop();
+                    IsPlaying = false;
+                    MarkPlayingTrack(null);
                     CurrentTrack = null;
                     CurrentArtwork = null;
                     PositionSeconds = 0;
@@ -616,7 +618,21 @@ namespace Needle.ViewModels
         /// <summary>Removes a multi-selection in one pass: loading a new track for every
         /// intermediate removal would replay a string of songs the user never asked for.</summary>
         public void RemoveTracksFromQueue(IReadOnlyList<Track> tracks)
-            => RemoveQueueTracksAt(tracks.Select(t => QueueTracks.IndexOf(t)).ToList());
+        {
+            var remaining = new Dictionary<Track, int>(ReferenceEqualityComparer.Instance);
+            foreach (var t in tracks)
+                if (t != null) remaining[t] = remaining.GetValueOrDefault(t) + 1;
+
+            var indices = new List<int>();
+            for (var i = 0; i < QueueTracks.Count; i++)
+            {
+                if (!remaining.TryGetValue(QueueTracks[i], out var count) || count <= 0)
+                    continue;
+                indices.Add(i);
+                remaining[QueueTracks[i]] = count - 1;
+            }
+            RemoveQueueTracksAt(indices);
+        }
 
         private void MoveQueueItemUp(Track? track)
         {
@@ -636,6 +652,8 @@ namespace Needle.ViewModels
             Interlocked.Increment(ref _lyricsLoadGeneration);
             _history.Flush();
             _player.Stop();
+            IsPlaying = false;
+            MarkPlayingTrack(null);
             _queue.Clear();
             SyncQueueObservable();
             CurrentTrack = null;
@@ -857,7 +875,7 @@ namespace Needle.ViewModels
                 if (HasLocalLyrics(t))
                     continue;
                 var duration = double.IsFinite(t.DurationSeconds) ? Math.Round(t.DurationSeconds) : 0;
-                var key = t.Artist + "|" + t.Title + "|" + t.Album + "|" + (int)duration + "|" + t.FilePath;
+                var key = t.Artist + "|" + t.Title + "|" + t.Album + "|" + (int)duration;
                 if (!missing.ContainsKey(key))
                     missing[key] = t;
             }

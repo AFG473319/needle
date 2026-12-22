@@ -60,10 +60,10 @@ namespace Needle.ViewModels
             foreach (var p in _db.GetPlaylists())
                 Playlists.Add(p);
 
+            // Do not auto-open the first playlist: the Playlists landing page lists them all,
+            // and a rescan must not yank the user out of it into an arbitrary playlist.
             if (keepId.HasValue)
                 SelectedPlaylist = Playlists.FirstOrDefault(p => p.Id == keepId.Value);
-            else if (Playlists.Count > 0 && SelectedPlaylist == null)
-                SelectedPlaylist = Playlists[0];
         }
 
         private void RefreshSelectedPlaylistTracks()

@@ -166,38 +166,38 @@
                         <Button.ContextMenu>
                             <ContextMenu x:Name="SleepMenu">
                                 <MenuItem Header="Off" IsCheckable="True" Command="{Binding SetSleepTimerCommand}" CommandParameter="{x:Static m:SleepTimerOption.Off}"
-                                          IsChecked="{Binding SleepTimerOption, Converter={StaticResource EnumEquals}, ConverterParameter=Off}">
+                                          IsChecked="{Binding SleepTimerOption, Converter={StaticResource EnumEquals}, Mode=OneWay, ConverterParameter=Off}">
                                     <MenuItem.Icon>
                                         <c:Icon Data="{StaticResource I.Check}" Width="15" Height="15" />
                                     </MenuItem.Icon>
                                 </MenuItem>
                                 <Separator />
                                 <MenuItem Header="15 minutes" IsCheckable="True" Command="{Binding SetSleepTimerCommand}" CommandParameter="{x:Static m:SleepTimerOption.Minutes15}"
-                                          IsChecked="{Binding SleepTimerOption, Converter={StaticResource EnumEquals}, ConverterParameter=Minutes15}">
+                                          IsChecked="{Binding SleepTimerOption, Converter={StaticResource EnumEquals}, Mode=OneWay, ConverterParameter=Minutes15}">
                                     <MenuItem.Icon>
                                         <c:Icon Data="{StaticResource I.Check}" Width="15" Height="15" />
                                     </MenuItem.Icon>
                                 </MenuItem>
                                 <MenuItem Header="30 minutes" IsCheckable="True" Command="{Binding SetSleepTimerCommand}" CommandParameter="{x:Static m:SleepTimerOption.Minutes30}"
-                                          IsChecked="{Binding SleepTimerOption, Converter={StaticResource EnumEquals}, ConverterParameter=Minutes30}">
+                                          IsChecked="{Binding SleepTimerOption, Converter={StaticResource EnumEquals}, Mode=OneWay, ConverterParameter=Minutes30}">
                                     <MenuItem.Icon>
                                         <c:Icon Data="{StaticResource I.Check}" Width="15" Height="15" />
                                     </MenuItem.Icon>
                                 </MenuItem>
                                 <MenuItem Header="45 minutes" IsCheckable="True" Command="{Binding SetSleepTimerCommand}" CommandParameter="{x:Static m:SleepTimerOption.Minutes45}"
-                                          IsChecked="{Binding SleepTimerOption, Converter={StaticResource EnumEquals}, ConverterParameter=Minutes45}">
+                                          IsChecked="{Binding SleepTimerOption, Converter={StaticResource EnumEquals}, Mode=OneWay, ConverterParameter=Minutes45}">
                                     <MenuItem.Icon>
                                         <c:Icon Data="{StaticResource I.Check}" Width="15" Height="15" />
                                     </MenuItem.Icon>
                                 </MenuItem>
                                 <MenuItem Header="1 hour" IsCheckable="True" Command="{Binding SetSleepTimerCommand}" CommandParameter="{x:Static m:SleepTimerOption.Minutes60}"
-                                          IsChecked="{Binding SleepTimerOption, Converter={StaticResource EnumEquals}, ConverterParameter=Minutes60}">
+                                          IsChecked="{Binding SleepTimerOption, Converter={StaticResource EnumEquals}, Mode=OneWay, ConverterParameter=Minutes60}">
                                     <MenuItem.Icon>
                                         <c:Icon Data="{StaticResource I.Check}" Width="15" Height="15" />
                                     </MenuItem.Icon>
                                 </MenuItem>
                                 <MenuItem Header="End of the current track" IsCheckable="True" Command="{Binding SetSleepTimerCommand}" CommandParameter="{x:Static m:SleepTimerOption.EndOfTrack}"
-                                          IsChecked="{Binding SleepTimerOption, Converter={StaticResource EnumEquals}, ConverterParameter=EndOfTrack}">
+                                          IsChecked="{Binding SleepTimerOption, Converter={StaticResource EnumEquals}, Mode=OneWay, ConverterParameter=EndOfTrack}">
                                     <MenuItem.Icon>
                                         <c:Icon Data="{StaticResource I.Check}" Width="15" Height="15" />
                                     </MenuItem.Icon>
@@ -248,7 +248,8 @@
                     </Grid>
                     <ListView x:Name="QueueList" Grid.Row="1" ItemsSource="{Binding QueueTracks}" ItemTemplate="{StaticResource QueueRowTemplate}"
                               Height="336" SelectionMode="Single" BorderThickness="0" Background="Transparent" VirtualizingPanel.ScrollUnit="Pixel"
-                              MouseDoubleClick="QueueList_MouseDoubleClick" ContextMenuOpening="QueueList_ContextMenuOpening"
+                              PreviewMouseLeftButtonDown="QueueList_PreviewMouseLeftButtonDown"
+                               MouseDoubleClick="QueueList_MouseDoubleClick" ContextMenuOpening="QueueList_ContextMenuOpening"
                               Visibility="{Binding HasQueueItems, Converter={StaticResource BoolToVis}}" />
                     <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,20,0,20"
                                 Visibility="{Binding HasQueueItems, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">

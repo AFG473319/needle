@@ -41,13 +41,23 @@ namespace Needle.Models
         }
     }
 
-    public class ArtistGroup
+    public class ArtistGroup : ObservableObject
     {
+        private ImageSource? _image;
+
         public string Artist { get; set; } = "Unknown Artist";
         public List<Track> Tracks { get; set; } = new List<Track>();
         public int TrackCount => Tracks.Count;
         public int AlbumCount { get; set; }
-        public ImageSource? Image { get; set; }
+        public ImageSource? Image
+        {
+            get => _image;
+            set
+            {
+                if (SetProperty(ref _image, value))
+                    OnPropertyChanged(nameof(HasImage));
+            }
+        }
         public bool HasImage => Image != null;
         public string SummaryText =>
             $"{AlbumCount} {(AlbumCount == 1 ? "album" : "albums")} · {TrackCount} {(TrackCount == 1 ? "track" : "tracks")}";

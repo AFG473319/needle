@@ -11,12 +11,27 @@ namespace Needle.Models
         private int _playCount;
         private bool _isPlaying;
         private BitmapImage? _thumbnail;
+        private string _title = string.Empty;
+        private string _artist = "Unknown Artist";
+        private string _album = "Unknown Album";
 
         public long Id { get; set; }
         public string FilePath { get; set; } = string.Empty;
-        public string Title { get; set; } = string.Empty;
-        public string Artist { get; set; } = "Unknown Artist";
-        public string Album { get; set; } = "Unknown Album";
+        public string Title
+        {
+            get => _title;
+            set => SetProperty(ref _title, value);
+        }
+        public string Artist
+        {
+            get => _artist;
+            set => SetProperty(ref _artist, value);
+        }
+        public string Album
+        {
+            get => _album;
+            set => SetProperty(ref _album, value);
+        }
         public string FolderPath { get; set; } = string.Empty;
         public int TrackNumber { get; set; }
         public double DurationSeconds { get; set; }

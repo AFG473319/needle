@@ -58,6 +58,26 @@ namespace Needle.ViewModels
         /// <summary>Always four slots; used for the 2x2 cover mosaic of a playlist.</summary>
         public BitmapImage?[] PlaylistCovers { get; } = new BitmapImage?[4];
 
+        /// <summary>CurrentTitle/Artist/Album read straight off CurrentTrack's mutable fields.
+        /// Raising them after an in-place tag edit or metadata re-clean keeps the player bar,
+        /// Now Playing, detail panel, tray and SMTC in sync without reassigning CurrentTrack.</summary>
+        internal void NotifyCurrentTrackChanged()
+        {
+            OnPropertyChanged(nameof(CurrentTitle));
+            OnPropertyChanged(nameof(CurrentArtist));
+            OnPropertyChanged(nameof(CurrentAlbum));
+            FetchLyricsCommand?.RaiseCanExecuteChanged();
+            PlaybackVisualStateChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        /// <summary>Forces indexer bindings (PlaylistCovers[0..3]) to re-read the mutated array.</summary>
+        internal void NotifyPlaylistCoversChanged()
+        {
+            OnPropertyChanged(nameof(PlaylistCovers));
+            OnPropertyChanged("PlaylistCovers[]");
+            OnPropertyChanged(nameof(HasPlaylistArtwork));
+        }
+
         public RelayCommand<object?> NavigateCommand { get; }
         public RelayCommand ChooseMusicFolderCommand { get; }
         public RelayCommand RescanLibraryCommand { get; }

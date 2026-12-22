@@ -5,8 +5,10 @@
              xmlns:m="clr-namespace:Needle.Models"
              Style="{StaticResource PageHost}" Visibility="{Binding ShowPlaylistsHome, Converter={StaticResource BoolToVis}}">
 
-    <!-- Playlists page with nothing open -->
-    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+    <Grid>
+    <!-- Playlists page with nothing open, and no playlists created yet -->
+    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"
+                Visibility="{Binding Playlists.Count, Converter={StaticResource CountToVis}, ConverterParameter=invert}">
         <Border Width="86" Height="86" CornerRadius="14" Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" HorizontalAlignment="Center">
             <c:Icon Data="{StaticResource I.PlaylistPlus}" Width="38" Height="38" StrokeThickness="1.3" Foreground="{StaticResource TextTertiary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Border>
@@ -14,5 +16,29 @@
         <TextBlock Text="Playlists keep albums, moods and road trips in order. They live on this computer only." Style="{StaticResource EmptyHint}" Margin="0,8,0,0" />
         <Button Content="New playlist" Tag="{StaticResource I.Plus}" Style="{StaticResource PrimaryButton}" Margin="0,22,0,0" HorizontalAlignment="Center" Command="{Binding CreatePlaylistCommand}" />
     </StackPanel>
+
+    <!-- Playlists exist, but none is open: list them instead of claiming there are none -->
+    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Width="420"
+                Visibility="{Binding Playlists.Count, Converter={StaticResource CountToVis}}">
+        <c:Icon Data="{StaticResource I.PlaylistPlus}" Width="44" Height="44" StrokeThickness="1.2" Foreground="{StaticResource TextTertiary}" HorizontalAlignment="Center" />
+        <TextBlock Text="Choose a playlist" FontFamily="{StaticResource DisplayFont}" FontSize="24" TextAlignment="Center" Margin="0,16,0,0" />
+        <TextBlock Text="Or start a new one. Everything stays on this computer." Style="{StaticResource EmptyHint}" Margin="0,6,0,18" TextAlignment="Center" />
+        <ItemsControl ItemsSource="{Binding Playlists}" HorizontalAlignment="Stretch">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Button Style="{StaticResource GhostButton}" HorizontalContentAlignment="Stretch" Padding="14,10" Margin="0,3"
+                            Command="{Binding DataContext.OpenPlaylistCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                            CommandParameter="{Binding}">
+                        <Grid>
+                            <TextBlock Text="{Binding Name}" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding TrackCountText}" FontSize="12" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="12,0,0,0" />
+                        </Grid>
+                    </Button>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Button Content="New playlist" Tag="{StaticResource I.Plus}" Style="{StaticResource PrimaryButton}" Margin="0,22,0,0" HorizontalAlignment="Center" Command="{Binding CreatePlaylistCommand}" />
+    </StackPanel>
+    </Grid>
 
 </UserControl>

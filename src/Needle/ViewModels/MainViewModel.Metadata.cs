@@ -91,6 +91,7 @@ namespace Needle.ViewModels
             }
 
             OnPropertyChanged(nameof(MissingInfoText));
+            NotifyCurrentTrackChanged();
         }
 
         /// <summary>Tracks loaded from the database elsewhere (playlists, queue) are swapped for the library's copies, which carry the effective tags.</summary>
@@ -188,6 +189,10 @@ namespace Needle.ViewModels
 
             var wrote = 0;
             var failed = 0;
+            var skippedPlaying = 0;
+            // Rewriting a file that NAudio currently has open risks a truncated read or a
+            // spurious write failure. The SQLite override still applies immediately.
+            var playingPath = _player.HasLoadedTrack ? _player.CurrentFilePath : null;
             foreach (var t in tracks)
             {
                 try
@@ -200,7 +205,9 @@ namespace Needle.ViewModels
                         _db.SaveOverride(t.FilePath, updated);
                         if (result.WriteToFiles)
                         {
-                            if (WriteTags(t, updated)) wrote++;
+                            if (playingPath != null && string.Equals(t.FilePath, playingPath, StringComparison.OrdinalIgnoreCase))
+                                skippedPlaying++;
+                            else if (WriteTags(t, updated)) wrote++;
                             else failed++;
                         }
                     }
@@ -214,6 +221,7 @@ namespace Needle.ViewModels
 
             RecleanLibrary();
             OnPropertyChanged(nameof(PageTitle));
+            NotifyCurrentTrackChanged();
 
             // Editing the current track must show up in the player bar immediately; it still
             // holds its own Track instance, which may not be the library's copy.
@@ -232,7 +240,9 @@ namespace Needle.ViewModels
 
             StatusMessage = failed > 0
                 ? $"{failed} file(s) could not be changed (read-only or unsupported). The library was updated anyway."
-                : wrote > 0 ? $"Saved. Tags written to {wrote} file(s)." : "Info updated.";
+                : skippedPlaying > 0
+                    ? $"Saved. Tags written to {wrote} file(s); {skippedPlaying} playing file(s) were left untouched."
+                    : wrote > 0 ? $"Saved. Tags written to {wrote} file(s)." : "Info updated.";
         }
 
         private DatabaseService.Override EffectiveTagsBeforeEdit(Track t) => new(t.Title, t.Artist, t.Album);
@@ -258,6 +268,7 @@ namespace Needle.ViewModels
 
         private string? _pendingCover;
         private IReadOnlyList<Track>? _deferredOnlineLookup;
+        private Views.OnlineFixWindow? _onlineFixWindow;
 
         /// <summary>True when a track shows no cover at all, so a fetched one is worth keeping.</summary>
         private static bool HasNoArt(Track t) => string.IsNullOrEmpty(t.ArtworkPath) || !System.IO.File.Exists(t.ArtworkPath);
@@ -312,6 +323,12 @@ namespace Needle.ViewModels
         /// </summary>
         public void FillAlbumsOnline(IReadOnlyList<Track> tracks)
         {
+            if (_onlineFixWindow != null)
+            {
+                _onlineFixWindow.Activate();
+                return;
+            }
+
             // One lookup per distinct song, so two copies of a file share a result.
             var songs = new Dictionary<string, OnlineFixItem>(StringComparer.OrdinalIgnoreCase);
             foreach (var t in tracks)
@@ -363,10 +380,12 @@ namespace Needle.ViewModels
                 online.Dispose();
                 throw;
             }
+            _onlineFixWindow = window;
             window.ApplyRequested += (_, _) => ApplyOnlineFixItems(items);
             // Closing cancels the pass; dispose the HTTP client only once its tasks have ended.
             window.Closed += async (_, _) =>
             {
+                _onlineFixWindow = null;
                 await window.WaitForActivePassAsync();
                 online.Dispose();
             };
@@ -385,15 +404,18 @@ namespace Needle.ViewModels
                 var release = item.Release!;
                 foreach (var t in item.Tracks)
                 {
-                    var artist = IsMissing(t.Artist) ? release.Artist : t.Artist;
-                    try { _db.SaveOverride(t.FilePath, new DatabaseService.Override(t.Title, artist, release.Title)); }
+                    // The lookup can run for minutes while the user edits tags or a rescan
+                    // replaces Track instances; always write from the live library copy.
+                    var live = _allTracks.FirstOrDefault(x => string.Equals(x.FilePath, t.FilePath, StringComparison.OrdinalIgnoreCase)) ?? t;
+                    var artist = IsMissing(live.Artist) ? release.Artist : live.Artist;
+                    try { _db.SaveOverride(live.FilePath, new DatabaseService.Override(live.Title, artist, release.Title)); }
                     catch { continue; }
-                    if (HasNoArt(t))
+                    if (HasNoArt(live))
                     {
                         var key = release.Source + ":" + release.Id;
                         if (!uncovered.TryGetValue(key, out var entry))
                             uncovered[key] = entry = (release, new List<Track>());
-                        entry.Tracks.Add(t);
+                        entry.Tracks.Add(live);
                     }
                     changed++;
                 }
@@ -454,6 +476,10 @@ namespace Needle.ViewModels
             try { _db.SetArtworkPath(t.FilePath, path); } catch { }
             t.ArtworkPath = path;
             try { t.Thumbnail = _artwork.LoadImage(path, 96); } catch { }
+            if (CurrentTrack != null && string.Equals(CurrentTrack.FilePath, t.FilePath, StringComparison.OrdinalIgnoreCase))
+            {
+                try { CurrentArtwork = _artwork.LoadImage(path, 600) ?? CurrentArtwork; } catch { }
+            }
         }
     }
 }
