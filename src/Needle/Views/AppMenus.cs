@@ -94,7 +94,12 @@ namespace Needle.Views
                 }
             }
 
-            var indices = listView == null ? null : SelectedQueueIndices(listView, tracks);
+            // Single-selection lists resolve Remove to the clicked row, not the first
+            // occurrence of the same Track instance in the queue.
+            var indices = listView == null ? null
+                : one && anchorIndex >= 0 && ReferenceEquals(listView.Items[anchorIndex], anchor)
+                    ? new List<int> { anchorIndex }
+                    : SelectedQueueIndices(listView, tracks);
             var label = one ? "Remove from queue" : $"Remove {tracks.Count} tracks from queue";
             if (indices is { Count: > 0 })
                 menu.Items.Add(Item(label, "I.Minus", () => vm.RemoveQueueTracksAt(indices)));

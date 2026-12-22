@@ -101,6 +101,9 @@ namespace Needle.ViewModels
         public bool IsLibraryEmpty => _allTracks.Count == 0;
         public bool IsSearching => !string.IsNullOrWhiteSpace(SearchQuery);
         public bool HasQueueItems => QueueTracks.Count > 0;
+        public int CurrentQueueIndex => _queue.CurrentIndex;
+
+        internal void NotifyCurrentQueueIndex() => OnPropertyChanged(nameof(CurrentQueueIndex));
         public bool HasRecentlyPlayed => RecentlyPlayed.Count > 0;
         public bool HasRecentlyAdded => RecentlyAdded.Count > 0;
         public bool HasPlaylistArtwork => PlaylistCovers.Any(c => c != null);

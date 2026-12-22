@@ -23,6 +23,10 @@ namespace Needle.Views.Pages
 
         private void TrackList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
+            // A double-click on the heart or row play button belongs to that button only.
+            if (AppMenus.FindAncestor<Button>(e.OriginalSource as DependencyObject) != null)
+                return;
+
             if (AppMenus.FindAncestor<ListViewItem>(e.OriginalSource as DependencyObject)?.DataContext is not Track track)
                 return;
 

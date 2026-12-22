@@ -224,6 +224,25 @@ namespace Needle.Converters
             => Binding.DoNothing;
     }
 
+    /// <summary>True only for the row at CurrentQueueIndex, using its container index so
+    /// duplicate queue entries do not all light up as playing.</summary>
+    public class QueueRowIsCurrentConverter : IMultiValueConverter
+    {
+        public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+        {
+            if (values.Length < 2 || values[0] is not DependencyObject container || values[1] is not int currentIndex)
+                return false;
+            var itemsControl = ItemsControl.ItemsControlFromItemContainer(container);
+            if (itemsControl == null)
+                return false;
+            var index = itemsControl.ItemContainerGenerator.IndexFromContainer(container);
+            return index >= 0 && index == currentIndex;
+        }
+
+        public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
+            => Array.Empty<object>();
+    }
+
     /// <summary>"3 plays", "1 play": a count followed by a noun that agrees with it.</summary>
     public class CountTextConverter : IValueConverter
     {

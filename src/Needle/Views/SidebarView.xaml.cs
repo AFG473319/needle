@@ -22,6 +22,23 @@ namespace Needle.Views
                 Vm.OpenPlaylistCommand.Execute(playlist);
         }
 
+        private void PlaylistSidebar_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter && PlaylistSidebar.SelectedItem is Playlist playlist)
+            {
+                Vm.OpenPlaylistCommand.Execute(playlist);
+                e.Handled = true;
+            }
+        }
+
+        private void PlaylistSidebar_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            // Arrow-key navigation should open the playlist too, not just change the hidden selection.
+            if (PlaylistSidebar.SelectedItem is Playlist playlist
+                && !ReferenceEquals(playlist, Vm.SelectedPlaylist))
+                Vm.OpenPlaylistCommand.Execute(playlist);
+        }
+
         private void PlaylistSidebar_ContextMenuOpening(object sender, ContextMenuEventArgs e)
         {
             e.Handled = true;

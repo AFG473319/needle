@@ -122,10 +122,14 @@ namespace Needle.ViewModels
 
             try
             {
+                var wasSelected = ReferenceEquals(SelectedPlaylist, playlist);
                 _db.RenamePlaylist(playlist.Id, name.Trim());
                 playlist.Name = name.Trim();
                 Playlists.Remove(playlist);
                 InsertPlaylistSorted(playlist);
+                // Removing the selected item clears the ListBox's TwoWay selection on the way out.
+                if (wasSelected)
+                    SelectedPlaylist = playlist;
                 OnPropertyChanged(nameof(PageTitle));
             }
             catch (Exception ex)

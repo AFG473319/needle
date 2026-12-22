@@ -270,9 +270,20 @@
             <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
                 <Setter TargetName="Remove" Property="Visibility" Value="Visible" />
             </DataTrigger>
-            <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding IsPlaying}" Value="True" />
+                    <Condition Value="True">
+                        <Condition.Binding>
+                            <MultiBinding Converter="{StaticResource QueueRowIsCurrent}">
+                                <Binding RelativeSource="{RelativeSource AncestorType=ListViewItem}" />
+                                <Binding Path="DataContext.CurrentQueueIndex" RelativeSource="{RelativeSource AncestorType=ListView}" />
+                            </MultiBinding>
+                        </Condition.Binding>
+                    </Condition>
+                </MultiDataTrigger.Conditions>
                 <Setter TargetName="TitleText" Property="Foreground" Value="{StaticResource Accent}" />
-            </DataTrigger>
+            </MultiDataTrigger>
         </DataTemplate.Triggers>
     </DataTemplate>
 

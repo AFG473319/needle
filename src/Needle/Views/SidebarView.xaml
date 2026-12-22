@@ -52,7 +52,9 @@
                              Background="Transparent" BorderThickness="0" Padding="0"
                              ScrollViewer.VerticalScrollBarVisibility="Disabled" ItemContainerStyle="{StaticResource PlaylistItem}"
                              PreviewMouseLeftButtonDown="PlaylistSidebar_PreviewMouseLeftButtonDown"
-                             ContextMenuOpening="PlaylistSidebar_ContextMenuOpening" />
+                             KeyDown="PlaylistSidebar_KeyDown"
+                              SelectionChanged="PlaylistSidebar_SelectionChanged"
+                              ContextMenuOpening="PlaylistSidebar_ContextMenuOpening" />
                     <TextBlock Text="Nothing yet. Use the + to make one." FontSize="12" Foreground="{StaticResource TextTertiary}" TextWrapping="Wrap"
                                Margin="14,6,14,10" Visibility="{Binding Playlists.Count, Converter={StaticResource CountToVis}, ConverterParameter=invert}" />
                 </StackPanel>

@@ -43,7 +43,7 @@
                             </Button.Style>
                         </Button>
                         <Button Content="{Binding CurrentAlbum}" FontSize="12.5" Style="{StaticResource LinkButton}" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" Margin="8,0,0,0" MaxWidth="230"
-                                AutomationProperties.Name="Open album" Command="{Binding OpenAlbumNamedCommand}" CommandParameter="{Binding CurrentAlbum}" />
+                                AutomationProperties.Name="Open album" Command="{Binding OpenAlbumNamedCommand}" CommandParameter="{Binding CurrentTrack}" />
                     </StackPanel>
 
                     <!-- Lyrics: a short preview window around the active line; the full text lives in the full-screen view -->

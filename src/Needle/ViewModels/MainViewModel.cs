@@ -125,7 +125,7 @@ namespace Needle.ViewModels
         public RelayCommand CacheLyricsCommand { get; }
         public RelayCommand<Playlist?> OpenPlaylistCommand { get; }
         public RelayCommand<string?> OpenArtistNamedCommand { get; }
-        public RelayCommand<string?> OpenAlbumNamedCommand { get; }
+        public RelayCommand<Track?> OpenAlbumNamedCommand { get; }
         public RelayCommand<ShelfItem?> OpenShelfItemCommand { get; }
         public RelayCommand<ArtistGroup?> ChooseArtistImageCommand { get; }
         public RelayCommand OpenWrappedStoriesCommand { get; }
@@ -247,6 +247,7 @@ namespace Needle.ViewModels
                 ClearSearchForNavigation();
                 SelectedPlaylist = p;
                 CurrentPage = NavPage.Playlists;
+                RefreshSelectedPlaylistTracks();
             });
             OpenArtistNamedCommand = new RelayCommand<string?>(name =>
             {
@@ -258,14 +259,21 @@ namespace Needle.ViewModels
                     ?? new ArtistGroup { Artist = main, Tracks = _allTracks.Where(t => ArtistNames.Split(t.Artist).Contains(main, StringComparer.OrdinalIgnoreCase)).ToList() };
                 OpenArtistCommand.Execute(group);
             });
-            OpenAlbumNamedCommand = new RelayCommand<string?>(name =>
+            OpenAlbumNamedCommand = new RelayCommand<Track?>(track =>
             {
-                if (string.IsNullOrWhiteSpace(name) || name == "Unknown Album") return;
-                var group = Albums.FirstOrDefault(a => a.Album.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase))
+                if (track == null) return;
+                var albumName = string.IsNullOrWhiteSpace(track.Album) ? "Unknown Album" : track.Album.Trim();
+                if (albumName == "Unknown Album") return;
+                var artistName = ArtistNames.Lead(string.IsNullOrWhiteSpace(track.Artist) ? "Unknown Artist" : track.Artist);
+                var group = Albums.FirstOrDefault(a => a.Album.Equals(albumName, StringComparison.OrdinalIgnoreCase)
+                                                   && a.Artist.Equals(artistName, StringComparison.OrdinalIgnoreCase))
+                    ?? Albums.FirstOrDefault(a => a.Album.Equals(albumName, StringComparison.OrdinalIgnoreCase))
                     ?? new AlbumGroup
                     {
-                        Album = name.Trim(),
-                        Tracks = _allTracks.Where(t => t.Album.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase)).ToList()
+                        Album = albumName,
+                        Artist = artistName,
+                        Tracks = _allTracks.Where(t => t.Album.Equals(albumName, StringComparison.OrdinalIgnoreCase)
+                                                    && ArtistNames.Lead(t.Artist).Equals(artistName, StringComparison.OrdinalIgnoreCase)).ToList()
                     };
                 OpenAlbumCommand.Execute(group);
             });
@@ -308,7 +316,12 @@ namespace Needle.ViewModels
         public string StatusMessage
         {
             get => _statusMessage;
-            set => SetProperty(ref _statusMessage, value);
+            set
+            {
+                // Always notify: repeating the same message must still show the toast again.
+                _statusMessage = value;
+                OnPropertyChanged();
+            }
         }
         private static string CountText(int count, string noun) => $"{count} {noun}{(count == 1 ? string.Empty : "s")}";
 

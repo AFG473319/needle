@@ -100,7 +100,12 @@ namespace Needle.ViewModels
                 foreach (var item in WrappedReport.TopArtists)
                     item.Image = Artists.FirstOrDefault(a => a.Artist.Equals(item.Title, StringComparison.OrdinalIgnoreCase))?.Image;
                 foreach (var item in WrappedReport.TopAlbums)
-                    item.Image = Albums.FirstOrDefault(a => a.Album.Equals(item.Title, StringComparison.OrdinalIgnoreCase))?.CoverImage;
+                {
+                    var lead = Models.ArtistNames.Lead(item.Subtitle ?? string.Empty);
+                    item.Image = Albums.FirstOrDefault(a => a.Album.Equals(item.Title, StringComparison.OrdinalIgnoreCase)
+                                                        && a.Artist.Equals(lead, StringComparison.OrdinalIgnoreCase))?.CoverImage
+                        ?? Albums.FirstOrDefault(a => a.Album.Equals(item.Title, StringComparison.OrdinalIgnoreCase))?.CoverImage;
+                }
                 foreach (var item in WrappedReport.TopTracks)
                 {
                     var path = _allTracks.FirstOrDefault(t => t.Title.Equals(item.Title, StringComparison.OrdinalIgnoreCase) && t.Artist.Equals(item.Subtitle, StringComparison.OrdinalIgnoreCase))?.FilePath;

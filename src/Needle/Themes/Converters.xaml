@@ -17,5 +17,6 @@
     <conv:TileWidthConverter x:Key="TileWidth" />
     <conv:InitialsConverter x:Key="Initials" />
     <conv:CountTextConverter x:Key="CountText" />
+    <conv:QueueRowIsCurrentConverter x:Key="QueueRowIsCurrent" />
 
 </ResourceDictionary>

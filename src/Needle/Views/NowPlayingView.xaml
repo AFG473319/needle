@@ -52,7 +52,7 @@
                             </Button.Style>
                         </Button>
                         <Button Content="{Binding CurrentAlbum}" FontSize="13" Style="{StaticResource LinkButton}" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" Margin="8,0,0,0" MaxWidth="420"
-                                    AutomationProperties.Name="Open album" Command="{Binding OpenAlbumNamedCommand}" CommandParameter="{Binding CurrentAlbum}" />
+                                    AutomationProperties.Name="Open album" Command="{Binding OpenAlbumNamedCommand}" CommandParameter="{Binding CurrentTrack}" />
                     </StackPanel>
 
                     <ScrollViewer x:Name="LyricsScroller" Margin="-8,22,0,0" MaxHeight="250" VerticalScrollBarVisibility="Hidden"
