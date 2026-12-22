@@ -58,6 +58,49 @@
                 </StackPanel>
             </Border>
 
+            <TextBlock Text="SOUND" Style="{StaticResource Eyebrow}" Margin="2,30,0,10" />
+            <Border Style="{StaticResource Card}" Padding="18,16">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border Width="44" Height="44" CornerRadius="10" Background="{StaticResource BgElevated}">
+                            <c:Icon Data="{StaticResource I.VolumeHigh}" Width="20" Height="20" Foreground="{StaticResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="14,0,12,0" VerticalAlignment="Center">
+                            <TextBlock Text="Keep volume consistent across songs" Style="{StaticResource SettingTitle}" />
+                            <TextBlock Text="Songs from different sources are rarely mastered to the same level. Needle measures each song on this computer and turns quiet songs up and loud ones down while playing. Your files are never changed." Style="{StaticResource SettingDescription}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <CheckBox Grid.Column="2" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding NormalizeVolume}" VerticalAlignment="Center" />
+                    </Grid>
+                    <Grid Margin="58,16,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,16,0">
+                            <TextBlock Text="Match by" Style="{StaticResource SettingTitle}" />
+                            <TextBlock Text="Average loudness evens out whole songs. Matching peaks leaves quiet, dynamic songs quieter." Style="{StaticResource SettingDescription}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <ComboBox Grid.Column="1" Width="190" VerticalAlignment="Center" SelectedIndex="{Binding NormalizeModeIndex}" ToolTip="Normalization mode">
+                            <ComboBoxItem Content="Average loudness" />
+                            <ComboBoxItem Content="Loudest peak" />
+                        </ComboBox>
+                    </Grid>
+                    <Grid Margin="58,14,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding LoudnessAnalysisText}" Style="{StaticResource SettingDescription}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Content="Analyze loudness" Style="{StaticResource SecondaryButton}" Command="{Binding AnalyzeLoudnessCommand}" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
             <TextBlock Text="METADATA" Style="{StaticResource Eyebrow}" Margin="2,30,0,10" />
             <Border Style="{StaticResource Card}" Padding="18,16">
                 <StackPanel>

@@ -47,4 +47,13 @@ namespace Needle.Models
         Month = 0,
         Year = 1
     }
+
+    /// <summary>How per-track loudness measurements turn into a playback gain.</summary>
+    public enum LoudnessMode
+    {
+        /// <summary>Match the average (gated RMS) loudness of every song.</summary>
+        Average = 0,
+        /// <summary>Match the loudest peak of every song.</summary>
+        Peak = 1
+    }
 }

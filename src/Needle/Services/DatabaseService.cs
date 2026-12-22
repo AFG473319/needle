@@ -214,7 +214,7 @@ namespace Needle.Services
             }
         }
 
-        private const int CurrentSchemaVersion = 2;
+        private const int CurrentSchemaVersion = 3;
         private static readonly double MaxSeconds = TimeSpan.MaxValue.TotalSeconds - 1;
 
         /// <summary>Database values that came from tags or an old build can be NaN/Infinity; SQLite
@@ -260,7 +260,9 @@ CREATE TABLE IF NOT EXISTS tracks (
     play_count INTEGER NOT NULL DEFAULT 0,
     isrc TEXT NOT NULL DEFAULT '',
     musicbrainz_recording_id TEXT NOT NULL DEFAULT '',
-    musicbrainz_release_id TEXT NOT NULL DEFAULT ''
+    musicbrainz_release_id TEXT NOT NULL DEFAULT '',
+    loudness_rms_db REAL,
+    loudness_peak_db REAL
 );
 
 CREATE TABLE IF NOT EXISTS playlists (
@@ -327,7 +329,9 @@ CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
                 {
                     ("isrc", "ALTER TABLE tracks ADD COLUMN isrc TEXT NOT NULL DEFAULT ''"),
                     ("musicbrainz_recording_id", "ALTER TABLE tracks ADD COLUMN musicbrainz_recording_id TEXT NOT NULL DEFAULT ''"),
-                    ("musicbrainz_release_id", "ALTER TABLE tracks ADD COLUMN musicbrainz_release_id TEXT NOT NULL DEFAULT ''")
+                    ("musicbrainz_release_id", "ALTER TABLE tracks ADD COLUMN musicbrainz_release_id TEXT NOT NULL DEFAULT ''"),
+                    ("loudness_rms_db", "ALTER TABLE tracks ADD COLUMN loudness_rms_db REAL"),
+                    ("loudness_peak_db", "ALTER TABLE tracks ADD COLUMN loudness_peak_db REAL")
                 })
                 {
                     if (columns.Contains(name))
@@ -387,15 +391,15 @@ CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
 
         private static void MergeCaseDuplicateTracks(SqliteConnection conn, SqliteTransaction tx, string groupPath)
         {
-            var rows = new List<(long Id, string Path, bool Fav, long Plays)>();
+            var rows = new List<(long Id, string Path, bool Fav, long Plays, double? Rms, double? Peak)>();
             using (var cmd = conn.CreateCommand())
             {
                 cmd.Transaction = tx;
-                cmd.CommandText = "SELECT id, file_path, is_favorite, play_count FROM tracks WHERE file_path = $path COLLATE UNICASE ORDER BY id ASC;";
+                cmd.CommandText = "SELECT id, file_path, is_favorite, play_count, loudness_rms_db, loudness_peak_db FROM tracks WHERE file_path = $path COLLATE UNICASE ORDER BY id ASC;";
                 cmd.Parameters.AddWithValue("$path", groupPath);
                 using var r = cmd.ExecuteReader();
                 while (r.Read())
-                    rows.Add((DbLong(r, 0), DbStr(r, 1), DbInt(r, 2) == 1, DbLong(r, 3)));
+                    rows.Add((DbLong(r, 0), DbStr(r, 1), DbInt(r, 2) == 1, DbLong(r, 3), DbNullableDouble(r, 4), DbNullableDouble(r, 5)));
             }
 
             if (rows.Count <= 1)
@@ -506,12 +510,17 @@ CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
                 }
             }
 
+            // Same file under two casings: whichever row was measured can stand in for the keeper.
+            var mergedRms = keeper.Rms ?? rows.FirstOrDefault(r => r.Rms != null && r.Peak != null).Rms;
+            var mergedPeak = keeper.Peak ?? rows.FirstOrDefault(r => r.Rms != null && r.Peak != null).Peak;
             using (var merge = conn.CreateCommand())
             {
                 merge.Transaction = tx;
-                merge.CommandText = "UPDATE tracks SET is_favorite = $fav, play_count = $plays WHERE id = $id;";
+                merge.CommandText = "UPDATE tracks SET is_favorite = $fav, play_count = $plays, loudness_rms_db = $rms, loudness_peak_db = $peak WHERE id = $id;";
                 merge.Parameters.AddWithValue("$fav", mergedFav ? 1 : 0);
                 merge.Parameters.AddWithValue("$plays", mergedPlays);
+                merge.Parameters.AddWithValue("$rms", (object?)mergedRms ?? DBNull.Value);
+                merge.Parameters.AddWithValue("$peak", (object?)mergedPeak ?? DBNull.Value);
                 merge.Parameters.AddWithValue("$id", keeper.Id);
                 merge.ExecuteNonQuery();
             }
@@ -587,7 +596,8 @@ CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
                 cmd.CommandText = @"
 SELECT id, file_path, title, artist, album, folder_path, track_number,
        duration_seconds, file_size, last_modified_utc, date_added_utc,
-       artwork_path, is_favorite, play_count, isrc, musicbrainz_recording_id, musicbrainz_release_id
+       artwork_path, is_favorite, play_count, isrc, musicbrainz_recording_id, musicbrainz_release_id,
+       loudness_rms_db, loudness_peak_db
 FROM tracks
 ORDER BY title COLLATE UNICASE ASC;";
                 using var reader = cmd.ExecuteReader();
@@ -758,6 +768,13 @@ ON CONFLICT(file_path) DO UPDATE SET
     last_modified_utc = excluded.last_modified_utc,
     -- Keep an online/cache cover when a rescan finds no embedded or folder art.
     artwork_path = COALESCE(excluded.artwork_path, tracks.artwork_path),
+    -- Loudness was measured from the old bytes; a changed file invalidates it.
+    loudness_rms_db = CASE WHEN tracks.file_size <> excluded.file_size
+                            OR tracks.last_modified_utc <> excluded.last_modified_utc
+                           THEN NULL ELSE tracks.loudness_rms_db END,
+    loudness_peak_db = CASE WHEN tracks.file_size <> excluded.file_size
+                             OR tracks.last_modified_utc <> excluded.last_modified_utc
+                            THEN NULL ELSE tracks.loudness_peak_db END,
     isrc = excluded.isrc,
     musicbrainz_recording_id = excluded.musicbrainz_recording_id,
     musicbrainz_release_id = excluded.musicbrainz_release_id;";
@@ -1156,8 +1173,36 @@ WHERE $dur > 0 AND ABS(duration_seconds - $dur) < 2.0;";
                 return cmd.ExecuteScalar() as string;
             }
 
+            static (double? Rms, double? Peak, long Size) ReadLoudness(SqliteConnection c, SqliteTransaction t, long id)
+            {
+                using var cmd = c.CreateCommand();
+                cmd.Transaction = t;
+                cmd.CommandText = "SELECT loudness_rms_db, loudness_peak_db, file_size FROM tracks WHERE id = $id;";
+                cmd.Parameters.AddWithValue("$id", id);
+                using var r = cmd.ExecuteReader();
+                return r.Read()
+                    ? (DbNullableDouble(r, 0), DbNullableDouble(r, 1), DbLong(r, 2))
+                    : (null, null, 0);
+            }
+
             var (oldFav, oldPlays) = ReadFavPlays(conn, tx, oldId);
             var (newFav, newPlays) = ReadFavPlays(conn, tx, newId);
+
+            // A renamed file keeps its measured loudness when the bytes are the same size;
+            // a re-encoded replacement is measured again instead of inheriting stale numbers.
+            var oldLoud = ReadLoudness(conn, tx, oldId);
+            var newLoud = ReadLoudness(conn, tx, newId);
+            if (oldLoud.Rms != null && oldLoud.Peak != null && newLoud.Rms == null
+                && oldLoud.Size > 0 && oldLoud.Size == newLoud.Size)
+            {
+                using var loudCmd = conn.CreateCommand();
+                loudCmd.Transaction = tx;
+                loudCmd.CommandText = "UPDATE tracks SET loudness_rms_db = $rms, loudness_peak_db = $peak WHERE id = $id;";
+                loudCmd.Parameters.AddWithValue("$rms", oldLoud.Rms.Value);
+                loudCmd.Parameters.AddWithValue("$peak", oldLoud.Peak.Value);
+                loudCmd.Parameters.AddWithValue("$id", newId);
+                loudCmd.ExecuteNonQuery();
+            }
 
             // An online/cached cover is user data too: keep it when the renamed file has none.
             var oldArt = ReadArt(conn, tx, oldId);
@@ -1613,7 +1658,8 @@ SELECT last_insert_rowid();";
                 cmd.CommandText = @"
 SELECT t.id, t.file_path, t.title, t.artist, t.album, t.folder_path, t.track_number,
        t.duration_seconds, t.file_size, t.last_modified_utc, t.date_added_utc,
-       t.artwork_path, t.is_favorite, t.play_count, t.isrc, t.musicbrainz_recording_id, t.musicbrainz_release_id
+       t.artwork_path, t.is_favorite, t.play_count, t.isrc, t.musicbrainz_recording_id, t.musicbrainz_release_id,
+       t.loudness_rms_db, t.loudness_peak_db
 FROM playlist_tracks pt
 INNER JOIN tracks t ON t.id = pt.track_id
 WHERE pt.playlist_id = $pid
@@ -1731,6 +1777,11 @@ VALUES (
                 s.SortField = (SortField)sfi;
             if (raw.TryGetValue("sort_asc", out var sa)) s.SortAscending = sa != "0";
             if (raw.TryGetValue("clean_metadata", out var cm)) s.CleanMetadata = cm != "0";
+            if (raw.TryGetValue("normalize_volume", out var nv)) s.NormalizeVolume = nv == "1";
+            if (raw.TryGetValue("normalize_mode", out var nm) && int.TryParse(nm, out var nmi) && Enum.IsDefined(typeof(LoudnessMode), nmi))
+                s.NormalizeMode = (LoudnessMode)nmi;
+            if (raw.TryGetValue("download_folder", out var df) && !string.IsNullOrWhiteSpace(df))
+                s.DownloadFolder = df;
             if (raw.TryGetValue("watermark_blocklist", out var wb)) s.WatermarkBlocklist = wb;
             if (raw.TryGetValue("proxy_address", out var px)) s.ProxyAddress = px;
             if (raw.TryGetValue("window_left", out var wl) && double.TryParse(wl, NumberStyles.Float, CultureInfo.InvariantCulture, out var wld) && double.IsFinite(wld))
@@ -1763,6 +1814,9 @@ VALUES (
                 UpsertSettingInTx(conn, tx, "sort_field", ((int)s.SortField).ToString(CultureInfo.InvariantCulture));
                 UpsertSettingInTx(conn, tx, "sort_asc", s.SortAscending ? "1" : "0");
                 UpsertSettingInTx(conn, tx, "clean_metadata", s.CleanMetadata ? "1" : "0");
+                UpsertSettingInTx(conn, tx, "normalize_volume", s.NormalizeVolume ? "1" : "0");
+                UpsertSettingInTx(conn, tx, "normalize_mode", ((int)s.NormalizeMode).ToString(CultureInfo.InvariantCulture));
+                UpsertSettingInTx(conn, tx, "download_folder", s.DownloadFolder ?? string.Empty);
                 UpsertSettingInTx(conn, tx, "watermark_blocklist", s.WatermarkBlocklist ?? string.Empty);
                 UpsertSettingInTx(conn, tx, "proxy_address", s.ProxyAddress ?? string.Empty);
                 UpsertSettingInTx(conn, tx, "window_left", s.WindowLeft?.ToString("0.####", CultureInfo.InvariantCulture) ?? string.Empty);
@@ -1935,6 +1989,23 @@ WHERE NOT EXISTS (SELECT 1 FROM track_overrides WHERE track_path = $path COLLATE
         }
 
         /// <summary>Points tracks at a new cover image (used after an online lookup).</summary>
+        /// <summary>Stores one track's measured loudness. Non-finite values are rejected.</summary>
+        public void SaveLoudness(string trackPath, double rmsDb, double peakDb)
+        {
+            if (!double.IsFinite(rmsDb) || !double.IsFinite(peakDb))
+                return;
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "UPDATE tracks SET loudness_rms_db = $rms, loudness_peak_db = $peak WHERE file_path = $path COLLATE UNICASE;";
+                cmd.Parameters.AddWithValue("$rms", rmsDb);
+                cmd.Parameters.AddWithValue("$peak", peakDb);
+                cmd.Parameters.AddWithValue("$path", trackPath ?? string.Empty);
+                cmd.ExecuteNonQuery();
+            }
+        }
+
         public void SetArtworkPath(string trackPath, string? artworkPath)
         {
             lock (_lock)
@@ -2056,6 +2127,13 @@ ON CONFLICT(key) DO UPDATE SET value = excluded.value;";
 
         private static double DbDouble(SqliteDataReader r, int i) => r.IsDBNull(i) ? 0 : r.GetDouble(i);
 
+        private static double? DbNullableDouble(SqliteDataReader r, int i)
+        {
+            if (r.IsDBNull(i)) return null;
+            var value = r.GetDouble(i);
+            return double.IsFinite(value) ? value : null;
+        }
+
         // Merge/adoption code accumulates plays in a long; the UI model is an int, so cap at the
         // top of its range instead of overflowing when a count outgrows it.
         private static int DbPlayCount(SqliteDataReader r, int i)
@@ -2085,7 +2163,9 @@ ON CONFLICT(key) DO UPDATE SET value = excluded.value;";
                 PlayCount = DbPlayCount(r, 13),
                 Isrc = DbStr(r, 14),
                 MusicBrainzRecordingId = DbStr(r, 15),
-                MusicBrainzReleaseId = DbStr(r, 16)
+                MusicBrainzReleaseId = DbStr(r, 16),
+                LoudnessRmsDb = DbNullableDouble(r, 17),
+                LoudnessPeakDb = DbNullableDouble(r, 18)
             };
         }
 

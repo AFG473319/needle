@@ -43,6 +43,11 @@ namespace Needle.Models
         public string MusicBrainzRecordingId { get; set; } = string.Empty;
         public string MusicBrainzReleaseId { get; set; } = string.Empty;
 
+        /// <summary>Gated RMS loudness measured from the audio (dBFS); null until analyzed.</summary>
+        public double? LoudnessRmsDb { get; set; }
+        /// <summary>Loudest sample measured from the audio (dBFS); null until analyzed.</summary>
+        public double? LoudnessPeakDb { get; set; }
+
         public bool IsFavorite
         {
             get => _isFavorite;

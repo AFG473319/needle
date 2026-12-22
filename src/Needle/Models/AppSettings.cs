@@ -15,6 +15,9 @@ namespace Needle.Models
         public SortField SortField { get; set; } = SortField.Title;
         public bool SortAscending { get; set; } = true;
         public bool CleanMetadata { get; set; } = true;
+        public bool NormalizeVolume { get; set; }
+        public LoudnessMode NormalizeMode { get; set; } = LoudnessMode.Average;
+        public string? DownloadFolder { get; set; }
         public string WatermarkBlocklist { get; set; } = string.Empty;
         public string ProxyAddress { get; set; } = string.Empty;
         public double? WindowLeft { get; set; }

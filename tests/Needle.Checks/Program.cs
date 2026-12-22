@@ -25,6 +25,7 @@ namespace Needle.Checks
                 QueueChecks();
                 LyricsChecks(tempRoot);
                 CleanerChecks();
+                LoudnessChecks(tempRoot);
                 RegressionChecks(tempRoot);
                 SleepTimerChecks();
             }
@@ -73,7 +74,7 @@ namespace Needle.Checks
                 conn.Open();
                 using var cmd = conn.CreateCommand();
                 cmd.CommandText = "PRAGMA user_version;";
-                Check(Convert.ToInt32(cmd.ExecuteScalar()) == 2, "schema version stamped");
+                Check(Convert.ToInt32(cmd.ExecuteScalar()) == 3, "schema version stamped");
             }
 
             var folder = Path.Combine(tempRoot, "music");
@@ -385,6 +386,114 @@ namespace Needle.Checks
                 return Convert.ToInt64(cmd.ExecuteScalar()) == 1;
             }
             catch { return false; }
+        }
+
+        private static bool Near(double actual, double expected, double tolerance)
+            => Math.Abs(actual - expected) <= tolerance;
+
+        private static void LoudnessChecks(string tempRoot)
+        {
+            // Pure gain math.
+            Check(Near(LoudnessService.LinearToDb(0.5), -6.0206, 0.01), "linear-to-dB conversion");
+            Check(Near(LoudnessService.DbToLinear(-6.0206), 0.5, 0.001), "dB-to-linear conversion");
+
+            var loudBlocks = new[] { 0.25, 0.25, 0.25 };
+            Check(Near(LoudnessService.ComputeRmsDb(loudBlocks) ?? double.NaN, -6.0206, 0.01),
+                "gated RMS of steady blocks");
+            var withSilence = new[] { 0.25, 0.25, 0.25, 0.0000001, 0.0000001, 0.0000001 };
+            Check(Near(LoudnessService.ComputeRmsDb(withSilence) ?? double.NaN, -6.0206, 0.01),
+                "silence does not drag the gated RMS down");
+            var withQuietIntro = new[] { 0.25, 0.25, 0.25, 0.0001, 0.0001, 0.0001 };
+            Check(Near(LoudnessService.ComputeRmsDb(withQuietIntro) ?? double.NaN, -6.0206, 0.01),
+                "relative gate excludes the quiet intro");
+            Check(LoudnessService.ComputeRmsDb(new[] { 0.0, 0.0 }) == null, "silent blocks have no RMS");
+
+            Check(Near(LoudnessService.ComputeGainDb(new LoudnessMeasurement(-10, -3), LoudnessMode.Average), -8, 0.001),
+                "average mode turns a loud song down to the target");
+            Check(Near(LoudnessService.ComputeGainDb(new LoudnessMeasurement(-30, -2), LoudnessMode.Average), 1, 0.001),
+                "average boost is capped so the peak cannot clip");
+            Check(Near(LoudnessService.ComputeGainDb(new LoudnessMeasurement(-20, -9), LoudnessMode.Peak), 8, 0.001),
+                "peak mode matches the loudest peak");
+            Check(Near(LoudnessService.ComputeGainDb(new LoudnessMeasurement(-40, -40), LoudnessMode.Peak), 18, 0.001),
+                "gain is clamped to the maximum boost");
+            Check(LoudnessService.GainLinearFor(-9, -1, false, LoudnessMode.Average) == 1.0,
+                "normalization off means unity gain");
+            Check(LoudnessService.GainLinearFor(null, null, true, LoudnessMode.Average) == 1.0,
+                "unmeasured track means unity gain");
+            Check(Near(LoudnessService.GainLinearFor(-9, -1, true, LoudnessMode.Average), 0.355, 0.005),
+                "loud song gets a cut");
+
+            // End-to-end measurement of a generated sine WAV (amplitude 0.5, mono).
+            var wavPath = Path.Combine(tempRoot, "tone.wav");
+            WriteToneWav(wavPath, amplitude: 0.5);
+            var measured = LoudnessService.Measure(wavPath);
+            Check(measured != null && Near(measured.Value.PeakDb, -6.02, 0.15), "measured peak of a 0.5 sine");
+            Check(measured != null && Near(measured.Value.RmsDb, -9.03, 0.35), "measured RMS of a 0.5 sine");
+            Check(LoudnessService.Measure(Path.Combine(tempRoot, "missing.wav")) == null,
+                "missing file measures as null instead of throwing");
+
+            // Persistence: stored, kept across a same-file rescan, dropped when the file changes.
+            var folder = Path.Combine(tempRoot, "loud-music");
+            Directory.CreateDirectory(folder);
+            var loudPathDb = Path.Combine(tempRoot, "loud.db");
+            var db = new DatabaseService(loudPathDb);
+            var track = MakeTrack(folder, "loud.mp3");
+            db.UpsertTracks(new[] { track });
+            db.SaveLoudness(track.FilePath, -14.5, -1.2);
+            var stored = db.GetAllTracks().Single(t => t.FilePath == track.FilePath);
+            Check(stored.LoudnessRmsDb == -14.5 && stored.LoudnessPeakDb == -1.2, "loudness round-trips through SQLite");
+
+            var sameFile = MakeTrack(folder, "loud.mp3");
+            sameFile.Title = "Retitled";
+            sameFile.FileSize = track.FileSize;
+            sameFile.LastModifiedUtc = track.LastModifiedUtc;
+            db.UpsertTracks(new[] { sameFile });
+            Check(db.GetAllTracks().Single(t => t.FilePath == track.FilePath).LoudnessRmsDb == -14.5,
+                "rescan of the same file keeps its loudness");
+
+            var changedFile = MakeTrack(folder, "loud.mp3");
+            changedFile.FileSize = track.FileSize + 500;
+            changedFile.LastModifiedUtc = track.LastModifiedUtc.AddMinutes(1);
+            db.UpsertTracks(new[] { changedFile });
+            Check(db.GetAllTracks().Single(t => t.FilePath == track.FilePath).LoudnessRmsDb == null,
+                "changed file drops its stale loudness");
+
+            var settings = new AppSettings
+            {
+                NormalizeVolume = true,
+                NormalizeMode = LoudnessMode.Peak,
+                DownloadFolder = folder
+            };
+            db.SaveSettings(settings);
+            var loaded = db.LoadSettings();
+            Check(loaded.NormalizeVolume && loaded.NormalizeMode == LoudnessMode.Peak && loaded.DownloadFolder == folder,
+                "normalization and download settings round-trip");
+        }
+
+        private static void WriteToneWav(string path, double amplitude)
+        {
+            const int sampleRate = 8000;
+            const int seconds = 1;
+            var sampleCount = sampleRate * seconds;
+            using var stream = File.Create(path);
+            using var writer = new BinaryWriter(stream);
+            writer.Write(System.Text.Encoding.ASCII.GetBytes("RIFF"));
+            writer.Write(36 + sampleCount * 2);
+            writer.Write(System.Text.Encoding.ASCII.GetBytes("WAVEfmt "));
+            writer.Write(16);
+            writer.Write((short)1);
+            writer.Write((short)1);
+            writer.Write(sampleRate);
+            writer.Write(sampleRate * 2);
+            writer.Write((short)2);
+            writer.Write((short)16);
+            writer.Write(System.Text.Encoding.ASCII.GetBytes("data"));
+            writer.Write(sampleCount * 2);
+            for (var i = 0; i < sampleCount; i++)
+            {
+                var sample = amplitude * Math.Sin(2 * Math.PI * 440.0 * i / sampleRate);
+                writer.Write((short)Math.Round(sample * short.MaxValue));
+            }
         }
 
         private static void RegressionChecks(string tempRoot)

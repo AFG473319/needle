@@ -123,6 +123,7 @@ namespace Needle.ViewModels
         public RelayCommand<LyricLine?> SeekToLyricCommand { get; }
         public RelayCommand FetchLyricsCommand { get; }
         public RelayCommand CacheLyricsCommand { get; }
+        public RelayCommand AnalyzeLoudnessCommand { get; }
         public RelayCommand<Playlist?> OpenPlaylistCommand { get; }
         public RelayCommand<string?> OpenArtistNamedCommand { get; }
         public RelayCommand<Track?> OpenAlbumNamedCommand { get; }
@@ -241,6 +242,7 @@ namespace Needle.ViewModels
             FetchLyricsCommand = new RelayCommand(() => _ = FetchLyricsOnlineAsync(),
                 () => CurrentTrack != null && !HasLyrics && !IsFetchingLyrics);
             CacheLyricsCommand = new RelayCommand(() => _ = CacheMissingLyricsAsync(), () => _lyricsCacheWindow == null);
+            AnalyzeLoudnessCommand = new RelayCommand(() => _ = AnalyzeLoudnessAsync(), () => !IsAnalyzingLoudness);
             OpenPlaylistCommand = new RelayCommand<Playlist?>(p =>
             {
                 if (p == null) return;
@@ -348,6 +350,7 @@ namespace Needle.ViewModels
             if (_disposed)
                 return;
             _disposed = true;
+            try { _loudnessStop?.Cancel(); } catch { }
             _uiTimer.Stop();
             _volumeSaveTimer.Stop();
             try { _db.SaveSettings(_settings); } catch { }

@@ -352,6 +352,7 @@ namespace Needle.ViewModels
 
             _ = LoadArtworkAndLyricsAsync(track, lyricsGeneration);
 
+            ApplyNormalizationForTrack(track);
             bool ok = _player.Load(track.FilePath, initialPosition, autoPlay);
             if (ok)
             {
@@ -725,6 +726,7 @@ namespace Needle.ViewModels
                 PositionSeconds = resumePosition;
                 DurationSeconds = track.DurationSeconds;
                 LoadLyrics(track);
+                ApplyNormalizationForTrack(track);
                 if (!_player.Load(track.FilePath, resumePosition, autoPlay: false))
                 {
                     IsPlaying = false;

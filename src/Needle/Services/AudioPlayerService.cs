@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using NAudio.Vorbis;
 using NAudio.Wave;
+using NAudio.Wave.SampleProviders;
 
 namespace Needle.Services
 {
@@ -10,7 +11,9 @@ namespace Needle.Services
         private readonly object _lock = new object();
         private volatile WaveOut? _outputDevice;
         private WaveStream? _reader;
+        private VolumeSampleProvider? _volumeProvider;
         private double _volume = 0.75;
+        private double _normalizationGain = 1.0;
         private bool _isMuted;
         private volatile bool _isManualStop;
         private volatile bool _disposed;
@@ -63,6 +66,21 @@ namespace Needle.Services
             {
                 if (double.IsFinite(value))
                     _volume = Math.Clamp(value, 0.0, 1.0);
+                ApplyVolume();
+            }
+        }
+
+        /// <summary>Linear per-track loudness gain applied in the float pipeline, so a quiet
+        /// song can be turned up past the device volume without clipping (the gain itself is
+        /// already capped by the measured peak). 1.0 means no normalization.</summary>
+        public double NormalizationGain
+        {
+            get => _normalizationGain;
+            set
+            {
+                var clamped = double.IsFinite(value) ? Math.Clamp(value, 0.0, 8.0) : 1.0;
+                if (Math.Abs(clamped - _normalizationGain) < 1e-9) return;
+                _normalizationGain = clamped;
                 ApplyVolume();
             }
         }
@@ -133,11 +151,16 @@ namespace Needle.Services
                 try
                 {
                     reader = CreateReader(filePath);
+                    var volumeProvider = new VolumeSampleProvider(reader.ToSampleProvider())
+                    {
+                        Volume = (float)_normalizationGain
+                    };
                     output = new WaveOut { BufferMilliseconds = 150 };
                     output.PlaybackStopped += OnPlaybackStopped;
-                    output.Init(reader);
+                    output.Init(volumeProvider);
 
                     _reader = reader;
+                    _volumeProvider = volumeProvider;
                     _outputDevice = output;
                     _currentFilePath = filePath;
                     _isManualStop = false;
@@ -191,7 +214,7 @@ namespace Needle.Services
             return loaded;
         }
 
-        private static WaveStream CreateReader(string filePath)
+        internal static WaveStream CreateReader(string filePath)
         {
             var ext = Path.GetExtension(filePath).ToLowerInvariant();
             if (ext == ".ogg")
@@ -333,6 +356,8 @@ namespace Needle.Services
             {
                 var level = double.IsFinite(_volume) ? Math.Clamp(_volume, 0.0, 1.0) : 0.75;
                 _outputDevice.Volume = _isMuted ? 0f : (float)level;
+                if (_volumeProvider != null)
+                    _volumeProvider.Volume = (float)_normalizationGain;
             }
             catch
             {
@@ -390,6 +415,7 @@ namespace Needle.Services
                 _outputDevice = null;
             }
 
+            _volumeProvider = null;
             if (_reader != null)
             {
                 try { _reader.Dispose(); } catch { }
