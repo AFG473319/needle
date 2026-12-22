@@ -86,10 +86,8 @@ namespace Needle.ViewModels
             get => _positionSeconds;
             set
             {
-                if (SetProperty(ref _positionSeconds, value) && _isUserSeeking)
-                {
+                if (SetProperty(ref _positionSeconds, value))
                     OnPropertyChanged(nameof(PositionText));
-                }
             }
         }
 
@@ -329,6 +327,9 @@ namespace Needle.ViewModels
                     CurrentArtwork = null;
                     PositionSeconds = 0;
                     DurationSeconds = 0;
+                    Lyrics.Clear();
+                    ActiveLyricIndex = -1;
+                    HasLyrics = false;
                 }
             }
             SaveQueueState();
@@ -740,6 +741,9 @@ namespace Needle.ViewModels
             CurrentArtwork = null;
             PositionSeconds = 0;
             DurationSeconds = 0;
+            Lyrics.Clear();
+            ActiveLyricIndex = -1;
+            HasLyrics = false;
             RestoreQueueState();
         }
 
@@ -1129,6 +1133,8 @@ namespace Needle.ViewModels
                     RefreshWrappedYears();
                 if (CurrentPage == NavPage.Wrapped)
                     RefreshWrapped();
+                if (CurrentPage == NavPage.Home)
+                    RefreshHome();
             });
         }
 

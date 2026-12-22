@@ -60,7 +60,7 @@
                                        VerticalAlignment="Center" IsHitTestVisible="False" />
                         </Grid>
                         <Button x:Name="SearchClear" Grid.Column="2" Style="{StaticResource IconButton}" Width="26" Height="26" Padding="0" Tag="{StaticResource I.Close}"
-                                ToolTip="Clear search" AutomationProperties.Name="Clear search" Command="{Binding ClearSearchCommand}" Visibility="Collapsed" />
+                                ToolTip="Clear search" AutomationProperties.Name="Clear search" Command="{Binding ClearSearchCommand}" Visibility="Collapsed" Focusable="False" />
                     </Grid>
                 </Border>
 

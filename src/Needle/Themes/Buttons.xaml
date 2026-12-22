@@ -104,18 +104,20 @@
                         </Grid.RenderTransform>
                         <Border Background="{TemplateBinding Background}" CornerRadius="8" />
                         <Border x:Name="Hover" Background="{StaticResource AccentHover}" CornerRadius="8" Opacity="0" />
-                        <StackPanel Orientation="Horizontal"
-                                    Margin="{TemplateBinding Padding}"
-                                    HorizontalAlignment="Center"
-                                    VerticalAlignment="Center">
+                        <Grid Margin="{TemplateBinding Padding}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
                             <c:Icon x:Name="BtnIcon"
                                     Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
                                     Width="16" Height="16"
                                     Filled="{Binding Path=(c:IconState.Filled), RelativeSource={RelativeSource TemplatedParent}}"
                                     VerticalAlignment="Center"
                                     Margin="0,0,8,0" />
-                            <ContentPresenter VerticalAlignment="Center" />
-                        </StackPanel>
+                            <ContentPresenter Grid.Column="1" VerticalAlignment="Center"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+                        </Grid>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="Content" Value="{x:Null}">
@@ -188,18 +190,20 @@
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="8" />
                         <Border x:Name="Hover" Background="{StaticResource BgHover}" CornerRadius="8" Opacity="0" />
-                        <StackPanel Orientation="Horizontal"
-                                    Margin="{TemplateBinding Padding}"
-                                    HorizontalAlignment="Center"
-                                    VerticalAlignment="Center">
+                        <Grid Margin="{TemplateBinding Padding}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
                             <c:Icon x:Name="BtnIcon"
                                     Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
                                     Width="16" Height="16"
                                     Filled="{Binding Path=(c:IconState.Filled), RelativeSource={RelativeSource TemplatedParent}}"
                                     VerticalAlignment="Center"
                                     Margin="0,0,8,0" />
-                            <ContentPresenter VerticalAlignment="Center" />
-                        </StackPanel>
+                            <ContentPresenter Grid.Column="1" VerticalAlignment="Center"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+                        </Grid>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="Content" Value="{x:Null}">
@@ -268,18 +272,20 @@
                             <ScaleTransform x:Name="Press" />
                         </Grid.RenderTransform>
                         <Border x:Name="Hover" Background="{StaticResource BgHover}" CornerRadius="8" Opacity="0" />
-                        <StackPanel Orientation="Horizontal"
-                                    Margin="{TemplateBinding Padding}"
-                                    HorizontalAlignment="Center"
-                                    VerticalAlignment="Center">
+                        <Grid Margin="{TemplateBinding Padding}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
                             <c:Icon x:Name="BtnIcon"
                                     Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
                                     Width="16" Height="16"
                                     Filled="{Binding Path=(c:IconState.Filled), RelativeSource={RelativeSource TemplatedParent}}"
                                     VerticalAlignment="Center"
                                     Margin="0,0,8,0" />
-                            <ContentPresenter VerticalAlignment="Center" />
-                        </StackPanel>
+                            <ContentPresenter Grid.Column="1" VerticalAlignment="Center"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+                        </Grid>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="Content" Value="{x:Null}">

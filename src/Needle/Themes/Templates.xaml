@@ -296,7 +296,7 @@
                             <MultiDataTrigger>
                                 <MultiDataTrigger.Conditions>
                                     <Condition Binding="{Binding IsActive}" Value="False" />
-                                    <Condition Binding="{Binding Path=(c:Tile.IsHot), RelativeSource={RelativeSource Self}}" Value="True" />
+                                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
                                 </MultiDataTrigger.Conditions>
                                 <Setter Property="Opacity" Value="0.9" />
                             </MultiDataTrigger>

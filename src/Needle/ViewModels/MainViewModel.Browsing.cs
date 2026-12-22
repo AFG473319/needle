@@ -295,8 +295,10 @@ namespace Needle.ViewModels
             SelectedArtist = null;
             SelectedFolder = null;
             CurrentPage = target.Value;
+            // CurrentPage's setter is a no-op when the same page is clicked again, so refresh
+            // explicitly to clear any stale group selection or search results.
+            RefreshDisplayedTracks();
             OnPropertyChanged(nameof(SearchQuery));
-            OnPropertyChanged(nameof(PageTitle));
         }
 
         private void RefreshDisplayedTracks()

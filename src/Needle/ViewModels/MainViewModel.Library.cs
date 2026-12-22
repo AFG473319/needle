@@ -202,6 +202,9 @@ namespace Needle.ViewModels
                         return;
                     foreach (var (artist, image) in results)
                         artist.Image = image;
+                    // The open artist header binds these computed properties, not only the tile.
+                    OnPropertyChanged(nameof(PageArtwork));
+                    OnPropertyChanged(nameof(PageTile));
                 }));
             });
         }
@@ -212,7 +215,7 @@ namespace Needle.ViewModels
             var dialog = new OpenFileDialog
             {
                 Title = "Choose a picture for " + artist.Artist,
-                Filter = "Pictures|*.jpg;*.jpeg;*.png;*.webp;*.bmp|All files|*.*"
+                Filter = "Pictures|*.jpg;*.jpeg;*.png;*.webp;*.bmp"
             };
             if (dialog.ShowDialog() != true) return;
 
@@ -356,6 +359,17 @@ namespace Needle.ViewModels
                             album.CoverImage = image;
                     }));
                 }
+
+                // Home shelves snapshot album covers at build time, and the page header
+                // binds computed properties: refresh both once the warmup has completed.
+                Application.Current?.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (generation != Volatile.Read(ref _artworkWarmupGeneration))
+                        return;
+                    RefreshHome();
+                    OnPropertyChanged(nameof(PageArtwork));
+                    OnPropertyChanged(nameof(PageTile));
+                }));
             });
         }
 
@@ -607,6 +621,8 @@ namespace Needle.ViewModels
         {
             if (string.IsNullOrWhiteSpace(MusicFolder) || !Directory.Exists(MusicFolder))
             {
+                RefreshHasMusicFolder();
+                UpdatePageState();
                 StatusMessage = "Select a valid music folder first.";
                 return;
             }
@@ -647,6 +663,7 @@ namespace Needle.ViewModels
         private void OnLibraryFolderChanged(object? sender, EventArgs e)
         {
             RefreshHasMusicFolder();
+            UpdatePageState();
             try
             {
                 Application.Current?.Dispatcher.BeginInvoke(new Action(async () =>

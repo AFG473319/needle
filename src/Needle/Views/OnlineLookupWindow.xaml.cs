@@ -181,13 +181,14 @@ namespace Needle.Views
             ConfirmButton.IsEnabled = false;
         }
 
-        internal void ShowResults(IReadOnlyList<OnlineRelease> list)
+        internal void ShowResults(IReadOnlyList<OnlineRelease> list, bool selectFirst = true)
         {
             if (list.Count == 0) return;
             Releases.ItemsSource = list;
             Releases.Visibility = Visibility.Visible;
             Status.Visibility = Visibility.Collapsed;
-            Releases.SelectedIndex = 0;
+            if (selectFirst)
+                Releases.SelectedIndex = 0;
             ConfirmButton.IsEnabled = true;
         }
 

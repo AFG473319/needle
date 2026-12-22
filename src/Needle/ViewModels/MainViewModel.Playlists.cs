@@ -112,10 +112,11 @@ namespace Needle.ViewModels
             if (playlist == null) return;
             try
             {
+                var wasSelected = SelectedPlaylist?.Id == playlist.Id;
                 _db.DeletePlaylist(playlist.Id);
                 Playlists.Remove(playlist);
-                SelectedPlaylist = Playlists.FirstOrDefault();
-                RefreshSelectedPlaylistTracks();
+                if (wasSelected)
+                    SelectedPlaylist = null; // setter refreshes tracks and page state
                 StatusMessage = $"Deleted playlist \"{playlist.Name}\".";
             }
             catch (Exception ex)
@@ -179,6 +180,12 @@ namespace Needle.ViewModels
             try
             {
                 _db.ReplacePlaylistOrder(SelectedPlaylist.Id, PlaylistTracks.Select(t => t.Id).ToList());
+                // The page binds to DisplayedTracks, a separate snapshot of PlaylistTracks.
+                var shownIdx = DisplayedTracks.IndexOf(track);
+                if (shownIdx >= 0 && target >= 0 && target < DisplayedTracks.Count)
+                    DisplayedTracks.Move(shownIdx, target);
+                else
+                    RefreshDisplayedTracks();
             }
             catch
             {

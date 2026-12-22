@@ -95,9 +95,10 @@ namespace Needle.Views
             if (container?.DataContext is not Track track)
                 return;
 
+            if (!PanelQueueList.SelectedItems.Contains(track))
+                PanelQueueList.SelectedItem = track;
+
             var tracks = PanelQueueList.SelectedItems.Cast<Track>().ToList();
-            if (tracks.Count == 0)
-                tracks.Add(track);
 
             if (Vm is not MainViewModel vm)
                 return;
