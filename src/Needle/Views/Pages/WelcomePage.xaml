@@ -10,7 +10,7 @@
         <c:Icon x:Name="WelcomeDisc" Data="{StaticResource I.Vinyl}" Width="620" Height="620" StrokeThickness="0.45" Foreground="{StaticResource BgElevated}"
                 HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,140,-240,-240" IsHitTestVisible="False">
             <c:Icon.RenderTransform>
-                <RotateTransform />
+                <RotateTransform CenterX="310" CenterY="310" />
             </c:Icon.RenderTransform>
             <c:Icon.Triggers>
                 <EventTrigger RoutedEvent="FrameworkElement.Loaded">

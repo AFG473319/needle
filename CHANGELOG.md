@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.2
+
+- Fixed rename adoption when a file is also retagged, including a column mismatch in the similarity fallback and loss of album-only/artist-only overrides and online cover art.
+- Rescans no longer wipe cover art fetched online when the audio file has no embedded or folder cover.
+- Fixed search text overflowing the top bar and list header, stale Settings version text and outdated shortcut list.
+- Fixed Welcome vinyl rotation origin, durations over 24 hours, the empty-folder placeholder, playlist mosaic order after reordering, volume shortcut focus conflicts, cancellation on Edit Info Cancel, and cancellation-token cleanup in the lookup dialog.
+
 ## 1.1.1
 
 - Fixed audio, history, queue and UI state getting out of sync when files are renamed, retagged or deleted while playing: rename adoption now covers files without tag IDs, keeps favorites, play counts, playlist entries, overrides, lyrics and the active listen intact, and never drops valid WAL data during recovery.

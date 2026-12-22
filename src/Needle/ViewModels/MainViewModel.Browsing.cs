@@ -123,6 +123,16 @@ namespace Needle.ViewModels
             set => SetProperty(ref _isDetailPanelOpen, value);
         }
 
+        /// <summary>Assembly version shown in Settings; never drifts from the built binary.</summary>
+        public string AppVersion
+        {
+            get
+            {
+                var version = Application.Current?.GetType().Assembly.GetName().Version;
+                return version == null ? "Needle" : $"Needle {version.Major}.{version.Minor}.{version.Build}";
+            }
+        }
+
         public string Greeting
         {
             get

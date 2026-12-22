@@ -99,7 +99,7 @@ namespace Needle.Converters
                 seconds = 0;
 
             var ts = TimeSpan.FromSeconds(seconds);
-            return ts.TotalHours >= 1 ? ts.ToString(@"h\:mm\:ss") : ts.ToString(@"m\:ss");
+            return ts.TotalHours >= 1 ? $"{(int)ts.TotalHours}:{ts.Minutes:D2}:{ts.Seconds:D2}" : ts.ToString(@"m\:ss");
         }
 
         public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)

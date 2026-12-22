@@ -38,9 +38,7 @@ namespace Needle.Views
         {
             if (e.PropertyName != nameof(MainViewModel.CurrentQueueIndex) || _vm == null)
                 return;
-            var index = _vm.CurrentQueueIndex;
-            if (index >= 0 && index < QueueList.Items.Count)
-                QueueList.ScrollIntoView(QueueList.Items[index]);
+            AppMenus.ScrollQueueToIndex(QueueList, _vm.CurrentQueueIndex);
         }
 
         #region Seek

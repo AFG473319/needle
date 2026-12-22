@@ -138,12 +138,21 @@
 
         <!-- Header while searching -->
         <Grid Margin="26,16,28,14" Visibility="{Binding IsSearching, Converter={StaticResource BoolToVis}}">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Grid VerticalAlignment="Center" Margin="0,0,16,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
                 <c:Icon Data="{StaticResource I.Search}" Width="22" Height="22" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding PageTitle}" FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="28" VerticalAlignment="Center" Margin="14,0,0,0" />
-                <TextBlock Text="{Binding PageSubtitle}" Style="{StaticResource Caption}" FontSize="13.5" VerticalAlignment="Center" Margin="14,0,0,3" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <TextBlock Grid.Column="1" Text="{Binding PageTitle}" FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="28" VerticalAlignment="Center" Margin="14,0,0,0" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="2" Text="{Binding PageSubtitle}" Style="{StaticResource Caption}" FontSize="13.5" VerticalAlignment="Center" Margin="14,0,0,3" />
+            </Grid>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <Button Style="{StaticResource PlayCircleButton}" Width="44" Height="44" Background="{StaticResource Accent}" Foreground="{StaticResource Ink}"
                         Tag="{StaticResource I.Play}" c:IconState.Filled="True" ToolTip="Play results" AutomationProperties.Name="Play" Command="{Binding PlayAllDisplayedCommand}" />
                 <Button Style="{StaticResource IconButton}" Tag="{StaticResource I.Shuffle}" ToolTip="Shuffle" AutomationProperties.Name="Shuffle"

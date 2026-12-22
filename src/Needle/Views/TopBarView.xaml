@@ -48,7 +48,7 @@
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
                         Visibility="{Binding ShowSearchTools, Converter={StaticResource BoolToVis}}">
                 <Border x:Name="SearchPill" Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1"
-                        CornerRadius="8" Height="34" Padding="9,0,3,0" MinWidth="250">
+                        CornerRadius="8" Height="34" Padding="9,0,3,0" MinWidth="250" MaxWidth="340">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />

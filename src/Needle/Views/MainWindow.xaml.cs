@@ -318,6 +318,8 @@ namespace Needle.Views
         /// <summary>Flush pending history, queue position and window placement on logoff/shutdown.</summary>
         internal void FlushBeforeExit()
         {
+            // Session ending is final: do not let CloseToTray cancel the close after the VM is disposed.
+            _forceExit = true;
             try { SaveWindowPlacementNow(); } catch { }
             try { _vm.Dispose(); } catch { }
         }
@@ -433,7 +435,8 @@ namespace Needle.Views
 
             // Up/Down adjust volume anywhere outside a list, combo box or focused slider.
             if (e.Key is Key.Up or Key.Down
-                && Keyboard.FocusedElement is not (ListBoxItem or System.Windows.Controls.Primitives.RangeBase or System.Windows.Controls.ComboBox))
+                && Keyboard.FocusedElement is not (ListBoxItem or ListView or ListBox
+                    or System.Windows.Controls.Primitives.RangeBase or System.Windows.Controls.ComboBox))
             {
                 _vm.Volume = Math.Clamp(_vm.Volume + (e.Key == Key.Up ? 0.05 : -0.05), 0, 1);
                 e.Handled = true;

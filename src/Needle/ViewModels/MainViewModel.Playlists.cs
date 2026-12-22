@@ -245,6 +245,7 @@ namespace Needle.ViewModels
                 _db.ReplacePlaylistOrder(SelectedPlaylist.Id, PlaylistTracks.Select(t => t.Id).ToList());
                 // Rebuild the displayed snapshot: a plain Move leaves row-number bindings stale.
                 RefreshDisplayedTracks();
+                UpdatePlaylistCovers();
             }
             catch
             {

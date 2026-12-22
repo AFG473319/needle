@@ -18,7 +18,7 @@ namespace Needle.Models
 
         private static string Minutes(double seconds)
         {
-            var minutes = (int)(seconds / 60);
+            var minutes = (int)Math.Clamp(double.IsFinite(seconds) ? seconds / 60 : 0, 0, int.MaxValue);
             if (minutes < 60) return $"{minutes} minute" + (minutes == 1 ? "" : "s");
             var hours = minutes / 60;
             var rem = minutes % 60;

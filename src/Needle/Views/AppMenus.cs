@@ -231,6 +231,33 @@ namespace Needle.Views
             }
         }
 
+        /// <summary>Scrolls to a queue position rather than a Track instance, so duplicate
+        /// entries scroll to the exact current row.</summary>
+        public static void ScrollQueueToIndex(ListView list, int index)
+        {
+            if (index < 0 || index >= list.Items.Count)
+                return;
+            var panel = FindVisualChild<VirtualizingStackPanel>(list);
+            if (panel != null)
+            {
+                try { panel.BringIndexIntoViewPublic(index); return; } catch { }
+            }
+            list.ScrollIntoView(list.Items[index]);
+        }
+
+        private static T? FindVisualChild<T>(DependencyObject parent) where T : DependencyObject
+        {
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+            {
+                var child = VisualTreeHelper.GetChild(parent, i);
+                if (child is T match)
+                    return match;
+                if (FindVisualChild<T>(child) is T nested)
+                    return nested;
+            }
+            return null;
+        }
+
         public static T? FindAncestor<T>(DependencyObject? node) where T : DependencyObject
         {
             while (node != null)

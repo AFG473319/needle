@@ -756,7 +756,8 @@ ON CONFLICT(file_path) DO UPDATE SET
     duration_seconds = excluded.duration_seconds,
     file_size = excluded.file_size,
     last_modified_utc = excluded.last_modified_utc,
-    artwork_path = excluded.artwork_path,
+    -- Keep an online/cache cover when a rescan finds no embedded or folder art.
+    artwork_path = COALESCE(excluded.artwork_path, tracks.artwork_path),
     isrc = excluded.isrc,
     musicbrainz_recording_id = excluded.musicbrainz_recording_id,
     musicbrainz_release_id = excluded.musicbrainz_release_id;";
@@ -1070,18 +1071,25 @@ WHERE $dur > 0 AND ABS(duration_seconds - $dur) < 2.0;";
                         {
                             while (lr.Read())
                             {
-                                var path = DbStr(lr, 0);
+                                var id = DbLong(lr, 0);
+                                var path = DbStr(lr, 1);
                                 if (removedSet.Contains(path) || adoptedTargets.Contains(path))
+                                    continue;
+                                var titleMatch = string.Equals(DbStr(lr, 2), oldTitle, StringComparison.OrdinalIgnoreCase);
+                                var stemMatch = string.Equals(Path.GetFileNameWithoutExtension(path), oldStem, StringComparison.OrdinalIgnoreCase);
+                                // Require an identity anchor (same title or same file stem) so two
+                                // unrelated songs that happen to share size/time/tags never link.
+                                if (!titleMatch && !stemMatch)
                                     continue;
                                 var score = 0;
                                 if (string.Equals(Path.GetDirectoryName(path), oldFolder, StringComparison.OrdinalIgnoreCase)) score += 2;
-                                if (string.Equals(Path.GetFileNameWithoutExtension(path), oldStem, StringComparison.OrdinalIgnoreCase)) score += 3;
-                                if (string.Equals(DbStr(lr, 1), oldTitle, StringComparison.OrdinalIgnoreCase)) score += 3;
-                                if (string.Equals(DbStr(lr, 2), oldArtist, StringComparison.OrdinalIgnoreCase)) score += 2;
-                                if (string.Equals(DbStr(lr, 3), oldAlbum, StringComparison.OrdinalIgnoreCase)) score += 1;
-                                if (oldSize > 0 && DbLong(lr, 4) == oldSize) score += 4;
-                                if (string.Equals(DbStr(lr, 5), oldMod, StringComparison.OrdinalIgnoreCase)) score += 2;
-                                scored.Add((DbLong(lr, 0), path, score));
+                                if (stemMatch) score += 3;
+                                if (titleMatch) score += 3;
+                                if (string.Equals(DbStr(lr, 3), oldArtist, StringComparison.OrdinalIgnoreCase)) score += 2;
+                                if (string.Equals(DbStr(lr, 4), oldAlbum, StringComparison.OrdinalIgnoreCase)) score += 1;
+                                if (oldSize > 0 && DbLong(lr, 5) == oldSize) score += 4;
+                                if (string.Equals(DbStr(lr, 6), oldMod, StringComparison.OrdinalIgnoreCase)) score += 2;
+                                scored.Add((id, path, score));
                             }
                         }
                         var ranked = scored.OrderByDescending(s => s.Score).ThenByDescending(s => s.Id).ToList();
@@ -1139,8 +1147,29 @@ WHERE $dur > 0 AND ABS(duration_seconds - $dur) < 2.0;";
                 return r.Read() ? (DbInt(r, 0) == 1, DbLong(r, 1)) : (false, 0);
             }
 
+            static string? ReadArt(SqliteConnection c, SqliteTransaction t, long id)
+            {
+                using var cmd = c.CreateCommand();
+                cmd.Transaction = t;
+                cmd.CommandText = "SELECT artwork_path FROM tracks WHERE id = $id;";
+                cmd.Parameters.AddWithValue("$id", id);
+                return cmd.ExecuteScalar() as string;
+            }
+
             var (oldFav, oldPlays) = ReadFavPlays(conn, tx, oldId);
             var (newFav, newPlays) = ReadFavPlays(conn, tx, newId);
+
+            // An online/cached cover is user data too: keep it when the renamed file has none.
+            var oldArt = ReadArt(conn, tx, oldId);
+            if (oldArt != null && ReadArt(conn, tx, newId) == null)
+            {
+                using var artCmd = conn.CreateCommand();
+                artCmd.Transaction = tx;
+                artCmd.CommandText = "UPDATE tracks SET artwork_path = $art WHERE id = $id;";
+                artCmd.Parameters.AddWithValue("$art", oldArt);
+                artCmd.Parameters.AddWithValue("$id", newId);
+                artCmd.ExecuteNonQuery();
+            }
 
             using var merge = conn.CreateCommand();
             merge.Transaction = tx;
@@ -1232,7 +1261,7 @@ WHERE $dur > 0 AND ABS(duration_seconds - $dur) < 2.0;";
                         }
                     }
 
-                    if (overrideTitle != null)
+                    if (overrideTitle != null || overrideArtist != null || overrideAlbum != null)
                     {
                         // The candidate's own override (under any casing) wins over the
                         // transferred one; INSERT OR IGNORE alone would miss casing variants.
@@ -1687,7 +1716,8 @@ VALUES (
         {
             var s = new AppSettings();
             var raw = GetAllSettings();
-            if (raw.TryGetValue("music_folder", out var folder)) s.MusicFolder = folder;
+            if (raw.TryGetValue("music_folder", out var folder) && !string.IsNullOrWhiteSpace(folder))
+                s.MusicFolder = folder;
             if (raw.TryGetValue("volume", out var vol) && double.TryParse(vol, NumberStyles.Float, CultureInfo.InvariantCulture, out var vd) && double.IsFinite(vd))
                 s.Volume = Math.Clamp(vd, 0, 1);
             if (raw.TryGetValue("is_muted", out var muted)) s.IsMuted = muted == "1";

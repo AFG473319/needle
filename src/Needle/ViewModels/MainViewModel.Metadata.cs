@@ -166,10 +166,12 @@ namespace Needle.ViewModels
             if (deferred != null)
             {
                 if (accepted)
+                {
                     ApplyEditResult(tracks, dialog.Choice, _pendingCover);
+                    FillAlbumsOnline(deferred);
+                }
                 else
                     _pendingCover = null;
-                FillAlbumsOnline(deferred);
                 return;
             }
 
@@ -442,8 +444,9 @@ namespace Needle.ViewModels
                     var live = _allTracks.FirstOrDefault(x => string.Equals(x.FilePath, t.FilePath, StringComparison.OrdinalIgnoreCase));
                     if (live == null)
                         continue;
-                    var artist = IsMissing(live.Artist) ? release.Artist : null;
-                    try { _db.SaveOverride(live.FilePath, new DatabaseService.Override(null, artist, release.Title)); }
+                    var artist = IsMissing(live.Artist) && !string.IsNullOrWhiteSpace(release.Artist) ? release.Artist.Trim() : null;
+                    var album = string.IsNullOrWhiteSpace(release.Title) ? null : release.Title.Trim();
+                    try { _db.SaveOverride(live.FilePath, new DatabaseService.Override(null, artist, album)); }
                     catch { continue; }
                     if (HasNoArt(live))
                     {

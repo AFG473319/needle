@@ -81,7 +81,7 @@ namespace Needle.Models
             {
                 var ts = Duration;
                 return ts.TotalHours >= 1
-                    ? ts.ToString(@"h\:mm\:ss")
+                    ? $"{(int)ts.TotalHours}:{ts.Minutes:D2}:{ts.Seconds:D2}"
                     : ts.ToString(@"m\:ss");
             }
         }

@@ -444,6 +444,29 @@ namespace Needle.Checks
             Check(adopt.GetAllTracks().Single(t => t.FilePath == target.FilePath).PlayCount == 2,
                 "duplicate rename paths transfer plays only once");
 
+            // Album-only overrides (what online lookup writes) must survive rename adoption.
+            var coverPath = Path.Combine(root, "cover.png");
+            File.WriteAllBytes(coverPath, new byte[] { 0x89, 0x50, 0x4E, 0x47 });
+            var adoptCover = MakeTrack(folder, "album-only.mp3");
+            adopt.UpsertTracks(new[] { adoptCover });
+            adopt.SaveOverride(adoptCover.FilePath, new DatabaseService.Override(null, null, "Online Album"));
+            adopt.SetArtworkPath(adoptCover.FilePath, coverPath);
+            var retagged = MakeTrack(folder, "album-only.flac");
+            retagged.Title = adoptCover.Title;
+            retagged.Album = "Changed Album";
+            retagged.FileSize = 4321;
+            retagged.LastModifiedUtc = DateTime.UtcNow.AddMinutes(5);
+            adopt.UpsertTracks(new[] { retagged });
+            adopt.AdoptRenamedTracks(new[] { adoptCover.FilePath });
+            Check(adopt.GetOverrides().TryGetValue(retagged.FilePath, out var adoptedOv)
+                  && adoptedOv.Title == null && adoptedOv.Artist == null && adoptedOv.Album == "Online Album",
+                "album-only override survives rename and retag adoption");
+            var noArtRescan = MakeTrack(folder, "album-only.flac");
+            noArtRescan.ArtworkPath = null;
+            adopt.UpsertTracks(new[] { noArtRescan });
+            Check(adopt.GetAllTracks().Single(t => t.FilePath == retagged.FilePath).ArtworkPath == coverPath,
+                "rescan without embedded or folder art preserves online cover");
+
             // Replacing playlist order with repeated ids must not hit the unique key.
             var playlistPath = Path.Combine(root, "playlist.db");
             var playlistDb = new DatabaseService(playlistPath);

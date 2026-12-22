@@ -60,7 +60,15 @@ namespace Needle.Views
             SetSource("MusicBrainz");
 
             Loaded += async (_, _) => await SearchAsync();
-            Closed += (_, _) => { _search?.Cancel(); _preview?.Cancel(); _confirm?.Cancel(); };
+            Closed += (_, _) =>
+            {
+                try { _search?.Cancel(); } catch (ObjectDisposedException) { }
+                try { _preview?.Cancel(); } catch (ObjectDisposedException) { }
+                try { _confirm?.Cancel(); } catch (ObjectDisposedException) { }
+                _search?.Dispose();
+                _preview?.Dispose();
+                _confirm?.Dispose();
+            };
             FieldBox.KeyDown += (_, e) => { if (e.Key == Key.Enter) Search_Click(FieldBox, e); };
             ArtistBox.KeyDown += (_, e) => { if (e.Key == Key.Enter) Search_Click(ArtistBox, e); };
         }

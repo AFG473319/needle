@@ -42,9 +42,7 @@ namespace Needle.Views
         {
             if (e.PropertyName != nameof(MainViewModel.CurrentQueueIndex) || _vm == null)
                 return;
-            var index = _vm.CurrentQueueIndex;
-            if (index >= 0 && index < PanelQueueList.Items.Count)
-                PanelQueueList.ScrollIntoView(PanelQueueList.Items[index]);
+            AppMenus.ScrollQueueToIndex(PanelQueueList, _vm.CurrentQueueIndex);
         }
 
         private void OnActiveLyricChanged(object? sender, int index)

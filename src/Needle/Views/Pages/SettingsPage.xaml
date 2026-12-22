@@ -164,10 +164,12 @@
                         <Grid Margin="0,5"><Border Style="{StaticResource KeyChip}" HorizontalAlignment="Left"><TextBlock Text="&#x2190;  &#x2192;" /></Border><TextBlock Text="Seek 5 seconds" Style="{StaticResource Caption}" Margin="96,0,0,0" VerticalAlignment="Center" /></Grid>
                         <Grid Margin="0,5"><Border Style="{StaticResource KeyChip}" HorizontalAlignment="Left"><TextBlock Text="Ctrl &#x2190;  &#x2192;" /></Border><TextBlock Text="Previous or next track" Style="{StaticResource Caption}" Margin="96,0,0,0" VerticalAlignment="Center" /></Grid>
                         <Grid Margin="0,5"><Border Style="{StaticResource KeyChip}" HorizontalAlignment="Left"><TextBlock Text="M" /></Border><TextBlock Text="Mute" Style="{StaticResource Caption}" Margin="96,0,0,0" VerticalAlignment="Center" /></Grid>
+                        <Grid Margin="0,5"><Border Style="{StaticResource KeyChip}" HorizontalAlignment="Left"><TextBlock Text="F" /></Border><TextBlock Text="Favorite current song" Style="{StaticResource Caption}" Margin="96,0,0,0" VerticalAlignment="Center" /></Grid>
                     </StackPanel>
                     <StackPanel Grid.Column="1">
                         <Grid Margin="0,5"><Border Style="{StaticResource KeyChip}" HorizontalAlignment="Left"><TextBlock Text="S" /></Border><TextBlock Text="Shuffle on or off" Style="{StaticResource Caption}" Margin="96,0,0,0" VerticalAlignment="Center" /></Grid>
                         <Grid Margin="0,5"><Border Style="{StaticResource KeyChip}" HorizontalAlignment="Left"><TextBlock Text="R" /></Border><TextBlock Text="Repeat off, all, one" Style="{StaticResource Caption}" Margin="96,0,0,0" VerticalAlignment="Center" /></Grid>
+                        <Grid Margin="0,5"><Border Style="{StaticResource KeyChip}" HorizontalAlignment="Left"><TextBlock Text="&#x2191;  &#x2193;" /></Border><TextBlock Text="Volume up or down" Style="{StaticResource Caption}" Margin="96,0,0,0" VerticalAlignment="Center" /></Grid>
                         <Grid Margin="0,5"><Border Style="{StaticResource KeyChip}" HorizontalAlignment="Left"><TextBlock Text="Ctrl F" /></Border><TextBlock Text="Search your library" Style="{StaticResource Caption}" Margin="96,0,0,0" VerticalAlignment="Center" /></Grid>
                         <Grid Margin="0,5"><Border Style="{StaticResource KeyChip}" HorizontalAlignment="Left"><TextBlock Text="Esc" /></Border><TextBlock Text="Close the open panel" Style="{StaticResource Caption}" Margin="96,0,0,0" VerticalAlignment="Center" /></Grid>
                     </StackPanel>
@@ -177,7 +179,7 @@
             <TextBlock Text="ABOUT" Style="{StaticResource Eyebrow}" Margin="2,30,0,10" />
             <Border Style="{StaticResource Card}" Padding="18,16">
                 <StackPanel>
-                    <TextBlock Text="Needle 1.1.0" Style="{StaticResource SettingTitle}" />
+                    <TextBlock Text="{Binding AppVersion}" Style="{StaticResource SettingTitle}" />
                     <TextBlock Text="An offline music player for Windows. Playback, indexing, playlists, lyrics and Wrapped all work with no connection, and nothing about you or your library ever leaves this computer."
                                Style="{StaticResource SettingDescription}" />
                 </StackPanel>
