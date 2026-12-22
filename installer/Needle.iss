@@ -2,7 +2,7 @@
 ; Build with installer\build-installer.ps1, which publishes the app first.
 
 #define MyAppName "Needle"
-#define MyAppVersion "1.2.1"
+#define MyAppVersion "1.2.2"
 #define MyAppExeName "Needle.exe"
 
 [Setup]
@@ -36,6 +36,7 @@ Name: "deletedata"; Description: "Also delete my library database, listening his
 
 [Files]
 Source: "..\publish\installer-app\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\publish\installer-app\yt-dlp.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"

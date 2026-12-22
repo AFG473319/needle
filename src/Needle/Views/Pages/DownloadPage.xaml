@@ -13,7 +13,7 @@
                     Visibility="{Binding ShowYtDlpMissing, Converter={StaticResource BoolToVis}}">
                 <StackPanel>
                     <TextBlock Text="yt-dlp wasn't found" Style="{StaticResource SettingTitle}" />
-                    <TextBlock Text="Downloads run through yt-dlp, a separate free tool. Install it once with “winget install yt-dlp.yt-dlp”, or place yt-dlp.exe next to Needle.exe — or in %LocalAppData%\Needle\tools — then reopen this page. Needle never installs anything by itself."
+                    <TextBlock Text="Downloads run through yt-dlp, a separate free tool that normally ships next to Needle.exe. If this copy is missing it, download the single yt-dlp.exe file (about 24 MB) from github.com/yt-dlp/yt-dlp — no installers or extra tools needed — and place it next to Needle.exe, or in %LocalAppData%\Needle\tools. Needle never downloads anything by itself."
                                Style="{StaticResource SettingDescription}" TextWrapping="Wrap" Margin="0,4,0,0" />
                 </StackPanel>
             </Border>

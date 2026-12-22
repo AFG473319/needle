@@ -38,8 +38,9 @@ namespace Needle.Services
     /// Optional, user-triggered song downloading through yt-dlp. Nothing here runs on its
     /// own: a search or download starts only from the download page's buttons, the audio is
     /// saved as a plain file in a folder the user picked, and no credentials or cookies are
-    /// ever involved. yt-dlp itself is found next to the app, in the per-user tools folder,
-    /// or on the PATH; Needle never installs it.
+    /// ever involved. yt-dlp ships next to the app (bundled at build time); if a copy is
+    /// missing it is also looked for in the per-user tools folder and on the PATH. Needle
+    /// never downloads or installs it.
     /// </summary>
     public sealed class DownloadService
     {
@@ -48,6 +49,9 @@ namespace Needle.Services
         /// <summary>Prefer a single ready-made audio file (M4A, then MP3, then anything) so
         /// no ffmpeg re-encode is needed on a stock Windows install.</summary>
         internal const string BestAudioFormat = "bestaudio[ext=m4a]/bestaudio[ext=mp3]/bestaudio";
+
+        /// <summary>Bandwidth cap for downloads, so a song never saturates the connection.</summary>
+        internal const string RateLimit = "20M";
 
         private const string SearchPrefix = "ytsearch";
         private const string DestinationMarker = "Destination:";
@@ -314,18 +318,8 @@ namespace Needle.Services
                 throw new InvalidOperationException("Choose a folder to save the download in first.");
 
             Directory.CreateDirectory(folder);
-            var template = Path.Combine(folder, "%(title)s [%(id)s].%(ext)s");
 
-            var arguments = new List<string>
-            {
-                "--no-playlist",
-                "--no-warnings",
-                "--newline",
-                "-f", BestAudioFormat,
-                "-o", template
-            };
-            AddProxy(arguments, proxyAddress);
-            arguments.Add(cleanUrl);
+            var arguments = BuildDownloadArguments(cleanUrl, folder, proxyAddress);
 
             using var process = Start(ytDlp, arguments, cancellationToken);
             var stderrTask = process.StandardError.ReadToEndAsync();
@@ -369,12 +363,30 @@ namespace Needle.Services
             }
         }
 
+        /// <summary>The full yt-dlp command line for one download. Pure: testable without launching anything.</summary>
+        public static List<string> BuildDownloadArguments(string url, string folder, string? proxyAddress)
+        {
+            var template = Path.Combine(folder, "%(title)s [%(id)s].%(ext)s");
+            var arguments = new List<string>
+            {
+                "--no-playlist",
+                "--no-warnings",
+                "--newline",
+                "--rate-limit", RateLimit,
+                "-f", BestAudioFormat,
+                "-o", template
+            };
+            AddProxy(arguments, proxyAddress);
+            arguments.Add(url);
+            return arguments;
+        }
+
         private string RequirePath()
         {
             return ResolvePath()
                    ?? throw new InvalidOperationException(
-                       "yt-dlp wasn't found. Install it once (for example: winget install yt-dlp.yt-dlp), "
-                       + "or put yt-dlp.exe next to Needle.exe, then try again.");
+                       "yt-dlp wasn't found. Download the single yt-dlp.exe file from "
+                       + "github.com/yt-dlp/yt-dlp and put it next to Needle.exe, then try again.");
         }
 
         private static void AddProxy(List<string> arguments, string? proxyAddress)

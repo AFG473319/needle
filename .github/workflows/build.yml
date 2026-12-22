@@ -57,6 +57,11 @@ jobs:
       - name: Publish self-contained win-x64 single-file executable
         run: dotnet publish src/Needle/Needle.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish/win-x64
 
+      - name: Download yt-dlp for bundling
+        shell: pwsh
+        run: |
+          Invoke-WebRequest 'https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe' -OutFile 'publish/win-x64/yt-dlp.exe'
+
       - name: Smoke test (window opens and keeps running)
         shell: pwsh
         run: |
@@ -71,7 +76,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Needle-win-x64
-          path: publish/win-x64/Needle.exe
+          path: |
+            publish/win-x64/Needle.exe
+            publish/win-x64/yt-dlp.exe
           retention-days: 14
 
       - name: Install Inno Setup if missing
@@ -125,6 +132,7 @@ jobs:
           $version = $env:GITHUB_REF_NAME.TrimStart('v')
           New-Item -ItemType Directory -Force release | Out-Null
           Move-Item "downloaded/portable/Needle.exe" "release/Needle-$version-portable.exe"
+          Move-Item "downloaded/portable/yt-dlp.exe" "release/yt-dlp.exe"
           Move-Item "downloaded/setup/NeedleSetup.exe" "release/Needle-$version-setup.exe"
           Get-ChildItem release/*.exe | ForEach-Object {
             $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()

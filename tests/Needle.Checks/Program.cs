@@ -560,6 +560,16 @@ namespace Needle.Checks
             Check(DownloadService.IsPathInside(@"C:\Music", @"C:\Music"), "the folder itself counts as inside");
             Check(!DownloadService.IsPathInside(@"C:\Music2\song.mp3", @"C:\Music"), "sibling prefix folder is not inside");
             Check(!DownloadService.IsPathInside(null, @"C:\Music"), "missing path is not inside");
+
+            var dlArgs = DownloadService.BuildDownloadArguments("https://example.com/watch?v=abc", @"C:\music", null);
+            Check(dlArgs.Contains("--rate-limit")
+                  && dlArgs[dlArgs.IndexOf("--rate-limit") + 1] == "20M"
+                  && dlArgs.Contains("bestaudio[ext=m4a]/bestaudio[ext=mp3]/bestaudio")
+                  && dlArgs[^1] == "https://example.com/watch?v=abc",
+                "download arguments rate-limit, pick ready-made audio, and end with the URL");
+            var dlArgsWithProxy = DownloadService.BuildDownloadArguments("https://example.com/x", @"C:\music", "http://127.0.0.1:8080");
+            Check(dlArgsWithProxy.Contains("--proxy") && dlArgsWithProxy[^1] == "https://example.com/x",
+                "configured proxy is passed to yt-dlp");
         }
 
         private static void RegressionChecks(string tempRoot)
