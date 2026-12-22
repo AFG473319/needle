@@ -64,7 +64,8 @@ namespace Needle.ViewModels
         private void ApplyMetadata()
         {
             _overrides = _db.GetOverrides();
-            var words = MetadataCleanerService.ParseBlocklist(_settings.WatermarkBlocklist);
+            var words = MetadataCleanerService.ParseBlocklist(_settings.WatermarkBlocklist)
+                .OrderByDescending(w => w.Length).ToArray();
             var clean = _settings.CleanMetadata;
 
             foreach (var t in _allTracks)
@@ -140,6 +141,7 @@ namespace Needle.ViewModels
             RebuildGroups();
             RefreshDisplayedTracks();
             RefreshHome();
+            UpdatePlaylistCovers();
         }
 
         public void EditTracks(IReadOnlyList<Track> tracks)
@@ -199,10 +201,16 @@ namespace Needle.ViewModels
             // Rewriting a file that NAudio currently has open risks a truncated read or a
             // spurious write failure. The SQLite override still applies immediately.
             var playingPath = _player.HasLoadedTrack ? _player.CurrentFilePath : null;
-            foreach (var t in tracks)
+            foreach (var original in tracks)
             {
                 try
                 {
+                    // A watcher rescan (including rename adoption) can run while this modal
+                    // dialog is open; target the current path/instance, not the captured one.
+                    var path = _lastAdoptedPaths.TryGetValue(original.FilePath, out var adopted) ? adopted : original.FilePath;
+                    var t = _allTracks.FirstOrDefault(x => string.Equals(x.FilePath, path, StringComparison.OrdinalIgnoreCase));
+                    if (t == null) continue;
+
                     var tags = EffectiveTagsBeforeEdit(t);
                     if (result.Reset) _db.SaveOverride(t.FilePath, null);
                     else
@@ -237,8 +245,12 @@ namespace Needle.ViewModels
             }
 
             if (cover != null)
-                foreach (var t in tracks)
-                    SetCover(t, cover);
+                foreach (var original in tracks)
+                {
+                    var path = _lastAdoptedPaths.TryGetValue(original.FilePath, out var adopted) ? adopted : original.FilePath;
+                    var live = _allTracks.FirstOrDefault(x => string.Equals(x.FilePath, path, StringComparison.OrdinalIgnoreCase));
+                    if (live != null) SetCover(live, cover);
+                }
 
             RecleanLibrary();
             OnPropertyChanged(nameof(PageTitle));
@@ -484,7 +496,11 @@ namespace Needle.ViewModels
                     if (done % 5 == 0 || done == releases.Count)
                         StatusMessage = $"Cover art {done} of {releases.Count}…";
                 }
-                if (added > 0) RebuildGroups();
+                if (added > 0)
+                {
+                    RebuildGroups();
+                    UpdatePlaylistCovers();
+                }
                 StatusMessage = added > 0 ? $"Cover art added for {added} album" + (added == 1 ? "." : "s.") : string.Empty;
             }
             catch (Exception)

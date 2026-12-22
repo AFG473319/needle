@@ -64,7 +64,6 @@ namespace Needle.Services
                     foreach (var file in files)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
-                        seen.Add(file);
 
                         FileInfo fi;
                         try
@@ -76,13 +75,16 @@ namespace Needle.Services
                         {
                             continue;
                         }
+                        seen.Add(file);
 
                         var modifiedUtc = fi.LastWriteTimeUtc;
                         if (existing.TryGetValue(file, out var prev))
                         {
                             bool unchanged = Math.Abs((modifiedUtc - prev.LastModifiedUtc).TotalSeconds) < 1
                                              && prev.FileSize == fi.Length
-                                             && (prev.ArtworkPath == null || File.Exists(prev.ArtworkPath));
+                                             && (prev.ArtworkPath == null || File.Exists(prev.ArtworkPath))
+                                             // A cover.jpg dropped into the folder gives a track without art its cover.
+                                             && (prev.ArtworkPath != null || ArtworkService.FindFolderArtwork(Path.GetDirectoryName(file)) == null);
                             if (unchanged && !refreshIds)
                             {
                                 if (!string.Equals(prev.FilePath, file, StringComparison.Ordinal))

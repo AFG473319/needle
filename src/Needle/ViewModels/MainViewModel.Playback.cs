@@ -43,6 +43,7 @@ namespace Needle.ViewModels
         private volatile int _stopGeneration;
         private Views.LyricsCacheWindow? _lyricsCacheWindow;
         private System.Threading.CancellationTokenSource? _lyricsCacheStop;
+        private int _lyricsCacheGeneration;
         public Track? CurrentTrack
         {
             get => _currentTrack;
@@ -337,6 +338,7 @@ namespace Needle.ViewModels
 
         private void LoadAndPlay(Track track, double initialPosition, bool autoPlay)
         {
+            NotifyCurrentQueueIndex();
             MarkPlayingTrack(track);
             CurrentTrack = track;
             Interlocked.Increment(ref _trackLoadGeneration);
@@ -423,7 +425,11 @@ namespace Needle.ViewModels
             if (!_player.HasLoadedTrack)
                 TogglePlayPause();
             else
+            {
                 _player.Play();
+                if (CurrentTrack != null)
+                    _history.ResumeTrack(CurrentTrack);
+            }
         }
 
         public void Pause()
@@ -672,6 +678,7 @@ namespace Needle.ViewModels
             foreach (var t in _queue.Items)
                 QueueTracks.Add(t);
             OnPropertyChanged(nameof(HasQueueItems));
+            NotifyCurrentQueueIndex();
         }
 
         private void RestoreQueueState()
@@ -718,7 +725,18 @@ namespace Needle.ViewModels
                 PositionSeconds = resumePosition;
                 DurationSeconds = track.DurationSeconds;
                 LoadLyrics(track);
-                _player.Load(track.FilePath, resumePosition, autoPlay: false);
+                if (!_player.Load(track.FilePath, resumePosition, autoPlay: false))
+                {
+                    IsPlaying = false;
+                    MarkPlayingTrack(null);
+                    CurrentTrack = null;
+                    CurrentArtwork = null;
+                    PositionSeconds = 0;
+                    DurationSeconds = 0;
+                    Lyrics.Clear();
+                    ActiveLyricIndex = -1;
+                    HasLyrics = false;
+                }
             }
         }
 
@@ -890,20 +908,29 @@ namespace Needle.ViewModels
                 return;
             }
 
+            var generation = ++_lyricsCacheGeneration;
             _lyricsCacheStop?.Dispose();
-            _lyricsCacheStop = new System.Threading.CancellationTokenSource();
-            var token = _lyricsCacheStop.Token;
+            var stop = new System.Threading.CancellationTokenSource();
+            _lyricsCacheStop = stop;
+            var token = stop.Token;
             var window = new Views.LyricsCacheWindow(
                 $"{missing.Count} song{(missing.Count == 1 ? "" : "s")} ha{(missing.Count == 1 ? "s" : "ve")} no lyrics yet. Needle asks LRCLIB about each one and saves what it finds on this computer.");
             if (Application.Current?.MainWindow is Window mainWindow)
                 window.Owner = mainWindow;
             _lyricsCacheWindow = window;
-            window.StopRequested += (_, _) => _lyricsCacheStop?.Cancel();
+            window.StopRequested += (_, _) =>
+            {
+                if (generation == _lyricsCacheGeneration)
+                    stop.Cancel();
+            };
             window.Closed += (_, _) =>
             {
-                _lyricsCacheStop?.Cancel();
-                _lyricsCacheWindow = null;
-                CacheLyricsCommand.RaiseCanExecuteChanged();
+                if (generation == _lyricsCacheGeneration)
+                {
+                    stop.Cancel();
+                    _lyricsCacheWindow = null;
+                    CacheLyricsCommand.RaiseCanExecuteChanged();
+                }
             };
             window.Show();
             CacheLyricsCommand.RaiseCanExecuteChanged();
@@ -968,13 +995,13 @@ namespace Needle.ViewModels
             }
             catch (Exception)
             {
-                DisposeLyricsCacheStop();
+                DisposeLyricsCacheStop(generation);
                 window.Finish("Lyrics caching could not start.");
                 StatusMessage = "Lyrics caching could not start.";
                 return;
             }
 
-            DisposeLyricsCacheStop();
+            DisposeLyricsCacheStop(generation);
             var summary = token.IsCancellationRequested
                 ? $"Stopped — lyrics cached for {cached} song{(cached == 1 ? "" : "s")}."
                 : offline
@@ -986,8 +1013,10 @@ namespace Needle.ViewModels
                 LoadLyrics(CurrentTrack);
         }
 
-        private void DisposeLyricsCacheStop()
+        private void DisposeLyricsCacheStop(int generation)
         {
+            if (generation != _lyricsCacheGeneration)
+                return;
             _lyricsCacheStop?.Dispose();
             _lyricsCacheStop = null;
         }

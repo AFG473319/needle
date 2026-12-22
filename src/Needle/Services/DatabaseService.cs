@@ -1810,30 +1810,53 @@ VALUES (
             return dict;
         }
 
-        /// <summary>Saves the three fields for one track; a null row removes the override.</summary>
+        /// <summary>Saves only the non-null fields for one track; a null row removes the whole
+        /// override. Null fields leave any existing override for that field intact.</summary>
         public void SaveOverride(string trackPath, Override? value)
         {
             lock (_lock)
             {
                 using var conn = OpenConnection();
                 using var tx = conn.BeginTransaction();
-                using (var del = conn.CreateCommand())
+                var path = trackPath ?? string.Empty;
+                if (value == null)
                 {
+                    using var del = conn.CreateCommand();
                     del.Transaction = tx;
                     del.CommandText = "DELETE FROM track_overrides WHERE track_path = $path COLLATE UNICASE;";
-                    del.Parameters.AddWithValue("$path", trackPath ?? string.Empty);
+                    del.Parameters.AddWithValue("$path", path);
                     del.ExecuteNonQuery();
                 }
-                if (value != null)
+                else
                 {
-                    using var ins = conn.CreateCommand();
-                    ins.Transaction = tx;
-                    ins.CommandText = "INSERT INTO track_overrides (track_path, title, artist, album) VALUES ($path, $title, $artist, $album);";
-                    ins.Parameters.AddWithValue("$path", trackPath ?? string.Empty);
-                    ins.Parameters.AddWithValue("$title", (object?)value.Title ?? DBNull.Value);
-                    ins.Parameters.AddWithValue("$artist", (object?)value.Artist ?? DBNull.Value);
-                    ins.Parameters.AddWithValue("$album", (object?)value.Album ?? DBNull.Value);
-                    ins.ExecuteNonQuery();
+                    var title = (object?)value.Title ?? DBNull.Value;
+                    var artist = (object?)value.Artist ?? DBNull.Value;
+                    var album = (object?)value.Album ?? DBNull.Value;
+                    using (var upd = conn.CreateCommand())
+                    {
+                        upd.Transaction = tx;
+                        upd.CommandText = @"UPDATE track_overrides
+SET title = COALESCE($title, title), artist = COALESCE($artist, artist), album = COALESCE($album, album)
+WHERE track_path = $path COLLATE UNICASE;";
+                        upd.Parameters.AddWithValue("$title", title);
+                        upd.Parameters.AddWithValue("$artist", artist);
+                        upd.Parameters.AddWithValue("$album", album);
+                        upd.Parameters.AddWithValue("$path", path);
+                        upd.ExecuteNonQuery();
+                    }
+                    // No existing row (or none with this exact casing) yet: insert the new fields.
+                    using (var ins = conn.CreateCommand())
+                    {
+                        ins.Transaction = tx;
+                        ins.CommandText = @"INSERT INTO track_overrides (track_path, title, artist, album)
+SELECT $path, $title, $artist, $album
+WHERE NOT EXISTS (SELECT 1 FROM track_overrides WHERE track_path = $path COLLATE UNICASE);";
+                        ins.Parameters.AddWithValue("$path", path);
+                        ins.Parameters.AddWithValue("$title", title);
+                        ins.Parameters.AddWithValue("$artist", artist);
+                        ins.Parameters.AddWithValue("$album", album);
+                        ins.ExecuteNonQuery();
+                    }
                 }
                 tx.Commit();
             }

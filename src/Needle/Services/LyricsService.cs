@@ -96,7 +96,7 @@ namespace Needle.Services
                 if (string.IsNullOrWhiteSpace(text))
                     return null;
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                var tempPath = path + ".tmp";
+                var tempPath = path + ".tmp-" + Guid.NewGuid().ToString("N");
                 File.WriteAllText(tempPath, text, Encoding.UTF8);
                 File.Move(tempPath, path, overwrite: true);
                 // A tag edit or online album fill changes the tag-based hash; keep a second

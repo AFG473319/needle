@@ -113,6 +113,12 @@ namespace Needle.Checks
             Check(withNulls.TryGetValue(two.FilePath, out var n) && n.Title == null && n.Artist == null && n.Album == null,
                 "null override fields read back as null so untouched tags stay dynamic");
 
+            db.SaveOverride(one.FilePath, new DatabaseService.Override("Keep Title", "Keep Artist", "Keep Album"));
+            db.SaveOverride(one.FilePath, new DatabaseService.Override(null, null, "New Album"));
+            var partial = new DatabaseService(dbPath).GetOverrides();
+            Check(partial.TryGetValue(one.FilePath, out var p) && p.Title == "Keep Title" && p.Artist == "Keep Artist" && p.Album == "New Album",
+                "partial override preserves untouched fields");
+
             db.DeleteTracksByPaths(new[] { two.FilePath });
             Check(new DatabaseService(dbPath).GetAllTracks().Count == 1,
                 "track deletion removes only the requested row");

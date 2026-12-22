@@ -247,6 +247,7 @@ namespace Needle.ViewModels
         private void ReloadFromDatabase(Dictionary<string, string>? adoptedPaths = null)
         {
             _allTracks.Clear();
+            _rawTags.Clear();
             var tracks = _db.GetAllTracks();
             foreach (var t in tracks)
             {
@@ -316,6 +317,12 @@ namespace Needle.ViewModels
             {
                 _history.UpdateActiveTrack(CurrentTrack);
                 _player.UpdateCurrentFilePath(CurrentTrack.FilePath);
+                if (!string.Equals(originalCurrent.ArtworkPath, CurrentTrack.ArtworkPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    try { CurrentArtwork = _artwork.LoadImage(CurrentTrack.ArtworkPath, 600) ?? CurrentTrack.Thumbnail; }
+                    catch { }
+                }
+                LoadLyrics(CurrentTrack);
             }
             NotifyCurrentTrackChanged();
             MarkPlayingTrack(CurrentTrack);
@@ -632,6 +639,7 @@ namespace Needle.ViewModels
         }
 
         private bool _rescanRequestedDuringScan;
+        private Dictionary<string, string> _lastAdoptedPaths = new(StringComparer.OrdinalIgnoreCase);
 
         public async Task RescanLibraryAsync()
         {
@@ -655,6 +663,7 @@ namespace Needle.ViewModels
             try
             {
                 var (added, updated, removed, complete, adoptedPaths) = await _scanner.ScanFolderAsync(MusicFolder);
+                _lastAdoptedPaths = adoptedPaths;
                 ReloadFromDatabase(adoptedPaths);
                 RefreshPlaylists();
                 StatusMessage = $"Scan complete · {added} added, {updated} updated, {removed} removed"
