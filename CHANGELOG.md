@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.2
+
+- Bundled the single-file yt-dlp.exe with both the portable build and the installer, so the Download page works with no separate install and no large dependency downloads (no FFmpeg or Deno needed; ready-made audio files are fetched without merging or converting). Downloads are rate-limited to 20 MB/s, and the help text no longer suggests winget.
+
 ## 1.2.1
 
 - Fixed a startup crash: the download progress bar's two-way binding targeted a read-only property, so showing the window threw. The library database was never damaged; the error dialog also no longer blames the database for unrelated startup failures.
