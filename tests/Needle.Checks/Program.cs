@@ -26,6 +26,7 @@ namespace Needle.Checks
                 LyricsChecks(tempRoot);
                 CleanerChecks();
                 LoudnessChecks(tempRoot);
+                DownloadChecks();
                 RegressionChecks(tempRoot);
                 SleepTimerChecks();
             }
@@ -494,6 +495,71 @@ namespace Needle.Checks
                 var sample = amplitude * Math.Sin(2 * Math.PI * 440.0 * i / sampleRate);
                 writer.Write((short)Math.Round(sample * short.MaxValue));
             }
+        }
+
+        private static void DownloadChecks()
+        {
+            var candidates = DownloadService.CandidatePaths(@"C:\app", @"C:\Users\x\AppData\Local",
+                @"C:\tools;C:\other tools").ToList();
+            Check(candidates.Count == 4
+                  && candidates[0].EndsWith("yt-dlp.exe", StringComparison.OrdinalIgnoreCase)
+                  && candidates[0].StartsWith(@"C:\app", StringComparison.OrdinalIgnoreCase)
+                  && candidates[1].Contains("Needle\\tools", StringComparison.OrdinalIgnoreCase)
+                  && candidates[2].StartsWith(@"C:\tools", StringComparison.OrdinalIgnoreCase),
+                "yt-dlp candidates are app folder, tools folder, then PATH");
+            Check(!DownloadService.CandidatePaths("", "", null).Any(), "no candidate paths without any location");
+
+            Check(DownloadService.BuildSearchArgument("  Daft   Punk\nOne  More\tTime ") == "ytsearch10:Daft Punk One More Time",
+                "search query is cleaned into one ytsearch argument");
+            Check(DownloadService.BuildSearchArgument("   ") == string.Empty, "blank search query stays blank");
+            Check(DownloadService.BuildSearchArgument("ab") == "ytsearch10:ab", "short search query still searches");
+
+            Check(DownloadService.IsHttpUrl("https://www.youtube.com/watch?v=abc", out _), "https watch link recognized");
+            Check(DownloadService.IsHttpUrl("http://127.0.0.1:8080/x", out _), "http link recognized");
+            Check(!DownloadService.IsHttpUrl("not a link", out _), "plain text is not a link");
+            Check(!DownloadService.IsHttpUrl("ftp://example.com/song", out _), "ftp link is not accepted");
+            Check(!DownloadService.IsHttpUrl("https://example.com/a b", out _), "link with a space is not accepted");
+
+            const string sampleJson = """
+                {"entries":[
+                  {"id":"FGBhQbmPwH8","title":"Daft Punk - One More Time (Official Video)","url":"https://www.youtube.com/watch?v=FGBhQbmPwH8","uploader":"Daft Punk","channel":"Daft Punk","duration":322},
+                  {"id":"A2VpR8HahKc","title":"One More Time (Official Audio)","url":"A2VpR8HahKc","channel":"Daft Punk","duration":321},
+                  {"id":"","title":"","url":"","duration":null}
+                ]}
+                """;
+            var results = DownloadService.ParseSearchResults(sampleJson);
+            Check(results.Count == 2, "search JSON parses the usable entries and skips the rest");
+            Check(results[0].Title.Contains("One More Time") && results[0].Artist == "Daft Punk"
+                  && results[0].Url == "https://www.youtube.com/watch?v=FGBhQbmPwH8"
+                  && results[0].DurationText == "5:22",
+                "first result carries title, artist, link and duration");
+            Check(results[1].Artist == "Daft Punk"
+                  && results[1].Url == "https://www.youtube.com/watch?v=A2VpR8HahKc",
+                "bare video id becomes a watch link and channel stands in for uploader");
+            Check(DownloadService.ParseSearchResults("not json").Count == 0, "garbage search JSON parses to nothing");
+            Check(DownloadService.ParseSearchResults("{}").Count == 0, "entry-less search JSON parses to nothing");
+            Check(new DownloadResultItem { DurationSeconds = 3661 }.DurationText == "1:01:01",
+                "hour-long durations format with hours");
+
+            Check(DownloadService.ParseProgressPercent("[download]  42.3% of 1.00MiB at 10.00KiB/s") == 42.3,
+                "progress percent parses from a download line");
+            Check(DownloadService.ParseProgressPercent("[download] 100% of 302.04KiB in 00:01") == 100,
+                "completed progress parses");
+            Check(DownloadService.ParseProgressPercent("[youtube] Extracting URL") == null,
+                "non-progress lines have no percent");
+
+            Check(DownloadService.ParseDestinationLine("[download] Destination: C:\\music\\a file.m4a") == @"C:\music\a file.m4a",
+                "destination line yields the saved path");
+            Check(DownloadService.ParseDestinationLine("[info] abc: Downloading 1 format(s): 140") == null,
+                "non-destination lines yield no path");
+
+            Check(DownloadService.ExtractError("noise\nERROR: Private video\n") == "Private video",
+                "yt-dlp error lines are surfaced without the ERROR prefix");
+
+            Check(DownloadService.IsPathInside(@"C:\Music\Album\song.mp3", @"C:\Music"), "subfolder file is inside the folder");
+            Check(DownloadService.IsPathInside(@"C:\Music", @"C:\Music"), "the folder itself counts as inside");
+            Check(!DownloadService.IsPathInside(@"C:\Music2\song.mp3", @"C:\Music"), "sibling prefix folder is not inside");
+            Check(!DownloadService.IsPathInside(null, @"C:\Music"), "missing path is not inside");
         }
 
         private static void RegressionChecks(string tempRoot)

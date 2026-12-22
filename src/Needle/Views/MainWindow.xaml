@@ -55,6 +55,7 @@
                     <pages:PlaylistsHomePage />
                     <pages:WrappedPage />
                     <pages:SettingsPage />
+                    <pages:DownloadPage />
                     <pages:WelcomePage />
                     <pages:LibraryEmptyPage />
                 </Grid>

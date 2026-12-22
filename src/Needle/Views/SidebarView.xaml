@@ -42,6 +42,9 @@
                     <RadioButton Style="{StaticResource NavButtonStyle}" Tag="{StaticResource I.Sparkle}" Content="Wrapped"
                                  Command="{Binding NavigateCommand}" CommandParameter="Wrapped"
                                  IsChecked="{Binding CurrentPage, Converter={StaticResource EnumEquals}, ConverterParameter=Wrapped, Mode=OneWay}" />
+                    <RadioButton Style="{StaticResource NavButtonStyle}" Tag="{StaticResource I.Download}" Content="Download"
+                                 Command="{Binding NavigateCommand}" CommandParameter="Download"
+                                 IsChecked="{Binding CurrentPage, Converter={StaticResource EnumEquals}, ConverterParameter=Download, Mode=OneWay}" />
 
                     <Grid Margin="4,20,4,4">
                         <TextBlock Text="PLAYLISTS" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" Margin="8,0,0,0" />

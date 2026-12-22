@@ -124,6 +124,10 @@ namespace Needle.ViewModels
         public RelayCommand FetchLyricsCommand { get; }
         public RelayCommand CacheLyricsCommand { get; }
         public RelayCommand AnalyzeLoudnessCommand { get; }
+        public RelayCommand SearchDownloadsCommand { get; }
+        public RelayCommand DownloadSelectedCommand { get; }
+        public RelayCommand CancelDownloadCommand { get; }
+        public RelayCommand ChooseDownloadFolderCommand { get; }
         public RelayCommand<Playlist?> OpenPlaylistCommand { get; }
         public RelayCommand<string?> OpenArtistNamedCommand { get; }
         public RelayCommand<Track?> OpenAlbumNamedCommand { get; }
@@ -243,6 +247,15 @@ namespace Needle.ViewModels
                 () => CurrentTrack != null && !HasLyrics && !IsFetchingLyrics);
             CacheLyricsCommand = new RelayCommand(() => _ = CacheMissingLyricsAsync(), () => _lyricsCacheWindow == null);
             AnalyzeLoudnessCommand = new RelayCommand(() => _ = AnalyzeLoudnessAsync(), () => !IsAnalyzingLoudness);
+            SearchDownloadsCommand = new RelayCommand(() => _ = SearchDownloadsAsync(), CanSearchDownloads);
+            DownloadSelectedCommand = new RelayCommand(() => _ = DownloadSelectedAsync(),
+                () => !IsDownloadBusy && SelectedDownloadResult != null);
+            CancelDownloadCommand = new RelayCommand(() =>
+            {
+                try { _downloadStop?.Cancel(); } catch { }
+            }, () => IsDownloadBusy);
+            ChooseDownloadFolderCommand = new RelayCommand(ChooseDownloadFolder, () => !IsDownloadBusy);
+            RefreshYtDlpStatus();
             OpenPlaylistCommand = new RelayCommand<Playlist?>(p =>
             {
                 if (p == null) return;
@@ -351,6 +364,7 @@ namespace Needle.ViewModels
                 return;
             _disposed = true;
             try { _loudnessStop?.Cancel(); } catch { }
+            try { _downloadStop?.Cancel(); } catch { }
             _uiTimer.Stop();
             _volumeSaveTimer.Stop();
             try { _db.SaveSettings(_settings); } catch { }

@@ -170,6 +170,7 @@ namespace Needle.ViewModels
                     case NavPage.Queue: return "Up Next";
                     case NavPage.Wrapped: return "Wrapped";
                     case NavPage.Settings: return "Settings";
+                    case NavPage.Download: return "Download";
                     case NavPage.NowPlaying: return "Now Playing";
                     case NavPage.Home: return Greeting;
                     default: return "Library";
@@ -265,6 +266,7 @@ namespace Needle.ViewModels
         public bool ShowHome { get; private set; }
         public bool ShowWrapped { get; private set; }
         public bool ShowSettings { get; private set; }
+        public bool ShowDownload { get; private set; }
         public bool ShowNowPlaying { get; private set; }
 
         /// <summary>No music folder chosen yet, or a chosen folder that holds no music.</summary>
@@ -283,7 +285,7 @@ namespace Needle.ViewModels
             nameof(IsAlbumPage), nameof(IsArtistPage), nameof(IsFolderPage), nameof(IsPlaylistPage),
             nameof(IsFavoritesPage), nameof(IsLibraryPage),
             nameof(ShowListPage), nameof(ShowAlbumsGrid), nameof(ShowArtistsGrid), nameof(ShowFoldersGrid),
-            nameof(ShowPlaylistsHome), nameof(ShowHome), nameof(ShowWrapped), nameof(ShowSettings), nameof(ShowNowPlaying),
+            nameof(ShowPlaylistsHome), nameof(ShowHome), nameof(ShowWrapped), nameof(ShowSettings), nameof(ShowDownload), nameof(ShowNowPlaying),
             nameof(ShowWelcome), nameof(ShowLibraryEmpty), nameof(ShowSearchTools), nameof(ShowPageMore), nameof(HasMusicFolder), nameof(IsLibraryEmpty),
             nameof(HomeSummary), nameof(EmptyListTitle), nameof(EmptyListMessage)
         };
@@ -319,6 +321,8 @@ namespace Needle.ViewModels
             SelectedArtist = null;
             SelectedFolder = null;
             CurrentPage = target.Value;
+            if (target.Value == NavPage.Download)
+                RefreshYtDlpStatus();
             // CurrentPage's setter is a no-op when the same page is clicked again, so refresh
             // explicitly to clear any stale group selection or search results.
             RefreshDisplayedTracks();
@@ -402,12 +406,13 @@ namespace Needle.ViewModels
             ShowHome = !searching && CurrentPage == NavPage.Home;
             ShowWrapped = !searching && CurrentPage == NavPage.Wrapped;
             ShowSettings = !searching && CurrentPage == NavPage.Settings;
+            ShowDownload = !searching && CurrentPage == NavPage.Download;
             ShowNowPlaying = nowPlaying;
 
             var browsing = !searching && (ShowHome || ShowListPage || ShowAlbumsGrid || ShowArtistsGrid || ShowFoldersGrid || ShowPlaylistsHome);
             ShowWelcome = browsing && !HasMusicFolder;
             ShowLibraryEmpty = browsing && HasMusicFolder && IsLibraryEmpty && !IsScanning;
-            ShowSearchTools = !ShowWelcome && !ShowLibraryEmpty && !nowPlaying && !ShowSettings && !ShowWrapped;
+            ShowSearchTools = !ShowWelcome && !ShowLibraryEmpty && !nowPlaying && !ShowSettings && !ShowDownload && !ShowWrapped;
             ShowPageMore = IsAlbumPage || IsArtistPage || IsFolderPage || IsPlaylistPage;
 
             (EmptyListTitle, EmptyListMessage) = IsSearching
