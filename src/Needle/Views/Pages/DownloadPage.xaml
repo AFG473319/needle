@@ -65,7 +65,7 @@
                                Style="{StaticResource SettingDescription}" TextWrapping="Wrap" Margin="0,8,0,0" />
 
                     <ProgressBar Height="6" Minimum="0" Maximum="100" Margin="0,16,0,0"
-                                 Value="{Binding DownloadProgressPercent}"
+                                 Value="{Binding DownloadProgressPercent, Mode=OneWay}"
                                  Visibility="{Binding IsDownloadBusy, Converter={StaticResource BoolToVis}}" />
                     <TextBlock Text="{Binding DownloadStatusText}" Style="{StaticResource SettingDescription}" TextWrapping="Wrap" Margin="0,10,0,0" />
 

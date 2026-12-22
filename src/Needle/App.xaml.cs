@@ -65,7 +65,7 @@ namespace Needle
                 try
                 {
                     MessageBox.Show(
-                        "Needle could not start. Your library database may be damaged.\n\nDetails were written to the crash log in your local app data folder.",
+                        "Needle could not start.\n\nDetails were written to the crash log in your local app data folder.",
                         "Needle", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
                 catch { }
