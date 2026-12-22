@@ -25,11 +25,26 @@ namespace Needle.Views
         private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
         {
             if (_vm != null)
+            {
                 _vm.ActiveLyricChanged -= OnActiveLyricChanged;
+                _vm.PropertyChanged -= OnVmPropertyChanged;
+            }
 
             _vm = e.NewValue as MainViewModel;
             if (_vm != null)
+            {
                 _vm.ActiveLyricChanged += OnActiveLyricChanged;
+                _vm.PropertyChanged += OnVmPropertyChanged;
+            }
+        }
+
+        private void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName != nameof(MainViewModel.CurrentQueueIndex) || _vm == null)
+                return;
+            var index = _vm.CurrentQueueIndex;
+            if (index >= 0 && index < PanelQueueList.Items.Count)
+                PanelQueueList.ScrollIntoView(PanelQueueList.Items[index]);
         }
 
         private void OnActiveLyricChanged(object? sender, int index)

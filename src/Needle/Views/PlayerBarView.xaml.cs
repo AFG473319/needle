@@ -15,12 +15,32 @@ namespace Needle.Views
     /// <summary>The bar under every page: what is playing, transport, seek, queue, sleep timer and volume.</summary>
     public partial class PlayerBarView : UserControl
     {
-        private MainViewModel? Vm => DataContext as MainViewModel;
+        private MainViewModel? _vm;
+        private MainViewModel? Vm => _vm;
 
         public PlayerBarView()
         {
             InitializeComponent();
             QueuePopup.CustomPopupPlacementCallback = PlaceQueuePopup;
+            DataContextChanged += OnDataContextChanged;
+        }
+
+        private void OnDataContextChanged(object sender, System.Windows.DependencyPropertyChangedEventArgs e)
+        {
+            if (_vm != null)
+                _vm.PropertyChanged -= OnVmPropertyChanged;
+            _vm = e.NewValue as MainViewModel;
+            if (_vm != null)
+                _vm.PropertyChanged += OnVmPropertyChanged;
+        }
+
+        private void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName != nameof(MainViewModel.CurrentQueueIndex) || _vm == null)
+                return;
+            var index = _vm.CurrentQueueIndex;
+            if (index >= 0 && index < QueueList.Items.Count)
+                QueueList.ScrollIntoView(QueueList.Items[index]);
         }
 
         #region Seek

@@ -32,9 +32,12 @@
 
     <Style x:Key="TilePlayButton" TargetType="{x:Type Button}" BasedOn="{StaticResource PlayCircleButton}">
         <Setter Property="Opacity" Value="0" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+        <Setter Property="Focusable" Value="False" />
         <Style.Triggers>
             <DataTrigger Binding="{Binding Path=(c:Tile.IsHot), RelativeSource={RelativeSource Self}}" Value="True">
                 <Setter Property="Opacity" Value="1" />
+                <Setter Property="IsHitTestVisible" Value="True" />
                 <DataTrigger.EnterActions>
                     <BeginStoryboard>
                         <Storyboard>

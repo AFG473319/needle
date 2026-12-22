@@ -921,13 +921,15 @@ namespace Needle.ViewModels
             window.StopRequested += (_, _) =>
             {
                 if (generation == _lyricsCacheGeneration)
-                    stop.Cancel();
+                {
+                    try { stop.Cancel(); } catch (ObjectDisposedException) { }
+                }
             };
             window.Closed += (_, _) =>
             {
                 if (generation == _lyricsCacheGeneration)
                 {
-                    stop.Cancel();
+                    try { stop.Cancel(); } catch (ObjectDisposedException) { }
                     _lyricsCacheWindow = null;
                     CacheLyricsCommand.RaiseCanExecuteChanged();
                 }

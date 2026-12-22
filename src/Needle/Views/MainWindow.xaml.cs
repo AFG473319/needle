@@ -416,6 +416,8 @@ namespace Needle.Views
 
             if (ctrl)
             {
+                if (e.IsRepeat)
+                    return;
                 if (e.Key == Key.Right)
                 {
                     _vm.SkipNext(false);
@@ -452,6 +454,13 @@ namespace Needle.Views
                     || Keyboard.FocusedElement is System.Windows.Controls.Primitives.RangeBase
                     || Keyboard.FocusedElement is System.Windows.Controls.ComboBox)
                     return;
+            }
+
+            // Toggles must fire once per press; only seeking and volume should autorepeat.
+            if (e.IsRepeat && e.Key is Key.Space or Key.M or Key.F or Key.S or Key.R)
+            {
+                e.Handled = true;
+                return;
             }
 
             switch (e.Key)
