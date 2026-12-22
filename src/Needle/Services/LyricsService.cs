@@ -49,7 +49,14 @@ namespace Needle.Services
             {
                 var cached = CachePathFor(track, cacheDirectory);
                 if (cached != null)
-                    return LoadLrcFile(cached);
+                {
+                    var lines = LoadLrcFile(cached);
+                    if (lines.Count > 0)
+                        return lines;
+                }
+                var byFile = CachePathForFile(track, cacheDirectory);
+                if (byFile != null)
+                    return LoadLrcFile(byFile);
             }
             catch
             {
@@ -92,6 +99,11 @@ namespace Needle.Services
                 var tempPath = path + ".tmp";
                 File.WriteAllText(tempPath, text, Encoding.UTF8);
                 File.Move(tempPath, path, overwrite: true);
+                // A tag edit or online album fill changes the tag-based hash; keep a second
+                // copy keyed by the file path so the cached lyrics are not orphaned.
+                var byFile = CachePathForFile(track, cacheDirectory);
+                if (byFile != null && !string.Equals(byFile, path, StringComparison.OrdinalIgnoreCase))
+                    File.Copy(path, byFile, overwrite: true);
                 return path;
             }
             catch
@@ -109,6 +121,14 @@ namespace Needle.Services
             if (track.Artist == "Unknown Artist" || track.Title == "Unknown Title")
                 identity += "|" + track.FilePath;
             var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)))[..32];
+            return Path.Combine(cacheDirectory, hash + ".lrc");
+        }
+
+        private static string? CachePathForFile(Track track, string? cacheDirectory)
+        {
+            if (string.IsNullOrWhiteSpace(cacheDirectory) || string.IsNullOrWhiteSpace(track.FilePath))
+                return null;
+            var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("file:" + track.FilePath)))[..32];
             return Path.Combine(cacheDirectory, hash + ".lrc");
         }
 

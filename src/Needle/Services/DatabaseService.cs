@@ -1785,7 +1785,9 @@ VALUES (
 
         #region Metadata overrides
 
-        public sealed record Override(string Title, string Artist, string Album);
+        /// <summary>Null fields are untouched: raw/cleaned tags apply to them, so saving an edit
+        /// never freezes unchanged fields as permanent overrides.</summary>
+        public sealed record Override(string? Title, string? Artist, string? Album);
 
         public Dictionary<string, Override> GetOverrides()
         {
@@ -1800,9 +1802,9 @@ VALUES (
                 {
                     var path = reader.IsDBNull(0) ? string.Empty : reader.GetString(0);
                     dict[path] = new Override(
-                        reader.IsDBNull(1) ? string.Empty : reader.GetString(1),
-                        reader.IsDBNull(2) ? string.Empty : reader.GetString(2),
-                        reader.IsDBNull(3) ? string.Empty : reader.GetString(3));
+                        reader.IsDBNull(1) ? null : reader.GetString(1),
+                        reader.IsDBNull(2) ? null : reader.GetString(2),
+                        reader.IsDBNull(3) ? null : reader.GetString(3));
                 }
             }
             return dict;
@@ -1828,9 +1830,9 @@ VALUES (
                     ins.Transaction = tx;
                     ins.CommandText = "INSERT INTO track_overrides (track_path, title, artist, album) VALUES ($path, $title, $artist, $album);";
                     ins.Parameters.AddWithValue("$path", trackPath ?? string.Empty);
-                    ins.Parameters.AddWithValue("$title", value.Title ?? string.Empty);
-                    ins.Parameters.AddWithValue("$artist", value.Artist ?? string.Empty);
-                    ins.Parameters.AddWithValue("$album", value.Album ?? string.Empty);
+                    ins.Parameters.AddWithValue("$title", (object?)value.Title ?? DBNull.Value);
+                    ins.Parameters.AddWithValue("$artist", (object?)value.Artist ?? DBNull.Value);
+                    ins.Parameters.AddWithValue("$album", (object?)value.Album ?? DBNull.Value);
                     ins.ExecuteNonQuery();
                 }
                 tx.Commit();

@@ -272,6 +272,7 @@ namespace Needle.ViewModels
         /// </summary>
         private void ReconcileQueueAndPlaylistAfterReload(Dictionary<string, string>? adoptedPaths = null)
         {
+            var originalCurrent = CurrentTrack;
             var byPath = new Dictionary<string, Track>(StringComparer.OrdinalIgnoreCase);
             foreach (var t in _allTracks)
                 byPath.TryAdd(t.FilePath, t);
@@ -307,11 +308,14 @@ namespace Needle.ViewModels
             if (CurrentTrack != null && byPath.TryGetValue(CurrentTrack.FilePath, out var currentFresh)
                 && !ReferenceEquals(currentFresh, CurrentTrack))
             {
-                var previousPath = CurrentTrack.FilePath;
                 CurrentTrack = currentFresh;
-                _history.UpdateActiveTrack(currentFresh);
-                if (!string.Equals(previousPath, currentFresh.FilePath, StringComparison.OrdinalIgnoreCase))
-                    _player.UpdateCurrentFilePath(currentFresh.FilePath);
+            }
+            // Runs for both renames and plain rescans: keep the active listen and the player's
+            // reported path aligned with the new Track instance so history and end callbacks work.
+            if (originalCurrent != null && CurrentTrack != null)
+            {
+                _history.UpdateActiveTrack(CurrentTrack);
+                _player.UpdateCurrentFilePath(CurrentTrack.FilePath);
             }
             NotifyCurrentTrackChanged();
             MarkPlayingTrack(CurrentTrack);
@@ -380,6 +384,7 @@ namespace Needle.ViewModels
         private void RebuildGroups()
         {
             var selectedAlbumKey = SelectedAlbum?.Album;
+            var selectedAlbumArtist = SelectedAlbum?.Artist;
             var selectedArtistKey = SelectedArtist?.Artist;
             var selectedFolderKey = SelectedFolder?.FolderPath;
             // Keep track of the selected groups' files so editing an album or artist name
@@ -390,17 +395,22 @@ namespace Needle.ViewModels
 
             Albums.Clear();
             foreach (var g in _allTracks
-                .GroupBy(t => string.IsNullOrWhiteSpace(t.Album) ? "Unknown Album" : t.Album, StringComparer.OrdinalIgnoreCase)
+                .GroupBy(t => (string.IsNullOrWhiteSpace(t.Album) ? "Unknown Album" : t.Album)
+                            + "\0" + ArtistNames.Lead(string.IsNullOrWhiteSpace(t.Artist) ? "Unknown Artist" : t.Artist),
+                    StringComparer.OrdinalIgnoreCase)
                 .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
             {
+                var parts = g.Key.Split('\0');
+                var albumName = parts[0];
+                var artistName = parts.Length > 1 ? parts[1] : "Unknown Artist";
                 var list = g.OrderBy(t => t.TrackNumber == 0 ? int.MaxValue : t.TrackNumber)
                             .ThenBy(t => t.Title, StringComparer.OrdinalIgnoreCase)
                             .ToList();
                 var artPath = list.FirstOrDefault(t => !string.IsNullOrEmpty(t.ArtworkPath))?.ArtworkPath;
                 Albums.Add(new AlbumGroup
                 {
-                    Album = g.Key,
-                    Artist = list.FirstOrDefault()?.Artist ?? "Unknown Artist",
+                    Album = albumName,
+                    Artist = artistName,
                     ArtworkPath = artPath,
                     Tracks = list
                 });
@@ -444,7 +454,9 @@ namespace Needle.ViewModels
             // An open album/artist/folder page must follow the rebuilt group instances,
             // otherwise it keeps showing the orphaned pre-rescan tracks and artwork.
             if (selectedAlbumKey != null)
-                SelectedAlbum = Albums.FirstOrDefault(a => string.Equals(a.Album, selectedAlbumKey, StringComparison.OrdinalIgnoreCase))
+                SelectedAlbum = Albums.FirstOrDefault(a => string.Equals(a.Album, selectedAlbumKey, StringComparison.OrdinalIgnoreCase)
+                                                       && string.Equals(a.Artist, selectedAlbumArtist, StringComparison.OrdinalIgnoreCase))
+                    ?? Albums.FirstOrDefault(a => string.Equals(a.Album, selectedAlbumKey, StringComparison.OrdinalIgnoreCase))
                     ?? Albums.FirstOrDefault(a => a.Tracks.Any(t => selectedAlbumPaths!.Contains(t.FilePath)));
             if (selectedArtistKey != null)
                 SelectedArtist = Artists.FirstOrDefault(a => string.Equals(a.Artist, selectedArtistKey, StringComparison.OrdinalIgnoreCase))

@@ -72,22 +72,26 @@ namespace Needle.ViewModels
                 if (!_rawTags.TryGetValue(t.FilePath, out var raw))
                     continue;
 
-                if (_overrides.TryGetValue(t.FilePath, out var ov))
-                {
-                    t.Title = ov.Title; t.Artist = ov.Artist; t.Album = ov.Album;
-                    continue;
-                }
+                _overrides.TryGetValue(t.FilePath, out var ov);
 
+                string title, artist, album;
                 if (!clean)
                 {
-                    t.Title = raw.Title; t.Artist = raw.Artist; t.Album = raw.Album;
-                    continue;
+                    title = raw.Title;
+                    artist = raw.Artist;
+                    album = raw.Album;
+                }
+                else
+                {
+                    var (cleanedTitle, cleanedArtist) = _cleaner.CleanTitle(raw.Title, raw.Artist, t.FilePath, words);
+                    title = cleanedTitle;
+                    artist = _cleaner.CleanName(cleanedArtist, words);
+                    album = _cleaner.CleanAlbum(raw.Album, words);
                 }
 
-                var (title, artist) = _cleaner.CleanTitle(raw.Title, raw.Artist, t.FilePath, words);
-                t.Title = title;
-                t.Artist = _cleaner.CleanName(artist, words);
-                t.Album = _cleaner.CleanAlbum(raw.Album, words);
+                t.Title = ov?.Title ?? title;
+                t.Artist = ov?.Artist ?? artist;
+                t.Album = ov?.Album ?? album;
             }
 
             OnPropertyChanged(nameof(MissingInfoText));
@@ -214,13 +218,17 @@ namespace Needle.ViewModels
                         var album = result.Album;
                         if (album != null && string.IsNullOrWhiteSpace(album))
                             album = "Unknown Album";
-                        var updated = new DatabaseService.Override(title ?? tags.Title, artist ?? tags.Artist, album ?? tags.Album);
-                        _db.SaveOverride(t.FilePath, updated);
+                        // Only fields the dialog actually changed become overrides; untouched
+                        // fields stay null so raw/cleaned tags continue to drive them.
+                        var updated = new DatabaseService.Override(title, artist, album);
+                        if (updated.Title != null || updated.Artist != null || updated.Album != null)
+                            _db.SaveOverride(t.FilePath, updated);
                         if (result.WriteToFiles)
                         {
                             if (playingPath != null && string.Equals(t.FilePath, playingPath, StringComparison.OrdinalIgnoreCase))
                                 skippedPlaying++;
-                            else if (WriteTags(t, updated)) wrote++;
+                            else if (WriteTags(t, new DatabaseService.Override(
+                                updated.Title ?? tags.Title, updated.Artist ?? tags.Artist, updated.Album ?? tags.Album))) wrote++;
                             else failed++;
                         }
                     }
@@ -422,8 +430,8 @@ namespace Needle.ViewModels
                     var live = _allTracks.FirstOrDefault(x => string.Equals(x.FilePath, t.FilePath, StringComparison.OrdinalIgnoreCase));
                     if (live == null)
                         continue;
-                    var artist = IsMissing(live.Artist) ? release.Artist : live.Artist;
-                    try { _db.SaveOverride(live.FilePath, new DatabaseService.Override(live.Title, artist, release.Title)); }
+                    var artist = IsMissing(live.Artist) ? release.Artist : null;
+                    try { _db.SaveOverride(live.FilePath, new DatabaseService.Override(null, artist, release.Title)); }
                     catch { continue; }
                     if (HasNoArt(live))
                     {
@@ -488,10 +496,14 @@ namespace Needle.ViewModels
 
         private void SetCover(Track t, string path)
         {
+            if (t == null) return;
             try { _db.SetArtworkPath(t.FilePath, path); } catch { }
-            t.ArtworkPath = path;
-            try { t.Thumbnail = _artwork.LoadImage(path, 96); } catch { }
-            if (CurrentTrack != null && string.Equals(CurrentTrack.FilePath, t.FilePath, StringComparison.OrdinalIgnoreCase))
+            // A rescan can replace Track instances while covers are downloading: always update
+            // the live library copy so tiles and rows show the new art without another reload.
+            var live = _allTracks.FirstOrDefault(x => string.Equals(x.FilePath, t.FilePath, StringComparison.OrdinalIgnoreCase)) ?? t;
+            live.ArtworkPath = path;
+            try { live.Thumbnail = _artwork.LoadImage(path, 96); } catch { }
+            if (CurrentTrack != null && string.Equals(CurrentTrack.FilePath, live.FilePath, StringComparison.OrdinalIgnoreCase))
             {
                 try { CurrentArtwork = _artwork.LoadImage(path, 600) ?? CurrentArtwork; } catch { }
             }

@@ -108,10 +108,10 @@ namespace Needle.Checks
             Check(overrides.TryGetValue(one.FilePath, out var o) && o.Title == "New Title",
                 "tag override round-trips");
 
-            db.SaveOverride(two.FilePath, new DatabaseService.Override(null!, null!, null!));
+            db.SaveOverride(two.FilePath, new DatabaseService.Override(null, null, null));
             var withNulls = new DatabaseService(dbPath).GetOverrides();
-            Check(withNulls.TryGetValue(two.FilePath, out var n) && n.Title.Length == 0,
-                "null override fields read back as empty instead of throwing");
+            Check(withNulls.TryGetValue(two.FilePath, out var n) && n.Title == null && n.Artist == null && n.Album == null,
+                "null override fields read back as null so untouched tags stay dynamic");
 
             db.DeleteTracksByPaths(new[] { two.FilePath });
             Check(new DatabaseService(dbPath).GetAllTracks().Count == 1,

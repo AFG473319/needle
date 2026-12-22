@@ -65,9 +65,10 @@ namespace Needle.Services
         /// preserving the accumulated listening time so one play is not split or counted twice.</summary>
         public void UpdateActiveTrack(Track track)
         {
-            if (_activeTrack == null || !string.Equals(_activeTrack.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase))
+            if (_activeTrack == null)
                 return;
             _activeTrack = track;
+            // The track may have been renamed; never count the pause during the rescan.
             _lastTickUtc = null;
         }
 
