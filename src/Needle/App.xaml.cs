@@ -50,9 +50,13 @@ namespace Needle
                 // Windows can end the session without raising Window.Closing.
                 SessionEnding += (_, _) => window.FlushBeforeExit();
 
-                // --minimized opens straight in the tray, for starting with Windows
+                // --minimized opens straight in the tray, for starting with Windows. Creating
+                // the HWND without showing it still fires SourceInitialized, so media keys and
+                // system transport controls are registered from the first launch.
                 if (!e.Args.Contains("--minimized", StringComparer.OrdinalIgnoreCase))
                     window.Show();
+                else
+                    new System.Windows.Interop.WindowInteropHelper(window).EnsureHandle();
                 _startupComplete = true;
             }
             catch (Exception ex)

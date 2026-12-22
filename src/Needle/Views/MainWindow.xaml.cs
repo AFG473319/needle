@@ -100,16 +100,18 @@ namespace Needle.Views
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
-            try { _mediaKeys.Attach(this); } catch { }
             UpdateExternalControls();
         }
 
-        // Dark caption bar to match the window's own dark surfaces
+        // Dark caption bar to match the window's own dark surfaces; also the earliest point
+        // where the HWND exists, so media keys and SMTC hook in even for --minimized launches.
         private void Window_SourceInitialized(object sender, EventArgs e)
         {
             var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
             var dark = 1;
             _ = DwmSetWindowAttribute(handle, 20, ref dark, sizeof(int));
+            try { _mediaKeys.Attach(this); } catch { }
+            UpdateExternalControls();
         }
 
         [DllImport("dwmapi.dll")]

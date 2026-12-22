@@ -68,13 +68,19 @@ namespace Needle.Views.Pages
         // last one is kept to tell a closing click from an opening one (see PlayerBarView).
         private ContextMenu? _pageMenu;
         private bool _pageMenuOpenAtPress;
+        private bool _pageMenuMousePressed;
 
         private void PageMoreButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-            => _pageMenuOpenAtPress = _pageMenu?.IsOpen == true;
+        {
+            _pageMenuOpenAtPress = _pageMenu?.IsOpen == true;
+            _pageMenuMousePressed = true;
+        }
 
         private void PageMoreButton_Click(object sender, RoutedEventArgs e)
         {
-            if (_pageMenuOpenAtPress)
+            var wasOpen = _pageMenuMousePressed ? _pageMenuOpenAtPress : _pageMenu?.IsOpen == true;
+            _pageMenuMousePressed = false;
+            if (wasOpen)
             {
                 _pageMenu!.IsOpen = false;
                 return;

@@ -40,13 +40,20 @@ namespace Needle.ViewModels
         public void SetTracksFavorite(IReadOnlyList<Track> tracks, bool favorite)
         {
             var changed = false;
-            foreach (var t in tracks)
+            try
             {
-                if (t == null || t.IsFavorite == favorite)
-                    continue;
-                _db.SetFavorite(t.Id, favorite);
-                t.IsFavorite = favorite;
-                changed = true;
+                foreach (var t in tracks)
+                {
+                    if (t == null || t.IsFavorite == favorite)
+                        continue;
+                    _db.SetFavorite(t.Id, favorite);
+                    t.IsFavorite = favorite;
+                    changed = true;
+                }
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = $"Could not update Favorites: {ex.Message}";
             }
 
             if (changed && CurrentPage == NavPage.Favorites)
@@ -90,7 +97,9 @@ namespace Needle.ViewModels
             var name = RequestTextPrompt?.Invoke("New Playlist", "Playlist name:", "My Playlist");
             if (string.IsNullOrWhiteSpace(name)) return;
 
-            var created = _db.CreatePlaylist(name.Trim());
+            Playlist created;
+            try { created = _db.CreatePlaylist(name.Trim()); }
+            catch (Exception ex) { StatusMessage = $"Could not create the playlist: {ex.Message}"; return; }
             Playlists.Add(created);
             SelectedPlaylist = created;
             StatusMessage = $"Created playlist \"{created.Name}\".";
@@ -102,9 +111,16 @@ namespace Needle.ViewModels
             var name = RequestTextPrompt?.Invoke("Rename Playlist", "New name:", playlist.Name);
             if (string.IsNullOrWhiteSpace(name)) return;
 
-            _db.RenamePlaylist(playlist.Id, name.Trim());
-            playlist.Name = name.Trim();
-            OnPropertyChanged(nameof(PageTitle));
+            try
+            {
+                _db.RenamePlaylist(playlist.Id, name.Trim());
+                playlist.Name = name.Trim();
+                OnPropertyChanged(nameof(PageTitle));
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = $"Could not rename the playlist: {ex.Message}";
+            }
         }
 
         private void DeletePlaylist(Playlist? playlist)
@@ -135,38 +151,65 @@ namespace Needle.ViewModels
             var list = tracks.Where(t => t != null).ToList();
             if (list.Count == 0) return;
 
-            foreach (var t in list)
-                _db.AddTrackToPlaylist(playlist.Id, t.Id);
-
-            playlist.TrackCount = _db.GetPlaylistTracks(playlist.Id).Count;
+            int added;
+            try
+            {
+                added = 0;
+                foreach (var t in list)
+                    if (_db.AddTrackToPlaylist(playlist.Id, t.Id))
+                        added++;
+                playlist.TrackCount = _db.GetPlaylistTracks(playlist.Id).Count;
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = $"Could not add tracks to {playlist.Name}: {ex.Message}";
+                return;
+            }
             if (SelectedPlaylist?.Id == playlist.Id)
                 RefreshSelectedPlaylistTracks();
 
-            StatusMessage = list.Count == 1
-                ? $"Added “{list[0].Title}” to {playlist.Name}"
-                : $"{list.Count} tracks added to {playlist.Name}";
+            StatusMessage = added == 0
+                ? $"Already in {playlist.Name}."
+                : added == list.Count && list.Count == 1
+                    ? $"Added “{list[0].Title}” to {playlist.Name}"
+                    : added == list.Count
+                        ? $"{added} tracks added to {playlist.Name}"
+                        : $"{added} of {list.Count} tracks added to {playlist.Name} (the rest were already there)";
         }
 
         public void RemoveTracksFromSelectedPlaylist(IReadOnlyList<Track> tracks)
         {
             if (SelectedPlaylist == null) return;
 
-            var any = false;
-            foreach (var t in tracks.Where(t => t != null))
+            try
             {
-                _db.RemoveTrackFromPlaylist(SelectedPlaylist.Id, t.Id);
-                any = true;
+                var any = false;
+                foreach (var t in tracks.Where(t => t != null))
+                {
+                    _db.RemoveTrackFromPlaylist(SelectedPlaylist.Id, t.Id);
+                    any = true;
+                }
+                if (any)
+                    RefreshSelectedPlaylistTracks();
             }
-
-            if (any)
-                RefreshSelectedPlaylistTracks();
+            catch (Exception ex)
+            {
+                StatusMessage = $"Could not remove tracks from the playlist: {ex.Message}";
+            }
         }
 
         private void RemoveFromSelectedPlaylist(Track? track)
         {
             if (track == null || SelectedPlaylist == null) return;
-            _db.RemoveTrackFromPlaylist(SelectedPlaylist.Id, track.Id);
-            RefreshSelectedPlaylistTracks();
+            try
+            {
+                _db.RemoveTrackFromPlaylist(SelectedPlaylist.Id, track.Id);
+                RefreshSelectedPlaylistTracks();
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = $"Could not remove the track from the playlist: {ex.Message}";
+            }
         }
 
         private void MoveSelectedPlaylistTrack(Track? track, int delta)

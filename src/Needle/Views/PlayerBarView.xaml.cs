@@ -39,25 +39,40 @@ namespace Needle.Views
         // here is the one the following Click must invert (otherwise the click reopens it).
         private bool _queueOpenAtPress;
         private bool _sleepOpenAtPress;
+        private bool _queueMousePressed;
+        private bool _sleepMousePressed;
 
         private void QueueButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
             if (Vm is MainViewModel vm)
+            {
                 _queueOpenAtPress = vm.IsQueueOpen;
+                _queueMousePressed = true;
+            }
         }
 
         private void QueueButton_Click(object sender, RoutedEventArgs e)
         {
-            if (Vm is MainViewModel vm)
-                vm.IsQueueOpen = !_queueOpenAtPress;
+            if (Vm is not MainViewModel vm)
+                return;
+            // Keyboard activation raises Click without a preceding mouse press; use the live
+            // state then so Enter/Space can toggle the popup closed too.
+            var wasOpen = _queueMousePressed ? _queueOpenAtPress : vm.IsQueueOpen;
+            _queueMousePressed = false;
+            vm.IsQueueOpen = !wasOpen;
         }
 
         private void SleepButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-            => _sleepOpenAtPress = SleepMenu.IsOpen;
+        {
+            _sleepOpenAtPress = SleepMenu.IsOpen;
+            _sleepMousePressed = true;
+        }
 
         private void SleepButton_Click(object sender, RoutedEventArgs e)
         {
-            if (_sleepOpenAtPress)
+            var wasOpen = _sleepMousePressed ? _sleepOpenAtPress : SleepMenu.IsOpen;
+            _sleepMousePressed = false;
+            if (wasOpen)
             {
                 SleepMenu.IsOpen = false;
                 return;
