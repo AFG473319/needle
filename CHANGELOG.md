@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0
+
+- Added a Download page: search YouTube or paste a link from YouTube Music, SoundCloud or any other site yt-dlp supports, and save the audio into a chosen folder. Downloads run only when you press the button, through a locally installed yt-dlp (next to Needle.exe, in %LocalAppData%\Needle\tools, or on the PATH); files saved inside the music folder join the library automatically, with title and artist filled in from the search result.
+- Added volume normalization (Settings → Sound): each song's loudness is measured locally once, then quiet songs are turned up and loud ones down during playback so the level stays consistent across sources. Choose between matching average loudness or matching peaks. Audio files are never modified.
+
 ## 1.1.3
 
 - Made Left/Right seek ±5 seconds consistently regardless of whether a transport button, list row or the seek slider has focus; the seek slider's arrow step now matches the shortcut.
