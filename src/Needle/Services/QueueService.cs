@@ -295,6 +295,18 @@ namespace Needle.Services
 
         public IReadOnlyList<string> GetTrackPaths() => _items.Select(t => t.FilePath).ToList();
 
+        /// <summary>Swaps each item for the current library instance of the same file, so a track
+        /// loaded before a rescan (favorites, tags, play count) stays in sync with it afterwards.
+        /// Items with no entry in the map (the caller already removed anything truly gone) are left as-is.</summary>
+        public void ReplaceSurvivingInstances(IReadOnlyDictionary<string, Track> byPath)
+        {
+            for (var i = 0; i < _items.Count; i++)
+            {
+                if (byPath.TryGetValue(_items[i].FilePath, out var fresh))
+                    _items[i] = fresh;
+            }
+        }
+
         private void RebuildShuffleOrder(bool keepCursorAtCurrent = true)
         {
             _shuffleOrder.Clear();

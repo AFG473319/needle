@@ -257,6 +257,45 @@ namespace Needle.ViewModels
             RefreshDisplayedTracks();
             RefreshHome();
             QueueArtworkWarmup();
+            ReconcileQueueAndPlaylistAfterReload();
+        }
+
+        /// <summary>
+        /// A rescan rebuilds every Track as a new instance, so the queue and the open playlist
+        /// (which hold their own references) can be left pointing at stale, possibly deleted,
+        /// entries. Drop what no longer exists and swap survivors for the fresh instances, the
+        /// same reconciliation RestoreQueueState already does on startup.
+        /// </summary>
+        private void ReconcileQueueAndPlaylistAfterReload()
+        {
+            var byPath = new Dictionary<string, Track>(StringComparer.OrdinalIgnoreCase);
+            foreach (var t in _allTracks)
+                byPath.TryAdd(t.FilePath, t);
+
+            var staleQueueIndices = new List<int>();
+            for (var i = 0; i < _queue.Items.Count; i++)
+            {
+                if (!byPath.ContainsKey(_queue.Items[i].FilePath))
+                    staleQueueIndices.Add(i);
+            }
+            if (staleQueueIndices.Count > 0)
+                RemoveQueueTracksAt(staleQueueIndices);
+
+            // Survivors still point at the pre-reload instances; swap them for the fresh ones so
+            // a favorite, play count or tag edit made afterwards is reflected in the queue too.
+            _queue.ReplaceSurvivingInstances(byPath);
+            SyncQueueObservable();
+
+            // CurrentTrack is its own field, not read live from the queue; re-point it too so
+            // the player bar reflects any change made to the track while it keeps playing.
+            if (CurrentTrack != null && byPath.TryGetValue(CurrentTrack.FilePath, out var currentFresh)
+                && !ReferenceEquals(currentFresh, CurrentTrack))
+            {
+                CurrentTrack = currentFresh;
+            }
+
+            if (SelectedPlaylist != null)
+                RefreshSelectedPlaylistTracks();
         }
 
         private int _artworkWarmupGeneration;

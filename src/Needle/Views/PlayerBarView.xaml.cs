@@ -83,11 +83,16 @@ namespace Needle.Views
 
         private void QueueList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
-            if (AppMenus.FindAncestor<ListViewItem>(e.OriginalSource as DependencyObject)?.DataContext is Track track)
-            {
-                e.Handled = true;
-                Vm?.PlayQueueTrackAt(QueueList.Items.IndexOf(track));
-            }
+            var container = AppMenus.FindAncestor<ListViewItem>(e.OriginalSource as DependencyObject);
+            if (container?.DataContext is not Track)
+                return;
+
+            e.Handled = true;
+            // Resolve the row actually clicked, not the track's first position: the same Track
+            // instance can appear at more than one spot in the queue (see AppMenus.QueueMenu).
+            var index = QueueList.ItemContainerGenerator.IndexFromContainer(container);
+            if (index >= 0)
+                Vm?.PlayQueueTrackAt(index);
         }
 
         private void QueueList_ContextMenuOpening(object sender, ContextMenuEventArgs e)
