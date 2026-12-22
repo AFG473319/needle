@@ -69,10 +69,18 @@ namespace Needle.Services
                         try
                         {
                             fi = new FileInfo(file);
-                            if (!fi.Exists) continue;
+                            // FileInfo.Exists is false on IO/share errors too: treat an unreadable
+                            // file as an incomplete scan so the removal pass cannot mass-delete
+                            // the library when a drive or share drops out mid-scan.
+                            if (!fi.Exists)
+                            {
+                                complete = false;
+                                continue;
+                            }
                         }
                         catch
                         {
+                            complete = false;
                             continue;
                         }
                         seen.Add(file);

@@ -405,8 +405,8 @@ CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
             var mergedFav = rows.Any(r => r.Fav);
             var mergedPlays = rows.Max(r => r.Plays);
 
-            string[]? keeperOverride = null;
-            string[]? spareOverride = null;
+            string?[]? keeperOverride = null;
+            string?[]? spareOverride = null;
             using (var cmd = conn.CreateCommand())
             {
                 cmd.Transaction = tx;
@@ -417,9 +417,9 @@ CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
                 // own casing, then each duplicate's own casing, then any remaining row. The
                 // in-loop UNICASE deletes below would otherwise destroy later duplicates' rows
                 // before they could be considered.
-                var groupOverrides = new List<(string Path, string[] Values)>();
+                var groupOverrides = new List<(string Path, string?[] Values)>();
                 while (r.Read())
-                    groupOverrides.Add((DbStr(r, 0), new[] { DbStr(r, 1), DbStr(r, 2), DbStr(r, 3) }));
+                    groupOverrides.Add((DbStr(r, 0), new[] { DbNullableStr(r, 1), DbNullableStr(r, 2), DbNullableStr(r, 3) }));
 
                 keeperOverride = groupOverrides.FirstOrDefault(o => string.Equals(o.Path, keeper.Path, StringComparison.Ordinal)).Values;
                 if (keeperOverride == null)
@@ -523,9 +523,9 @@ CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
                 ins.Transaction = tx;
                 ins.CommandText = "INSERT OR REPLACE INTO track_overrides (track_path, title, artist, album) VALUES ($path, $title, $artist, $album);";
                 ins.Parameters.AddWithValue("$path", keeper.Path);
-                ins.Parameters.AddWithValue("$title", overrideToKeep[0]);
-                ins.Parameters.AddWithValue("$artist", overrideToKeep[1]);
-                ins.Parameters.AddWithValue("$album", overrideToKeep[2]);
+                ins.Parameters.AddWithValue("$title", (object?)overrideToKeep[0] ?? DBNull.Value);
+                ins.Parameters.AddWithValue("$artist", (object?)overrideToKeep[1] ?? DBNull.Value);
+                ins.Parameters.AddWithValue("$album", (object?)overrideToKeep[2] ?? DBNull.Value);
                 ins.ExecuteNonQuery();
             }
         }
@@ -660,11 +660,11 @@ ORDER BY title COLLATE UNICASE ASC;";
                     findOverrides.Transaction = tx;
                     findOverrides.CommandText = "SELECT track_path, title, artist, album FROM track_overrides WHERE track_path = $old COLLATE UNICASE;";
                     findOverrides.Parameters.AddWithValue("$old", oldPath);
-                    var casingOverrides = new List<(string Path, string[] Values)>();
+                    var casingOverrides = new List<(string Path, string?[] Values)>();
                     using (var ordr = findOverrides.ExecuteReader())
                     {
                         while (ordr.Read())
-                            casingOverrides.Add((DbStr(ordr, 0), new[] { DbStr(ordr, 1), DbStr(ordr, 2), DbStr(ordr, 3) }));
+                            casingOverrides.Add((DbStr(ordr, 0), new[] { DbNullableStr(ordr, 1), DbNullableStr(ordr, 2), DbNullableStr(ordr, 3) }));
                     }
 
                     if (casingOverrides.Count > 0)
@@ -685,9 +685,9 @@ ORDER BY title COLLATE UNICASE ASC;";
                         insOverride.Transaction = tx;
                         insOverride.CommandText = "INSERT INTO track_overrides (track_path, title, artist, album) VALUES ($path, $title, $artist, $album);";
                         insOverride.Parameters.AddWithValue("$path", newPath);
-                        insOverride.Parameters.AddWithValue("$title", chosen[0]);
-                        insOverride.Parameters.AddWithValue("$artist", chosen[1]);
-                        insOverride.Parameters.AddWithValue("$album", chosen[2]);
+                        insOverride.Parameters.AddWithValue("$title", (object?)chosen[0] ?? DBNull.Value);
+                        insOverride.Parameters.AddWithValue("$artist", (object?)chosen[1] ?? DBNull.Value);
+                        insOverride.Parameters.AddWithValue("$album", (object?)chosen[2] ?? DBNull.Value);
                         insOverride.ExecuteNonQuery();
                     }
                 }
@@ -957,6 +957,12 @@ WHERE file_size = $size
                 var pFileAlbum = findByFile.Parameters.Add("$album", SqliteType.Text);
                 var pFileDur = findByFile.Parameters.Add("$dur", SqliteType.Real);
 
+                using var findLoose = conn.CreateCommand();
+                findLoose.Transaction = tx;
+                findLoose.CommandText = @"SELECT id, file_path, title, artist, album, file_size, last_modified_utc FROM tracks
+WHERE $dur > 0 AND ABS(duration_seconds - $dur) < 2.0;";
+                var pLooseDur = findLoose.Parameters.Add("$dur", SqliteType.Real);
+
                 foreach (var oldPath in distinctPaths)
                 {
                     long oldId;
@@ -1048,6 +1054,42 @@ WHERE file_size = $size
                         {
                             newId = exactMatches[0].Id;
                             newPath = exactMatches[0].Path;
+                        }
+                    }
+
+                    // Renaming and retagging in one step changes tags and mtime, defeating the
+                    // exact fingerprint. Score same-duration candidates by folder, stem, tags and
+                    // size, and adopt only when one candidate clearly stands out.
+                    if (newId < 0 && oldDur > 0)
+                    {
+                        pLooseDur.Value = oldDur;
+                        var oldFolder = Path.GetDirectoryName(oldPath) ?? string.Empty;
+                        var oldStem = Path.GetFileNameWithoutExtension(oldPath);
+                        var scored = new List<(long Id, string Path, int Score)>();
+                        using (var lr = findLoose.ExecuteReader())
+                        {
+                            while (lr.Read())
+                            {
+                                var path = DbStr(lr, 0);
+                                if (removedSet.Contains(path) || adoptedTargets.Contains(path))
+                                    continue;
+                                var score = 0;
+                                if (string.Equals(Path.GetDirectoryName(path), oldFolder, StringComparison.OrdinalIgnoreCase)) score += 2;
+                                if (string.Equals(Path.GetFileNameWithoutExtension(path), oldStem, StringComparison.OrdinalIgnoreCase)) score += 3;
+                                if (string.Equals(DbStr(lr, 1), oldTitle, StringComparison.OrdinalIgnoreCase)) score += 3;
+                                if (string.Equals(DbStr(lr, 2), oldArtist, StringComparison.OrdinalIgnoreCase)) score += 2;
+                                if (string.Equals(DbStr(lr, 3), oldAlbum, StringComparison.OrdinalIgnoreCase)) score += 1;
+                                if (oldSize > 0 && DbLong(lr, 4) == oldSize) score += 4;
+                                if (string.Equals(DbStr(lr, 5), oldMod, StringComparison.OrdinalIgnoreCase)) score += 2;
+                                scored.Add((DbLong(lr, 0), path, score));
+                            }
+                        }
+                        var ranked = scored.OrderByDescending(s => s.Score).ThenByDescending(s => s.Id).ToList();
+                        if (ranked.Count > 0 && ranked[0].Score >= 5
+                            && (ranked.Count == 1 || ranked[0].Score > ranked[1].Score))
+                        {
+                            newId = ranked[0].Id;
+                            newPath = ranked[0].Path;
                         }
                     }
                     if (newId < 0)
@@ -1170,10 +1212,10 @@ WHERE file_size = $size
                         findOverride.CommandText = "SELECT track_path, title, artist, album FROM track_overrides WHERE track_path = $path COLLATE UNICASE;";
                         findOverride.Parameters.AddWithValue("$path", oldPath);
                         using var r = findOverride.ExecuteReader();
-                        string[]? fallbackOverride = null;
+                        string?[]? fallbackOverride = null;
                         while (r.Read())
                         {
-                            var values = new[] { DbStr(r, 1), DbStr(r, 2), DbStr(r, 3) };
+                            var values = new[] { DbNullableStr(r, 1), DbNullableStr(r, 2), DbNullableStr(r, 3) };
                             if (string.Equals(DbStr(r, 0), oldPath, StringComparison.Ordinal))
                             {
                                 overrideTitle = values[0];
@@ -1209,9 +1251,9 @@ WHERE file_size = $size
                             moveOverride.Transaction = tx;
                             moveOverride.CommandText = "INSERT INTO track_overrides (track_path, title, artist, album) VALUES ($path, $title, $artist, $album);";
                             moveOverride.Parameters.AddWithValue("$path", newPath);
-                            moveOverride.Parameters.AddWithValue("$title", overrideTitle);
-                            moveOverride.Parameters.AddWithValue("$artist", overrideArtist ?? string.Empty);
-                            moveOverride.Parameters.AddWithValue("$album", overrideAlbum ?? string.Empty);
+                            moveOverride.Parameters.AddWithValue("$title", (object?)overrideTitle ?? DBNull.Value);
+                            moveOverride.Parameters.AddWithValue("$artist", (object?)overrideArtist ?? DBNull.Value);
+                            moveOverride.Parameters.AddWithValue("$album", (object?)overrideAlbum ?? DBNull.Value);
                             moveOverride.ExecuteNonQuery();
                         }
                     }
@@ -1974,6 +2016,9 @@ ON CONFLICT(key) DO UPDATE SET value = excluded.value;";
         #endregion
 
         private static string DbStr(SqliteDataReader r, int i) => r.IsDBNull(i) ? string.Empty : r.GetString(i);
+
+        /// <summary>NULL override fields mean "untouched"; never flatten them to "" when copying.</summary>
+        private static string? DbNullableStr(SqliteDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);
 
         private static long DbLong(SqliteDataReader r, int i) => r.IsDBNull(i) ? 0 : r.GetInt64(i);
 

@@ -119,6 +119,12 @@ namespace Needle.Checks
             Check(partial.TryGetValue(one.FilePath, out var p) && p.Title == "Keep Title" && p.Artist == "Keep Artist" && p.Album == "New Album",
                 "partial override preserves untouched fields");
 
+            var recased = one.FilePath.ToUpperInvariant();
+            db.UpdateTrackPathCasing(one.Id, one.FilePath, recased);
+            var afterRecase = new DatabaseService(dbPath).GetOverrides();
+            Check(afterRecase.TryGetValue(recased, out var r) && r.Title == "Keep Title" && r.Artist == "Keep Artist" && r.Album == "New Album",
+                "path recasing preserves null override fields");
+
             db.DeleteTracksByPaths(new[] { two.FilePath });
             Check(new DatabaseService(dbPath).GetAllTracks().Count == 1,
                 "track deletion removes only the requested row");
