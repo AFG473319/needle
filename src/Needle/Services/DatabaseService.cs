@@ -38,10 +38,14 @@ namespace Needle.Services
             }.ToString();
 
             var dbExisted = File.Exists(_dbPath) && new FileInfo(_dbPath).Length > 0;
-            // A crash or a full disk can leave a valid but zero-length database file. SQLite opens
-            // that as a fresh empty database without throwing, so consult the last good backup first.
-            if (File.Exists(_dbPath) && !dbExisted && TryRestoreBackup())
-                dbExisted = true;
+            // A crash or a full disk can leave a valid but zero-length main database file while
+            // committed frames still sit in -wal. Try normal SQLite WAL recovery on the live file
+            // before falling back to the backup, so recent favorites/history/queue are not lost.
+            if (File.Exists(_dbPath) && !dbExisted)
+            {
+                if (!TryRecoverLiveDatabase() && TryRestoreBackup())
+                    dbExisted = true;
+            }
             try
             {
                 InitializeSchema(dbExisted);
@@ -116,6 +120,21 @@ namespace Needle.Services
                     catch { }
                 }
                 try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                return false;
+            }
+        }
+
+        /// <summary>Opens the live database normally to give SQLite a chance to replay a valid -wal
+        /// before deciding the main file is beyond repair and falling back to the backup.</summary>
+        private bool TryRecoverLiveDatabase()
+        {
+            try
+            {
+                using var conn = OpenConnection();
+                return LiveDatabaseHealthy(conn);
+            }
+            catch
+            {
                 return false;
             }
         }
@@ -869,22 +888,24 @@ ON CONFLICT(file_path) DO UPDATE SET
         }
 
         /// <summary>Transfers favorites, play counts, playlist memberships and overrides from
-        /// removed paths to newly added rows carrying the same ISRC or MusicBrainz recording ID,
-        /// so renaming or moving a file inside the library keeps its user data.</summary>
-        public void AdoptRenamedTracks(IReadOnlyList<string> removedPaths)
+        /// removed paths to newly added rows for the same recording, so renaming or moving a
+        /// file inside the library keeps its user data. Returns old path → adopted new path.</summary>
+        public Dictionary<string, string> AdoptRenamedTracks(IReadOnlyList<string> removedPaths)
         {
+            var adopted = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             if (removedPaths.Count == 0)
-                return;
+                return adopted;
 
             // A path can be reported twice when only its casing changed; adopting it twice
             // would double the transferred play count. Keep one occurrence per path and per row.
             var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var distinctPaths = removedPaths.Where(p => !string.IsNullOrWhiteSpace(p) && seenPaths.Add(p)).ToList();
             if (distinctPaths.Count == 0)
-                return;
+                return adopted;
 
             var removedSet = new HashSet<string>(distinctPaths, StringComparer.OrdinalIgnoreCase);
             var adoptedOldIds = new HashSet<long>();
+            var adoptedTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             lock (_lock)
             {
                 using var conn = OpenConnection();
@@ -892,7 +913,7 @@ ON CONFLICT(file_path) DO UPDATE SET
 
                 using var findOld = conn.CreateCommand();
                 findOld.Transaction = tx;
-                findOld.CommandText = "SELECT id, is_favorite, play_count, isrc, musicbrainz_recording_id FROM tracks WHERE file_path = $path COLLATE UNICASE;";
+                findOld.CommandText = "SELECT id, is_favorite, play_count, isrc, musicbrainz_recording_id, file_size, last_modified_utc, title, artist, album, duration_seconds FROM tracks WHERE file_path = $path COLLATE UNICASE;";
                 var pOldPath = findOld.Parameters.Add("$path", SqliteType.Text);
 
                 using var findNew = conn.CreateCommand();
@@ -909,13 +930,25 @@ WHERE (TRIM(isrc) COLLATE UNICASE = $isrc AND $isrc <> '') OR (TRIM(musicbrainz_
                 var pMergePlays = merge.Parameters.Add("$plays", SqliteType.Integer);
                 var pMergeId = merge.Parameters.Add("$id", SqliteType.Integer);
 
+                using var findByFile = conn.CreateCommand();
+                findByFile.Transaction = tx;
+                findByFile.CommandText = @"SELECT id, file_path, is_favorite, play_count FROM tracks
+WHERE file_size = $size AND ABS(julianday(last_modified_utc) - julianday($mod)) < 1.0 / 86400
+  AND title = $title COLLATE UNICASE AND artist = $artist COLLATE UNICASE AND album = $album COLLATE UNICASE
+  AND ABS(duration_seconds - $dur) < 1.0;";
+                var pFileSize = findByFile.Parameters.Add("$size", SqliteType.Integer);
+                var pFileMod = findByFile.Parameters.Add("$mod", SqliteType.Text);
+                var pFileTitle = findByFile.Parameters.Add("$title", SqliteType.Text);
+                var pFileArtist = findByFile.Parameters.Add("$artist", SqliteType.Text);
+                var pFileAlbum = findByFile.Parameters.Add("$album", SqliteType.Text);
+                var pFileDur = findByFile.Parameters.Add("$dur", SqliteType.Real);
+
                 foreach (var oldPath in distinctPaths)
                 {
                     long oldId;
-                    bool oldFav;
-                    long oldPlays;
-                    string isrc;
-                    string rid;
+                    long oldSize;
+                    string isrc, rid, oldMod, oldTitle, oldArtist, oldAlbum;
+                    double oldDur;
                     pOldPath.Value = oldPath;
                     using (var r = findOld.ExecuteReader())
                     {
@@ -924,50 +957,137 @@ WHERE (TRIM(isrc) COLLATE UNICASE = $isrc AND $isrc <> '') OR (TRIM(musicbrainz_
                         oldId = DbLong(r, 0);
                         if (!adoptedOldIds.Add(oldId))
                             continue; // the same row was already adopted via a casing variant
-                        oldFav = DbInt(r, 1) == 1;
-                        oldPlays = DbLong(r, 2);
                         isrc = DbStr(r, 3);
                         rid = DbStr(r, 4);
-                    }
-
-                    var wantIsrc = IsValidIsrc(isrc) ? isrc.Trim().ToUpperInvariant() : string.Empty;
-                    var wantRid = IsPlaceholderId(rid) ? string.Empty : rid.Trim();
-                    if (wantIsrc.Length == 0 && wantRid.Length == 0)
-                        continue;
-                    pIsrc.Value = wantIsrc;
-                    pRid.Value = wantRid;
-                    var candidates = new List<(long Id, string Path, bool Fav, long Plays, int Score)>();
-                    using (var r = findNew.ExecuteReader())
-                    {
-                        while (r.Read())
-                        {
-                            var candidateIsrc = DbStr(r, 4).Trim();
-                            var candidateRid = DbStr(r, 5).Trim();
-                            var isrcMatch = wantIsrc.Length > 0 && string.Equals(candidateIsrc, wantIsrc, StringComparison.OrdinalIgnoreCase);
-                            var ridMatch = wantRid.Length > 0 && string.Equals(candidateRid, wantRid, StringComparison.OrdinalIgnoreCase);
-                            var score = (isrcMatch ? 1 : 0) + (ridMatch ? 1 : 0);
-                            candidates.Add((DbLong(r, 0), DbStr(r, 1), DbInt(r, 2) == 1, DbLong(r, 3), score));
-                        }
+                        oldSize = DbLong(r, 5);
+                        oldMod = DbStr(r, 6);
+                        oldTitle = DbStr(r, 7);
+                        oldArtist = DbStr(r, 8);
+                        oldAlbum = DbStr(r, 9);
+                        oldDur = DbDouble(r, 10);
                     }
 
                     var newId = -1L;
                     var newPath = string.Empty;
-                    var newFav = false;
-                    var newPlays = 0L;
-                    foreach (var candidate in candidates.OrderByDescending(c => c.Score).ThenByDescending(c => c.Id))
+
+                    // First try stored recording IDs, preferring the copy in the same folder,
+                    // then the same file stem and duration over an arbitrary duplicate.
+                    var wantIsrcId = IsValidIsrc(isrc) ? isrc.Trim().ToUpperInvariant() : string.Empty;
+                    var wantRidId = IsPlaceholderId(rid) ? string.Empty : rid.Trim();
+                    if (wantIsrcId.Length > 0 || wantRidId.Length > 0)
                     {
-                        if (removedSet.Contains(candidate.Path))
-                            continue;
-                        newId = candidate.Id;
-                        newPath = candidate.Path;
-                        newFav = candidate.Fav;
-                        newPlays = candidate.Plays;
-                        break;
+                        pIsrc.Value = wantIsrcId;
+                        pRid.Value = wantRidId;
+                        var candidates = new List<(long Id, string Path, int Score)>();
+                        using (var cr = findNew.ExecuteReader())
+                        {
+                            while (cr.Read())
+                            {
+                                var candidateIsrc = DbStr(cr, 4).Trim();
+                                var candidateRid = DbStr(cr, 5).Trim();
+                                var isrcMatch = wantIsrcId.Length > 0 && string.Equals(candidateIsrc, wantIsrcId, StringComparison.OrdinalIgnoreCase);
+                                var ridMatch = wantRidId.Length > 0 && string.Equals(candidateRid, wantRidId, StringComparison.OrdinalIgnoreCase);
+                                var score = (isrcMatch ? 1 : 0) + (ridMatch ? 1 : 0);
+                                candidates.Add((DbLong(cr, 0), DbStr(cr, 1), score));
+                            }
+                        }
+                        var oldFolder = Path.GetDirectoryName(oldPath) ?? string.Empty;
+                        var oldStem = Path.GetFileNameWithoutExtension(oldPath);
+                        foreach (var c in candidates.OrderByDescending(c => c.Score)
+                                     .ThenByDescending(c => string.Equals(Path.GetDirectoryName(c.Path), oldFolder, StringComparison.OrdinalIgnoreCase) ? 2 : 0)
+                                     .ThenByDescending(c => string.Equals(Path.GetFileNameWithoutExtension(c.Path), oldStem, StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+                                     .ThenByDescending(c => c.Id))
+                        {
+                            if (removedSet.Contains(c.Path) || adoptedTargets.Contains(c.Path))
+                                continue;
+                            newId = c.Id;
+                            newPath = c.Path;
+                            break;
+                        }
+                    }
+
+                    // Most renames have no ISRC or MusicBrainz ID at all. A file renamed or moved
+                    // in Explorer keeps its exact size, modification time and tags, so an unambiguous
+                    // single match identifies the same file and preserves its user data too.
+                    if (newId < 0 && oldSize > 0)
+                    {
+                        pFileSize.Value = oldSize;
+                        pFileMod.Value = oldMod;
+                        pFileTitle.Value = oldTitle;
+                        pFileArtist.Value = oldArtist;
+                        pFileAlbum.Value = oldAlbum;
+                        pFileDur.Value = oldDur;
+                        var exactMatches = new List<(long Id, string Path)>();
+                        using (var fr = findByFile.ExecuteReader())
+                        {
+                            while (fr.Read())
+                                exactMatches.Add((DbLong(fr, 0), DbStr(fr, 1)));
+                        }
+                        if (exactMatches.Count == 1
+                            && !removedSet.Contains(exactMatches[0].Path)
+                            && !adoptedTargets.Contains(exactMatches[0].Path))
+                        {
+                            newId = exactMatches[0].Id;
+                            newPath = exactMatches[0].Path;
+                        }
                     }
                     if (newId < 0)
                         continue;
 
-                    pMergeFav.Value = (oldFav || newFav) ? 1 : 0;
+                    adopted[oldPath] = newPath;
+                    adoptedTargets.Add(newPath);
+                    TransferTrackData(conn, tx, oldPath, oldId, newPath, newId);
+                }
+
+                // Delete the adopted-from rows in the SAME transaction, so a crash between
+                // adoption and the caller's separate delete cannot re-adopt (and re-add
+                // play counts) on the next scan.
+                using (var delTracks = conn.CreateCommand())
+                {
+                    delTracks.Transaction = tx;
+                    delTracks.CommandText = "DELETE FROM tracks WHERE file_path = $path COLLATE UNICASE;";
+                    var pDelPath = delTracks.Parameters.Add("$path", SqliteType.Text);
+                    using var delOverrides = conn.CreateCommand();
+                    delOverrides.Transaction = tx;
+                    delOverrides.CommandText = "DELETE FROM track_overrides WHERE track_path = $path COLLATE UNICASE;";
+                    var pDelOverridePath = delOverrides.Parameters.Add("$path", SqliteType.Text);
+                    foreach (var removedPath in distinctPaths)
+                    {
+                        pDelPath.Value = removedPath;
+                        delTracks.ExecuteNonQuery();
+                        pDelOverridePath.Value = removedPath;
+                        delOverrides.ExecuteNonQuery();
+                    }
+                }
+
+                tx.Commit();
+                return adopted;
+            }
+        }
+
+        private static void TransferTrackData(SqliteConnection conn, SqliteTransaction tx,
+            string oldPath, long oldId, string newPath, long newId)
+        {
+            static (bool Fav, long Plays) ReadFavPlays(SqliteConnection c, SqliteTransaction t, long id)
+            {
+                using var cmd = c.CreateCommand();
+                cmd.Transaction = t;
+                cmd.CommandText = "SELECT is_favorite, play_count FROM tracks WHERE id = $id;";
+                cmd.Parameters.AddWithValue("$id", id);
+                using var r = cmd.ExecuteReader();
+                return r.Read() ? (DbInt(r, 0) == 1, DbLong(r, 1)) : (false, 0);
+            }
+
+            var (oldFav, oldPlays) = ReadFavPlays(conn, tx, oldId);
+            var (newFav, newPlays) = ReadFavPlays(conn, tx, newId);
+
+            using var merge = conn.CreateCommand();
+            merge.Transaction = tx;
+            merge.CommandText = "UPDATE tracks SET is_favorite = $fav, play_count = $plays WHERE id = $id;";
+            var pMergeFav = merge.Parameters.Add("$fav", SqliteType.Integer);
+            var pMergePlays = merge.Parameters.Add("$plays", SqliteType.Integer);
+            var pMergeId = merge.Parameters.Add("$id", SqliteType.Integer);
+            pMergeFav.Value = (oldFav || newFav) ? 1 : 0;
                     pMergePlays.Value = oldPlays + newPlays;
                     pMergeId.Value = newId;
                     merge.ExecuteNonQuery();
@@ -1076,31 +1196,6 @@ WHERE (TRIM(isrc) COLLATE UNICASE = $isrc AND $isrc <> '') OR (TRIM(musicbrainz_
                             moveOverride.ExecuteNonQuery();
                         }
                     }
-                }
-
-                // Delete the adopted-from rows in the SAME transaction, so a crash between
-                // adoption and the caller's separate delete cannot re-adopt (and re-add
-                // play counts) on the next scan.
-                using (var delTracks = conn.CreateCommand())
-                {
-                    delTracks.Transaction = tx;
-                    delTracks.CommandText = "DELETE FROM tracks WHERE file_path = $path COLLATE UNICASE;";
-                    var pDelPath = delTracks.Parameters.Add("$path", SqliteType.Text);
-                    using var delOverrides = conn.CreateCommand();
-                    delOverrides.Transaction = tx;
-                    delOverrides.CommandText = "DELETE FROM track_overrides WHERE track_path = $path COLLATE UNICASE;";
-                    var pDelOverridePath = delOverrides.Parameters.Add("$path", SqliteType.Text);
-                    foreach (var removedPath in distinctPaths)
-                    {
-                        pDelPath.Value = removedPath;
-                        delTracks.ExecuteNonQuery();
-                        pDelOverridePath.Value = removedPath;
-                        delOverrides.ExecuteNonQuery();
-                    }
-                }
-
-                tx.Commit();
-            }
         }
 
         /// <summary>Deletes every track stored under a folder, and its overrides. Used when the music folder changes.

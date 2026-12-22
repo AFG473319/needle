@@ -166,25 +166,35 @@ namespace Needle.Services
                     var text = TimeTagRegex.Replace(trimmed, string.Empty).Trim();
                     foreach (Match m in matches)
                     {
-                        int min = int.Parse(m.Groups[1].Value);
-                        int sec = int.Parse(m.Groups[2].Value);
-                        int ms = 0;
-                        if (m.Groups[3].Success)
+                        // One malformed timestamp (e.g. seconds 60-99) must not throw away
+                        // every good lyric line in the file.
+                        try
                         {
-                            var frac = m.Groups[3].Value;
-                            if (frac.Length == 1) ms = int.Parse(frac) * 100;
-                            else if (frac.Length == 2) ms = int.Parse(frac) * 10;
-                            else ms = int.Parse(frac.Substring(0, 3));
+                            int min = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+                            int sec = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
+                            if (sec > 59)
+                                continue;
+                            int ms = 0;
+                            if (m.Groups[3].Success)
+                            {
+                                var frac = m.Groups[3].Value;
+                                if (frac.Length == 1) ms = int.Parse(frac, CultureInfo.InvariantCulture) * 100;
+                                else if (frac.Length == 2) ms = int.Parse(frac, CultureInfo.InvariantCulture) * 10;
+                                else ms = int.Parse(frac.Substring(0, 3), CultureInfo.InvariantCulture);
+                            }
+
+                            var ts = new TimeSpan(0, 0, min, sec, ms) + TimeSpan.FromMilliseconds(offsetMs);
+                            if (ts < TimeSpan.Zero) ts = TimeSpan.Zero;
+
+                            result.Add(new LyricLine
+                            {
+                                Timestamp = ts,
+                                Text = string.IsNullOrEmpty(text) ? "♪" : text
+                            });
                         }
-
-                        var ts = new TimeSpan(0, 0, min, sec, ms) + TimeSpan.FromMilliseconds(offsetMs);
-                        if (ts < TimeSpan.Zero) ts = TimeSpan.Zero;
-
-                        result.Add(new LyricLine
-                        {
-                            Timestamp = ts,
-                            Text = string.IsNullOrEmpty(text) ? "♪" : text
-                        });
+                        catch (ArgumentOutOfRangeException) { continue; }
+                        catch (OverflowException) { continue; }
+                        catch (FormatException) { continue; }
                     }
                 }
 
