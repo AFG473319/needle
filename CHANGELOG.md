@@ -1,7 +1,13 @@
 # Changelog
 
-## Unreleased
+## 1.1.1
 
+- Fixed audio, history, queue and UI state getting out of sync when files are renamed, retagged or deleted while playing: rename adoption now covers files without tag IDs, keeps favorites, play counts, playlist entries, overrides, lyrics and the active listen intact, and never drops valid WAL data during recovery.
+- Tag overrides are now partial: editing one field no longer freezes or blanks untouched fields, and case renames preserve them.
+- Fixed stale artwork, lyrics, playlists, search layers, duplicate queue rows, favorites and sleep-timer checkmarks; search is cleared when opening another page, and keyboard shortcuts no longer autorepeat toggles.
+- Removed the focus outline from the seek and volume sliders, made Up/Down adjust volume everywhere, and added a taskbar favorite button plus the `F` shortcut.
+- The Windows volume mixer and media controls now show the playing song, with a quick heart control on the taskbar preview.
+- Hardened scans against transient drive errors and dropped watcher events, guarded online lookups against stale windows and tracks, and made malformed `.lrc` lines skip safely.
 - Hardened database recovery: a zero-length database restores from its backup, an empty database no longer replaces a healthy backup, and rename adoption rejects placeholder IDs and repeated reports. Playlist reordering tolerates duplicate ids.
 - Guarded non-finite values throughout settings, playback, durations and Wrapped charts; fixed small-screen window placement, lyric auto-scroll and shutdown crashes.
 - Made online lookups safer: accent-insensitive title matching, verified cover-art responses and file names, cancellable downloads, and disposal-safe lookup windows.
