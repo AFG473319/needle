@@ -412,6 +412,10 @@ namespace Needle.Services
             foreach (var argument in arguments)
                 startInfo.ArgumentList.Add(argument);
 
+            foreach (System.Collections.DictionaryEntry entry in Environment.GetEnvironmentVariables())
+                startInfo.Environment[(string)entry.Key] = (string)entry.Value!;
+            startInfo.Environment["PATH"] = BuildChildPath(ytDlpPath);
+
             var process = Process.Start(startInfo)
                           ?? throw new InvalidOperationException("yt-dlp could not be started.");
             // Cancelling kills the whole yt-dlp tree so no orphan download keeps running.
@@ -425,6 +429,79 @@ namespace Needle.Services
                 catch { }
             });
             return process;
+        }
+
+        /// <summary>True for a real directory yt-dlp can safely scan. Junctions and symlinks
+        /// are excluded: Python can raise WinError 448 (untrusted mount point) when it
+        /// traverses a junction from a normal desktop token, aborting the whole download.</summary>
+        internal static bool IsUsablePathEntry(string entry)
+        {
+            try
+            {
+                return Directory.Exists(entry)
+                       && (File.GetAttributes(entry) & FileAttributes.ReparsePoint) == 0;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// <summary>Builds the PATH handed to yt-dlp: its own folder first, then only usable
+        /// entries, de-duplicated. The predicate is injectable for tests.</summary>
+        public static string SanitizePathVariable(string? pathVariable, string? firstDirectory, Func<string, bool>? isUsable = null)
+        {
+            isUsable ??= IsUsablePathEntry;
+            var kept = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            void Add(string? dir)
+            {
+                var trimmed = (dir ?? string.Empty).Trim().Trim('"');
+                if (trimmed.Length > 0 && seen.Add(trimmed))
+                    kept.Add(trimmed);
+            }
+
+            Add(firstDirectory);
+            if (!string.IsNullOrWhiteSpace(pathVariable))
+            {
+                foreach (var raw in pathVariable.Split(';'))
+                {
+                    var dir = raw.Trim().Trim('"');
+                    if (dir.Length == 0 || seen.Contains(dir))
+                        continue;
+                    if (isUsable(dir))
+                        Add(dir);
+                }
+            }
+            return string.Join(";", kept);
+        }
+
+        /// <summary>PATH for the yt-dlp child process. An app launched from Explorer inherits
+        /// the PATH snapshot from logon, which can predate tools installed since (deno,
+        /// ffmpeg), so the registry User/Machine PATHs are merged in before sanitizing.</summary>
+        internal static string BuildChildPath(string ytDlpPath)
+        {
+            var parts = new List<string>();
+            var processPath = Environment.GetEnvironmentVariable("PATH");
+            if (!string.IsNullOrWhiteSpace(processPath))
+                parts.Add(processPath);
+            try
+            {
+                var user = Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.User);
+                if (!string.IsNullOrWhiteSpace(user))
+                    parts.Add(user);
+            }
+            catch { }
+            try
+            {
+                var machine = Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.Machine);
+                if (!string.IsNullOrWhiteSpace(machine))
+                    parts.Add(machine);
+            }
+            catch { }
+
+            return SanitizePathVariable(string.Join(";", parts), Path.GetDirectoryName(ytDlpPath));
         }
 
         private static async Task WaitForExitAsync(Process process, CancellationToken cancellationToken)

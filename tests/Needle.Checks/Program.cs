@@ -570,6 +570,11 @@ namespace Needle.Checks
             var dlArgsWithProxy = DownloadService.BuildDownloadArguments("https://example.com/x", @"C:\music", "http://127.0.0.1:8080");
             Check(dlArgsWithProxy.Contains("--proxy") && dlArgsWithProxy[^1] == "https://example.com/x",
                 "configured proxy is passed to yt-dlp");
+
+            var sanitized = DownloadService.SanitizePathVariable(@"C:\good;C:\junction;C:\good;;C:\bad", @"C:\app",
+                e => e == @"C:\good");
+            Check(sanitized == @"C:\app;C:\good",
+                "child PATH keeps yt-dlp folder and usable entries, drops junction/missing/duplicates");
         }
 
         private static void RegressionChecks(string tempRoot)
