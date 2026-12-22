@@ -125,13 +125,26 @@ namespace Needle.Services
         }
 
         /// <summary>Opens the live database normally to give SQLite a chance to replay a valid -wal
-        /// before deciding the main file is beyond repair and falling back to the backup.</summary>
+        /// before deciding the main file is beyond repair and falling back to the backup. A WAL is
+        /// only worth keeping when it carries real rows — tracks may legitimately be empty.</summary>
         private bool TryRecoverLiveDatabase()
         {
+            var walPath = _dbPath + "-wal";
             try
             {
+                if (!File.Exists(walPath) || new FileInfo(walPath).Length == 0)
+                    return false;
                 using var conn = OpenConnection();
-                return LiveDatabaseHealthy(conn);
+                using var check = conn.CreateCommand();
+                check.CommandText = "PRAGMA integrity_check;";
+                if (!string.Equals(check.ExecuteScalar() as string, "ok", StringComparison.OrdinalIgnoreCase))
+                    return false;
+                using var rows = conn.CreateCommand();
+                rows.CommandText = @"SELECT (SELECT COUNT(*) FROM tracks)
+                                   + (SELECT COUNT(*) FROM playlists)
+                                   + (SELECT COUNT(*) FROM play_history)
+                                   + (SELECT COUNT(*) FROM settings);";
+                return Convert.ToInt64(rows.ExecuteScalar()) > 0;
             }
             catch
             {
@@ -933,7 +946,8 @@ WHERE (TRIM(isrc) COLLATE UNICASE = $isrc AND $isrc <> '') OR (TRIM(musicbrainz_
                 using var findByFile = conn.CreateCommand();
                 findByFile.Transaction = tx;
                 findByFile.CommandText = @"SELECT id, file_path, is_favorite, play_count FROM tracks
-WHERE file_size = $size AND ABS(julianday(last_modified_utc) - julianday($mod)) < 1.0 / 86400
+WHERE file_size = $size
+  AND (last_modified_utc = $mod OR ABS(julianday(last_modified_utc) - julianday($mod)) < 1.0 / 86400)
   AND title = $title COLLATE UNICASE AND artist = $artist COLLATE UNICASE AND album = $album COLLATE UNICASE
   AND ABS(duration_seconds - $dur) < 1.0;";
                 var pFileSize = findByFile.Parameters.Add("$size", SqliteType.Integer);
@@ -1021,11 +1035,16 @@ WHERE file_size = $size AND ABS(julianday(last_modified_utc) - julianday($mod)) 
                         using (var fr = findByFile.ExecuteReader())
                         {
                             while (fr.Read())
-                                exactMatches.Add((DbLong(fr, 0), DbStr(fr, 1)));
+                            {
+                                var path = DbStr(fr, 1);
+                                // Exclude the old rows themselves: a rename keeps the file's
+                                // size, timestamp and tags, so the removed row matches too.
+                                if (removedSet.Contains(path) || adoptedTargets.Contains(path))
+                                    continue;
+                                exactMatches.Add((DbLong(fr, 0), path));
+                            }
                         }
-                        if (exactMatches.Count == 1
-                            && !removedSet.Contains(exactMatches[0].Path)
-                            && !adoptedTargets.Contains(exactMatches[0].Path))
+                        if (exactMatches.Count == 1)
                         {
                             newId = exactMatches[0].Id;
                             newPath = exactMatches[0].Path;

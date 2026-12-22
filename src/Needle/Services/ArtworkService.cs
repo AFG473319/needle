@@ -131,6 +131,9 @@ namespace Needle.Services
             Directory.CreateDirectory(ArtistImageDirectory);
             var stem = ComputeShortHash(Encoding.UTF8.GetBytes(artist.Trim().ToLowerInvariant()));
             var extension = Path.GetExtension(sourcePath).ToLowerInvariant();
+            // LoadArtistImage probes only these extensions; keep imported files discoverable.
+            if (!ArtistImageExtensions.Contains(extension))
+                extension = ".png";
             var target = Path.Combine(ArtistImageDirectory, stem + extension);
             var tempTarget = target + ".tmp";
             File.Copy(sourcePath, tempTarget, overwrite: true);

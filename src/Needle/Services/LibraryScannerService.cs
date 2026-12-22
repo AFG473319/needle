@@ -44,7 +44,7 @@ namespace Needle.Services
                 return (0, 0, 0, true, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
 
             if (Interlocked.Exchange(ref _scanning, 1) == 1)
-                return (0, 0, 0, true, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+                return (0, 0, 0, false, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
 
             try
             {
@@ -58,6 +58,7 @@ namespace Needle.Services
                     var toUpsert = new List<Track>();
                     int added = 0;
                     int updated = 0;
+                    var anyTagsFailed = false;
 
                     var (files, complete) = EnumerateAudioFilesSafe(rootFolder);
                     foreach (var file in files)
@@ -96,6 +97,8 @@ namespace Needle.Services
                         }
 
                         var track = ReadMetadata(file, fi, modifiedUtc, out var tagsRead);
+                        if (!tagsRead)
+                            anyTagsFailed = true;
                         if (!tagsRead && existing.TryGetValue(file, out var prevTrack))
                         {
                             if (!string.Equals(prevTrack.FilePath, file, StringComparison.Ordinal))
@@ -131,7 +134,7 @@ namespace Needle.Services
                         removedCount = removedPaths.Count;
                     }
 
-                    if (refreshIds && complete)
+                    if (refreshIds && complete && !anyTagsFailed)
                         _db.SetSettingValue(backfillKey, "1");
 
                     return (added, updated, removedCount, complete, adoptedPaths);

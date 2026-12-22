@@ -208,6 +208,10 @@ namespace Needle.Services
                 {
                     if (_outputDevice.PlaybackState != PlaybackState.Playing)
                     {
+                        // A queued PlaybackStopped from a preceding Stop() must not fire
+                        // TrackEnded once playback has been restarted on the same device.
+                        if (_isManualStop)
+                            unchecked { _deviceGeneration++; }
                         _isManualStop = false;
                         _outputDevice.Play();
                         changed = true;
