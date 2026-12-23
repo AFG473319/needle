@@ -20,6 +20,7 @@ namespace Needle.ViewModels
         private string _downloadQuery = string.Empty;
         private DownloadResultItem? _selectedDownloadResult;
         private bool _isDownloadBusy;
+        private bool _isSearchingDownloads;
         private bool _isYtDlpAvailable;
         private string _downloadStatusText = string.Empty;
         private double _downloadProgressPercent;
@@ -39,7 +40,9 @@ namespace Needle.ViewModels
             }
         }
 
-        public string SearchButtonText => MatchesHttpUrl(_downloadQuery) ? "Download link" : "Search";
+        public string SearchButtonText => _isSearchingDownloads
+            ? "Searching…"
+            : MatchesHttpUrl(_downloadQuery) ? "Download link" : "Search";
 
         public DownloadResultItem? SelectedDownloadResult
         {
@@ -51,18 +54,42 @@ namespace Needle.ViewModels
             }
         }
 
+        /// <summary>A download (not a search) is running: the progress bar and percentage belong to it.</summary>
         public bool IsDownloadBusy
         {
             get => _isDownloadBusy;
             private set
             {
                 if (SetProperty(ref _isDownloadBusy, value))
+                    RaiseDownloadState();
+            }
+        }
+
+        /// <summary>A search is running. Kept apart from <see cref="IsDownloadBusy"/> so the
+        /// page can show a searching indicator instead of a download progress bar.</summary>
+        public bool IsSearchingDownloads
+        {
+            get => _isSearchingDownloads;
+            private set
+            {
+                if (SetProperty(ref _isSearchingDownloads, value))
                 {
-                    SearchDownloadsCommand?.RaiseCanExecuteChanged();
-                    DownloadSelectedCommand?.RaiseCanExecuteChanged();
-                    CancelDownloadCommand?.RaiseCanExecuteChanged();
+                    OnPropertyChanged(nameof(SearchButtonText));
+                    RaiseDownloadState();
                 }
             }
+        }
+
+        /// <summary>True while any yt-dlp work (search or download) is in flight.</summary>
+        public bool IsDownloadWorking => IsDownloadBusy || IsSearchingDownloads;
+
+        private void RaiseDownloadState()
+        {
+            OnPropertyChanged(nameof(IsDownloadWorking));
+            SearchDownloadsCommand?.RaiseCanExecuteChanged();
+            DownloadSelectedCommand?.RaiseCanExecuteChanged();
+            CancelDownloadCommand?.RaiseCanExecuteChanged();
+            ChooseDownloadFolderCommand?.RaiseCanExecuteChanged();
         }
 
         public bool IsYtDlpAvailable
@@ -109,6 +136,21 @@ namespace Needle.ViewModels
                 _settings.DownloadFolder = current;
                 SaveSettingsSafe();
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(IsDownloadFolderInLibrary));
+            }
+        }
+
+        /// <summary>True when the download folder sits inside the music folder, so finished
+        /// downloads are picked up by the library scan.</summary>
+        public bool IsDownloadFolderInLibrary
+        {
+            get
+            {
+                var music = MusicFolder;
+                var folder = DownloadFolder;
+                return !string.IsNullOrWhiteSpace(music)
+                       && !string.IsNullOrWhiteSpace(folder)
+                       && DownloadService.IsPathInside(folder, music!);
             }
         }
 
@@ -131,12 +173,12 @@ namespace Needle.ViewModels
         private bool CanSearchDownloads()
         {
             var query = (_downloadQuery ?? string.Empty).Trim();
-            return !IsDownloadBusy && query.Length >= 2;
+            return !IsDownloadWorking && query.Length >= 2;
         }
 
         private async Task SearchDownloadsAsync()
         {
-            if (IsDownloadBusy)
+            if (IsDownloadWorking)
                 return;
             var query = (_downloadQuery ?? string.Empty).Trim();
             if (query.Length < 2)
@@ -160,11 +202,11 @@ namespace Needle.ViewModels
                 return;
             }
 
-            var stop = BeginDownloadOperation();
+            var stop = BeginDownloadOperation(searching: true);
             DownloadResults.Clear();
             SelectedDownloadResult = null;
             DownloadProgressPercent = 0;
-            DownloadStatusText = "Searching…";
+            DownloadStatusText = string.Empty;
             try
             {
                 var results = await service.SearchAsync(query, _settings.ProxyAddress, stop.Token);
@@ -192,9 +234,17 @@ namespace Needle.ViewModels
         private async Task DownloadSelectedAsync()
         {
             var selected = SelectedDownloadResult;
-            if (IsDownloadBusy || selected == null)
+            if (IsDownloadWorking || selected == null)
                 return;
             await StartDownloadAsync(selected.Url, selected);
+        }
+
+        private async Task DownloadResultItemAsync(DownloadResultItem? item)
+        {
+            if (IsDownloadWorking || item == null)
+                return;
+            SelectedDownloadResult = item;
+            await StartDownloadAsync(item.Url, item);
         }
 
         private async Task StartDownloadAsync(string url, DownloadResultItem? candidate)
@@ -217,6 +267,8 @@ namespace Needle.ViewModels
                 var progress = new Progress<double>(value => DownloadProgressPercent = value);
                 var status = new Progress<string>(text => DownloadStatusText = text);
                 savedFile = await service.DownloadAsync(url, folder, _settings.ProxyAddress, stop.Token, progress, status);
+                if (savedFile != null)
+                    savedFile = DownloadService.GiveCleanFileName(savedFile, candidate?.Artist, candidate?.Title);
             }
             catch (OperationCanceledException)
             {
@@ -258,38 +310,49 @@ namespace Needle.ViewModels
             StatusMessage = DownloadStatusText;
         }
 
-        /// <summary>yt-dlp files usually carry no tags, so title/artist come from the search
-        /// result when the scanned tags look generated from the file name.</summary>
+        /// <summary>yt-dlp audio often carries no clean tags (or a raw video title), so the library
+        /// gets clean title/artist overrides in SQLite while the audio file itself is left untouched.
+        /// Pasted-link downloads without a search item derive them from the cleaned title/filename.</summary>
         private void ApplyDownloadedTags(string savedFile, DownloadResultItem? candidate)
         {
-            if (candidate == null)
-                return;
             var track = _allTracks.FirstOrDefault(t =>
                 t.FilePath.Equals(savedFile, StringComparison.OrdinalIgnoreCase));
             if (track == null)
                 return;
 
-            var stem = Path.GetFileNameWithoutExtension(savedFile);
-            var titleLooksGenerated = track.Title.Equals(stem, StringComparison.OrdinalIgnoreCase)
-                                      || (!string.IsNullOrEmpty(candidate.Id)
-                                          && track.Title.Contains('[' + candidate.Id + ']', StringComparison.OrdinalIgnoreCase));
-            var artistLooksGenerated = IsMissing(track.Artist)
-                                       || track.Artist.Equals(stem, StringComparison.OrdinalIgnoreCase);
-            if (!titleLooksGenerated && !artistLooksGenerated)
-                return;
+            string cleanTitle;
+            string cleanArtist;
+            if (candidate != null)
+            {
+                cleanTitle = DownloadService.CleanResultTitle(candidate.Title);
+                cleanArtist = DownloadService.CleanChannelName(candidate.Artist);
+            }
+            else
+            {
+                var fromTag = MetadataCleanerService.CleanArtistAndTitle(track.Title, track.Artist);
+                if (MetadataCleanerService.IsUnknownArtist(fromTag.Artist) || fromTag.Title.Length == 0)
+                {
+                    fromTag = MetadataCleanerService.CleanArtistAndTitle(
+                        Path.GetFileNameWithoutExtension(savedFile), fromTag.Artist);
+                }
+                cleanTitle = fromTag.Title;
+                cleanArtist = MetadataCleanerService.IsUnknownArtist(fromTag.Artist) ? string.Empty : fromTag.Artist;
+            }
+
+            if (cleanTitle.Length == 0)
+                cleanTitle = MetadataCleanerService.StripVideoAndNoise(Path.GetFileNameWithoutExtension(savedFile));
 
             _overrides.TryGetValue(track.FilePath, out var existing);
-            var title = titleLooksGenerated ? candidate.Title : existing?.Title;
-            var artist = artistLooksGenerated && !string.IsNullOrWhiteSpace(candidate.Artist)
-                ? candidate.Artist
-                : existing?.Artist;
+            var title = existing?.Title ?? (cleanTitle.Length > 0 ? cleanTitle : null);
+            var artist = existing?.Artist ?? (cleanArtist.Length > 0 && !MetadataCleanerService.IsUnknownArtist(cleanArtist)
+                ? cleanArtist
+                : null);
             if (title == null && artist == null)
                 return;
 
             try
             {
                 _db.SaveOverride(track.FilePath, new DatabaseService.Override(title, artist, existing?.Album));
-                _overrides = _db.GetOverrides();
                 ApplyMetadata();
                 RebuildGroups();
                 RefreshDisplayedTracks();
@@ -313,18 +376,22 @@ namespace Needle.ViewModels
                 DownloadFolder = dialog.FolderName;
         }
 
-        private CancellationTokenSource BeginDownloadOperation()
+        private CancellationTokenSource BeginDownloadOperation(bool searching = false)
         {
             _downloadStop?.Dispose();
             var stop = new CancellationTokenSource();
             _downloadStop = stop;
-            IsDownloadBusy = true;
+            if (searching)
+                IsSearchingDownloads = true;
+            else
+                IsDownloadBusy = true;
             return stop;
         }
 
         private void EndDownloadOperation(CancellationTokenSource stop)
         {
             IsDownloadBusy = false;
+            IsSearchingDownloads = false;
             if (ReferenceEquals(_downloadStop, stop))
             {
                 _downloadStop = null;

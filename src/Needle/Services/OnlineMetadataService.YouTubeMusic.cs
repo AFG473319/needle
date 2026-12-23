@@ -30,7 +30,8 @@ namespace Needle.Services
         /// <summary>The albums holding a song on YouTube Music, best first.</summary>
         public async Task<List<OnlineRelease>> FindSongYouTubeAsync(OnlineSongLookup song, CancellationToken token = default)
         {
-            var term = (song.Title + " " + ArtistNames.Lead(song.Artist)).Trim();
+            song = CleanSongForSearch(song);
+            var term = SongSearchTerm(song.Title, song.Artist);
             if (term.Length == 0)
                 return new List<OnlineRelease>();
 

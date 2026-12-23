@@ -10,13 +10,23 @@ using Needle.Services;
 
 namespace Needle.Views
 {
+    /// <summary>One row in the release track list. Matching song is pre-selected; the user can pick another.</summary>
+    public sealed class LookupTrackRow
+    {
+        public int Number { get; init; }
+        public string Title { get; init; } = string.Empty;
+        public string LengthText { get; init; } = string.Empty;
+        public bool IsMatch { get; init; }
+    }
+
     /// <summary>
-    /// Finds a song or an album on MusicBrainz and lists the releases that hold it. Nothing is applied here;
-    /// the caller gets the confirmed release and still asks the user before saving.
+    /// Finds a song or an album on the chosen source and lists the releases that hold it. Nothing is applied here;
+    /// the caller gets the confirmed release and track choice and still asks the user before saving.
     /// </summary>
     public partial class OnlineLookupWindow : Window
     {
         public OnlineRelease? Confirmed { get; private set; }
+        public string? ConfirmedTrackTitle { get; private set; }
         public Dictionary<int, string> TrackTitles { get; } = new();
         public string? CoverPath { get; private set; }
 
@@ -50,13 +60,17 @@ namespace Needle.Views
             _isrc = isrc ?? string.Empty;
             _recordingId = recordingId ?? string.Empty;
             _releaseId = releaseId ?? string.Empty;
-            _originalSong = song;
-            _originalArtist = artist;
-            _song = song;
+
+            // Prefill with clean song/artist terms so a raw download name like
+            // "Little Mix - Black Magic [id]" does not poison the first search.
+            var pair = MetadataCleanerService.CleanArtistAndTitle(song, artist);
+            _originalSong = pair.Title;
+            _originalArtist = pair.Artist;
+            _song = pair.Title;
             _album = album;
-            FieldBox.Text = song;
-            ArtistBox.Text = artist;
-            SetMode(song.Length > 0);
+            FieldBox.Text = pair.Title;
+            ArtistBox.Text = pair.Artist;
+            SetMode(pair.Title.Length > 0);
             SetSource("MusicBrainz");
 
             Loaded += async (_, _) => await SearchAsync();
@@ -161,8 +175,8 @@ namespace Needle.Views
                     };
                 if (token.IsCancellationRequested) return;
 
-                // Several editions of one album are one choice.
-                ShowResults(list.GroupBy(r => r.Title + r.Artist, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList());
+                // Keep every edition returned (standard, deluxe, singles, compilations); the service already de-duplicates by id.
+                ShowResults(list);
                 if (list.Count == 0)
                     ShowMessage(_bySong
                         ? $"Nothing matched on {_source}. Try another spelling of the song or the singer."
@@ -183,46 +197,81 @@ namespace Needle.Views
 
         private void ShowMessage(string message)
         {
+            _preview?.Cancel();
+            Releases.ItemsSource = null;
             Releases.Visibility = Visibility.Collapsed;
             Status.Visibility = Visibility.Visible;
             Status.Text = message;
+            ResultCount.Text = string.Empty;
             ConfirmButton.IsEnabled = false;
+            ClearTrackPane("Track lists will appear here once a release is selected.");
+        }
+
+        private void ClearTrackPane(string hint)
+        {
+            TrackList.ItemsSource = null;
+            TrackTitles.Clear();
+            TrackCountLabel.Text = string.Empty;
+            PreviewTitle.Text = "Release details";
+            PreviewSubtitle.Text = string.Empty;
+            TrackHint.Text = hint;
+            TrackStatus.Text = hint;
+            TrackStatus.Visibility = Visibility.Visible;
         }
 
         internal void ShowResults(IReadOnlyList<OnlineRelease> list, bool selectFirst = true)
         {
-            if (list.Count == 0) return;
             Releases.ItemsSource = list;
+            ResultCount.Text = list.Count == 1 ? "1 release" : $"{list.Count} releases";
+            if (list.Count == 0)
+            {
+                Releases.Visibility = Visibility.Collapsed;
+                Status.Visibility = Visibility.Visible;
+                ConfirmButton.IsEnabled = false;
+                return;
+            }
+
             Releases.Visibility = Visibility.Visible;
             Status.Visibility = Visibility.Collapsed;
+            ConfirmButton.IsEnabled = false;
             if (selectFirst)
                 Releases.SelectedIndex = 0;
-            ConfirmButton.IsEnabled = true;
+            else
+                ClearTrackPane("Choose a release on the left to see its tracks.");
         }
 
         private async void Releases_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (Releases.SelectedItem is not OnlineRelease release)
-                return;
-
             _preview?.Cancel();
+            if (Releases.SelectedItem is not OnlineRelease release)
+            {
+                ConfirmButton.IsEnabled = false;
+                return;
+            }
+
+            PreviewTitle.Text = release.Title;
+            PreviewSubtitle.Text = string.Join("  ·  ", new[] { release.Artist, release.Year, release.Source }.Where(s => !string.IsNullOrWhiteSpace(s)));
+            TrackCountLabel.Text = release.TrackCount > 0 ? $"{release.TrackCount} tracks" : string.Empty;
+            TrackList.ItemsSource = null;
+            TrackHint.Text = "Loading track list…";
+            TrackStatus.Text = "Loading track list…";
+            TrackStatus.Visibility = Visibility.Visible;
+            ConfirmButton.IsEnabled = false;
+
+            if (_offlineTracksForCheck != null)
+            {
+                ShowTrackList(release, _offlineTracksForCheck);
+                return;
+            }
+
             _preview = new CancellationTokenSource();
             var token = _preview.Token;
-
-            TrackPreview.Text = "Loading track list…";
             try
             {
                 var tracks = await _service.GetTracksAsync(release, token);
-                if (token.IsCancellationRequested || !ReferenceEquals(Releases.SelectedItem, release))
+                if (token.IsCancellationRequested || !ReferenceEquals(Releases.SelectedItem, release) || !IsLoaded)
                     return;
-                TrackTitles.Clear();
-                foreach (var t in tracks)
-                    TrackTitles[t.Number] = t.Title;
-
-                var head = release.TrackNumber > 0 && tracks.Count > 0 ? $"The song is track {release.TrackNumber} of {tracks.Count}.\n\n" : string.Empty;
-                TrackPreview.Text = tracks.Count == 0
-                    ? "No track list is available for this release."
-                    : head + string.Join("\n", tracks.Take(12).Select((t, i) => $"{t.Number}. {t.Title}")) + (tracks.Count > 12 ? $"\n… {tracks.Count - 12} more" : string.Empty);
+                ShowTrackList(release, tracks);
             }
             catch (OperationCanceledException)
             {
@@ -230,18 +279,101 @@ namespace Needle.Views
             catch (OnlineLookupFailed ex)
             {
                 if (!token.IsCancellationRequested && ReferenceEquals(Releases.SelectedItem, release))
-                    TrackPreview.Text = ex.Message;
+                {
+                    TrackHint.Text = "The track list could not be loaded.";
+                    TrackStatus.Text = ex.Message;
+                    TrackStatus.Visibility = Visibility.Visible;
+                    ConfirmButton.IsEnabled = true;
+                }
             }
             catch (Exception)
             {
                 if (!token.IsCancellationRequested && ReferenceEquals(Releases.SelectedItem, release))
-                    TrackPreview.Text = "The track list could not be loaded. The release can still be used.";
+                {
+                    TrackHint.Text = "The track list could not be loaded.";
+                    TrackStatus.Text = "The track list could not be loaded. The release can still be used.";
+                    TrackStatus.Visibility = Visibility.Visible;
+                    ConfirmButton.IsEnabled = true;
+                }
             }
+        }
+
+        private IReadOnlyList<OnlineTrack>? _offlineTracksForCheck;
+
+        /// <summary>Off-screen preview only: supplies tracks locally so preview selection never hits the network.</summary>
+        internal void SetOfflineTracksForCheck(IReadOnlyList<OnlineTrack> tracks) => _offlineTracksForCheck = tracks;
+
+        /// <summary>Populates the right-hand track list, pre-selecting this song's track when known.
+        /// Internal so off-screen preview tooling can fill sample tracks without network access.</summary>
+        internal void ShowTrackList(OnlineRelease release, IReadOnlyList<OnlineTrack> tracks)
+        {
+            TrackTitles.Clear();
+            foreach (var t in tracks)
+                TrackTitles[t.Number] = t.Title;
+
+            TrackCountLabel.Text = tracks.Count == 0 ? string.Empty : $"{tracks.Count} track{(tracks.Count == 1 ? "" : "s")}";
+            OnlineTrack? match = null;
+            if (_bySong)
+            {
+                var wanted = MetadataCleanerService.StripVideoAndNoise(FieldBox.Text);
+                if (release.TrackNumber > 0)
+                    match = tracks.FirstOrDefault(t => t.Number == release.TrackNumber);
+                if (match == null && wanted.Length > 0)
+                    match = tracks.FirstOrDefault(t => OnlineMetadataService.SongTitlesMatch(t.Title, wanted));
+            }
+
+            var rows = tracks.Select(t => new LookupTrackRow
+            {
+                Number = t.Number,
+                Title = t.Title,
+                LengthText = FormatLength(t.LengthMs),
+                IsMatch = match != null && ReferenceEquals(t, match)
+            }).ToList();
+
+            TrackList.ItemsSource = rows;
+            TrackStatus.Text = "No track list is available for this release.";
+            TrackStatus.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+            if (match != null)
+            {
+                TrackHint.Text = $"This song is track {match.Number} of {tracks.Count}. Click another track to use its title instead.";
+                var selected = rows.FirstOrDefault(r => r.Number == match.Number && r.Title == match.Title);
+                if (selected != null)
+                {
+                    TrackList.SelectedItem = selected;
+                    TrackList.UpdateLayout();
+                    TrackList.ScrollIntoView(selected);
+                }
+            }
+            else if (tracks.Count > 0)
+            {
+                TrackHint.Text = "Select the song on this release to fill in its exact title.";
+            }
+            else
+            {
+                TrackHint.Text = "The release can still be used for the album name and cover.";
+            }
+
+            ConfirmButton.IsEnabled = true;
+        }
+
+        private static string FormatLength(int lengthMs)
+        {
+            if (lengthMs <= 0) return string.Empty;
+            var ts = TimeSpan.FromMilliseconds(lengthMs);
+            return ts.TotalHours >= 1
+                ? $"{(int)ts.TotalHours}:{ts.Minutes:D2}:{ts.Seconds:D2}"
+                : $"{ts.Minutes}:{ts.Seconds:D2}";
         }
 
         private async void Confirm_Click(object sender, RoutedEventArgs e)
         {
             if (Releases.SelectedItem is not OnlineRelease release) return;
+
+            var chosenTrack = TrackList.SelectedItem as LookupTrackRow;
+            ConfirmedTrackTitle = chosenTrack?.Title;
+            if (ConfirmedTrackTitle == null && release.TrackNumber > 0 && TrackTitles.TryGetValue(release.TrackNumber, out var numbered))
+                ConfirmedTrackTitle = numbered;
 
             if (!_wantCover)
             {

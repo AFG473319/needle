@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -55,6 +56,10 @@ namespace Needle.Services
 
         private const string SearchPrefix = "ytsearch";
         private const string DestinationMarker = "Destination:";
+
+        /// <summary>Clips and shorts shorter than this are dropped from search results; a song is never this brief.</summary>
+        private const double MinimumSongSeconds = 20;
+
 
         private readonly Func<string?> _pathResolver;
 
@@ -170,6 +175,41 @@ namespace Needle.Services
             }
         }
 
+        /// <summary>Strips decoration such as "(Official Video)", "[Lyrics]", a trailing video id
+        /// or "| Official Track" so the list and saved names show the song name. Brackets with
+        /// real words ("(Live)", "(Acoustic)") are kept.</summary>
+        public static string CleanResultTitle(string? title)
+            => MetadataCleanerService.StripVideoAndNoise(title);
+
+        /// <summary>Channel names for auto-generated artist channels carry suffixes like
+        /// " - Topic" or "VEVO"; strip them so the artist reads as the name itself.</summary>
+        public static string CleanChannelName(string? channel)
+            => MetadataCleanerService.CleanChannelName(channel);
+
+        /// <summary>Splits "Artist - Song" into artist and song, keeping the cleaned channel
+        /// name as the artist when the title carries no such prefix.</summary>
+        public static (string Artist, string Title) SplitArtistAndTitle(string? cleanedTitle, string? channel)
+        {
+            var title = (cleanedTitle ?? string.Empty).Trim();
+            var channelArtist = CleanChannelName(channel);
+            var match = Regex.Match(title, @"\s+[-–—|]\s+");
+            if (match.Success)
+            {
+                var left = title[..match.Index].Trim();
+                var right = title[(match.Index + match.Length)..].Trim();
+                var words = left.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+                if (right.Length > 0
+                    && left.Length > 0 && left.Length <= 40
+                    && words > 0 && words <= 5
+                    && left.Any(char.IsLetter)
+                    && !MetadataCleanerService.IsDecorationPhrase(left))
+                {
+                    return (left, right);
+                }
+            }
+            return (channelArtist, title);
+        }
+
         /// <summary>Parses yt-dlp's flat-playlist JSON into result rows. Unknown shapes yield
         /// an empty list rather than throwing, so a format change degrades to "no results".</summary>
         public static List<DownloadResultItem> ParseSearchResults(string? json)
@@ -185,29 +225,52 @@ namespace Needle.Services
                     || entries.ValueKind != JsonValueKind.Array)
                     return results;
 
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var entry in entries.EnumerateArray())
                 {
-                    var title = GetString(entry, "title");
+                    var rawTitle = GetString(entry, "title");
                     var id = GetString(entry, "id");
                     var url = GetString(entry, "webpage_url");
                     if (!IsHttpUrl(url, out var _) && IsHttpUrl(GetString(entry, "url"), out var directUrl))
                         url = directUrl;
                     if (!IsHttpUrl(url, out var _))
                         url = id.Length > 0 ? "https://www.youtube.com/watch?v=" + id : string.Empty;
-                    if (url.Length == 0 || title.Length == 0)
+                    if (url.Length == 0 || rawTitle.Length == 0)
                         continue;
 
-                    var artist = GetString(entry, "uploader");
-                    if (artist.Length == 0)
-                        artist = GetString(entry, "channel");
+                    // Live streams and clips/shorts are never the song the user is after.
+                    var liveStatus = GetString(entry, "live_status");
+                    if (liveStatus.StartsWith("is_live", StringComparison.OrdinalIgnoreCase)
+                        || liveStatus.StartsWith("is_upcoming", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    var duration = GetDouble(entry, "duration");
+                    if (duration > 0 && duration < MinimumSongSeconds)
+                        continue;
+                    if (!seen.Add(url))
+                        continue;
+
+                    var channel = GetString(entry, "channel");
+                    if (channel.Length == 0)
+                        channel = GetString(entry, "uploader");
+                    if (channel.Length == 0)
+                        channel = GetString(entry, "artist");
+                    if (channel.Length == 0)
+                        channel = GetString(entry, "creator");
+
+                    var cleanedTitle = CleanResultTitle(rawTitle);
+                    if (cleanedTitle.Length == 0)
+                        cleanedTitle = rawTitle;
+                    var (artist, songTitle) = SplitArtistAndTitle(cleanedTitle, channel);
+                    if (songTitle.Length == 0)
+                        continue;
 
                     results.Add(new DownloadResultItem
                     {
-                        Title = title,
+                        Title = songTitle,
                         Artist = artist,
                         Url = url,
                         Id = id,
-                        DurationSeconds = GetDouble(entry, "duration")
+                        DurationSeconds = duration
                     });
                 }
             }
@@ -290,16 +353,24 @@ namespace Needle.Services
             AddProxy(arguments, proxyAddress);
             arguments.Add(searchArgument);
 
-            using var process = Start(ytDlp, arguments, token);
-            var stdoutTask = process.StandardOutput.ReadToEndAsync();
-            var stderrTask = process.StandardError.ReadToEndAsync();
-            await WaitForExitAsync(process, token).ConfigureAwait(false);
-            var stdout = await stdoutTask.ConfigureAwait(false);
-            var stderr = await stderrTask.ConfigureAwait(false);
+            try
+            {
+                using var process = Start(ytDlp, arguments, token);
+                var stdoutTask = process.StandardOutput.ReadToEndAsync();
+                var stderrTask = process.StandardError.ReadToEndAsync();
+                await WaitForExitAsync(process, token).ConfigureAwait(false);
+                var stdout = await stdoutTask.ConfigureAwait(false);
+                var stderr = await stderrTask.ConfigureAwait(false);
 
-            if (process.ExitCode != 0)
-                throw new InvalidOperationException(ExtractError(stderr) ?? "The search didn't return any results.");
-            return ParseSearchResults(stdout);
+                if (process.ExitCode != 0)
+                    throw new InvalidOperationException(ExtractError(stderr) ?? "The search didn't return any results.");
+                return ParseSearchResults(stdout);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                // The 90-second guard fired, not the user's Cancel button.
+                throw new TimeoutException("The search timed out. Check your connection and try again.");
+            }
         }
 
         /// <summary>Downloads one URL's audio into the folder and returns the saved file path.</summary>
@@ -366,12 +437,13 @@ namespace Needle.Services
         /// <summary>The full yt-dlp command line for one download. Pure: testable without launching anything.</summary>
         public static List<string> BuildDownloadArguments(string url, string folder, string? proxyAddress)
         {
-            var template = Path.Combine(folder, "%(title)s [%(id)s].%(ext)s");
+            var template = Path.Combine(folder, "%(title)s.%(ext)s");
             var arguments = new List<string>
             {
                 "--no-playlist",
                 "--no-warnings",
                 "--newline",
+                "--windows-filenames",
                 "--rate-limit", RateLimit,
                 "-f", BestAudioFormat,
                 "-o", template
@@ -379,6 +451,71 @@ namespace Needle.Services
             AddProxy(arguments, proxyAddress);
             arguments.Add(url);
             return arguments;
+        }
+
+        /// <summary>Builds a clean file name stem ("Artist - Song", or the cleaned stem) for a
+        /// freshly downloaded file, dropping video ids, "(Official Video)" notes and invalid chars.</summary>
+        public static string BuildCleanFileStem(string? fileStem, string? artist, string? title)
+        {
+            var cleanedTitle = CleanResultTitle(title);
+            var cleanArtist = CleanChannelName(artist);
+            var stem = (fileStem ?? string.Empty).Trim();
+
+            if (cleanedTitle.Length > 0)
+            {
+                stem = cleanArtist.Length > 0 && !MetadataCleanerService.IsUnknownArtist(cleanArtist)
+                    ? $"{cleanArtist} - {MetadataCleanerService.StripArtistPrefix(cleanedTitle, cleanArtist)}"
+                    : cleanedTitle;
+            }
+            else
+            {
+                var pair = MetadataCleanerService.CleanArtistAndTitle(stem, cleanArtist);
+                stem = pair.Title.Length > 0
+                    ? (!MetadataCleanerService.IsUnknownArtist(pair.Artist) && pair.Artist.Length > 0
+                        ? $"{pair.Artist} - {pair.Title}"
+                        : pair.Title)
+                    : stem;
+            }
+
+            var invalid = Path.GetInvalidFileNameChars();
+            stem = new string(stem.Where(c => !invalid.Contains(c) && !char.IsControl(c)).ToArray());
+            stem = Regex.Replace(stem, @"\s+", " ").Trim().TrimEnd('.', ' ').Trim('-', '–', '—').Trim();
+            if (stem.Length > 140)
+                stem = stem[..140].TrimEnd('.', ' ');
+            return stem.Length > 0 ? stem : "Download";
+        }
+
+        /// <summary>Gives a file Needle just downloaded a clean name in its own folder. Never
+        /// overwrites another file and leaves pre-existing files untouched. Returns the resulting path.</summary>
+        public static string GiveCleanFileName(string savedFile, string? artist, string? title)
+        {
+            if (string.IsNullOrWhiteSpace(savedFile) || !File.Exists(savedFile))
+                return savedFile;
+
+            try
+            {
+                var dir = Path.GetDirectoryName(savedFile);
+                var ext = Path.GetExtension(savedFile);
+                if (string.IsNullOrEmpty(dir) || string.IsNullOrEmpty(ext))
+                    return savedFile;
+
+                var stem = BuildCleanFileStem(Path.GetFileNameWithoutExtension(savedFile), artist, title);
+                var target = Path.Combine(dir, stem + ext);
+                if (string.Equals(Path.GetFullPath(target), Path.GetFullPath(savedFile), StringComparison.OrdinalIgnoreCase))
+                    return savedFile;
+
+                for (var n = 2; n <= 100 && File.Exists(target); n++)
+                    target = Path.Combine(dir, $"{stem} ({n}){ext}");
+                if (File.Exists(target))
+                    return savedFile;
+
+                File.Move(savedFile, target);
+                return target;
+            }
+            catch
+            {
+                return savedFile;
+            }
         }
 
         private string RequirePath()

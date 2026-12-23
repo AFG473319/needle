@@ -33,9 +33,10 @@ namespace Needle.Views
             Note.Text = title == null
                 ? "Artist and album are set for every selected track. Titles stay as they are."
                 : "Changes are kept in the library and survive rescans.";
-            TitleBox.Text = title ?? string.Empty;
+            var pair = Needle.Services.MetadataCleanerService.CleanArtistAndTitle(title ?? string.Empty, artist);
+            TitleBox.Text = title != null ? pair.Title : string.Empty;
             TitleBox.IsEnabled = title != null;
-            ArtistBox.Text = artist;
+            ArtistBox.Text = pair.Artist.Length > 0 ? pair.Artist : artist;
             AlbumBox.Text = album;
 
             Loaded += (_, _) =>

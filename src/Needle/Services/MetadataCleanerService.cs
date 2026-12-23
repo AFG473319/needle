@@ -19,6 +19,17 @@ namespace Needle.Services
         private static readonly Regex BracketGroup = new(@"[\[\(（{【「<]([^\]\)）}】」>]*)[\]\)）}】」>]", RegexOptions.Compiled);
         private static readonly Regex Url = new(@"\b(?:www\.)?[\w\-]+(?:\.[\w\-]+)*\.(?:com|net|org|ir|me|cc|io|xyz|fm|info|site|club|store|online|tk|pw)\b[^\s]*", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex SeparatorSplit = new(@"\s+[-–—|•·~]\s+|\s*[-–—|•·]\s*", RegexOptions.Compiled);
+        private static readonly Regex BracketOrParen = new(@"[\(\[\{]([^\(\)\[\]\{\}]*)[\)\]\}]", RegexOptions.Compiled);
+        private static readonly Regex TitleSeparator = new(@"\s+[-–—|]\s+", RegexOptions.Compiled);
+        private static readonly Regex Whitespace = new(@"\s+", RegexOptions.Compiled);
+        private static readonly Regex TokenSplit = new(@"[\s\-_/&,.]+", RegexOptions.Compiled);
+        private static readonly Regex ShortsTag = new(@"\s*#shorts?\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        private static readonly HashSet<string> DecorationWords = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "official", "officiel", "video", "music", "lyric", "lyrics", "audio", "visualizer", "visualiser",
+            "hd", "hq", "4k", "mv", "m", "v", "1080p", "720p", "full", "track", "song", "clip"
+        };
 
         public static string[] ParseBlocklist(string? userList)
         {
@@ -59,10 +70,129 @@ namespace Needle.Services
 
             if (string.IsNullOrWhiteSpace(title))
                 title = fileName;
+            var pair = CleanArtistAndTitle(title, artist);
+            title = pair.Title;
+            artist = pair.Artist;
             if (string.IsNullOrWhiteSpace(artist))
                 artist = "Unknown Artist";
 
             return (title, artist);
+        }
+
+        /// <summary>True for placeholder artist names that carry no real singer.</summary>
+        public static bool IsUnknownArtist(string? artist)
+            => string.IsNullOrWhiteSpace(artist)
+               || artist.Trim().Equals("Unknown Artist", StringComparison.OrdinalIgnoreCase)
+               || artist.Trim().Equals("Unknown", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>Strips channel suffixes like " - Topic" or "VEVO" so artist names read cleanly.</summary>
+        public static string CleanChannelName(string? channel)
+        {
+            var original = (channel ?? string.Empty).Trim();
+            if (original.Length == 0)
+                return string.Empty;
+
+            var name = Regex.Replace(original, @"\s*[-–—]\s*Topic\s*$", string.Empty, RegexOptions.IgnoreCase);
+            name = Regex.Replace(name, @"VEVO\s*$", string.Empty, RegexOptions.IgnoreCase);
+            name = Regex.Replace(name, @"\s+Official\s*$", string.Empty, RegexOptions.IgnoreCase);
+            name = Whitespace.Replace(name, " ").Trim().Trim('-', '–', '—', '|', ',', ';').Trim();
+            return name.Length > 0 ? name : original;
+        }
+
+        /// <summary>True when bracket text is a YouTube-style 11-character video id rather than a real note.</summary>
+        public static bool LooksLikeVideoId(string? inner)
+        {
+            var value = (inner ?? string.Empty).Trim();
+            if (value.Length != 11 || !value.All(c => char.IsLetterOrDigit(c) || c is '_' or '-'))
+                return false;
+            return value.Any(char.IsDigit)
+                   || value.Any(c => c is '_' or '-')
+                   || (value.Any(char.IsUpper) && value.Any(char.IsLower));
+        }
+
+        /// <summary>Removes video ids, "(Official Video)" / "[Lyrics]" notes and "#shorts", keeping
+        /// meaningful brackets such as "(Live)" or "(Acoustic)" and never returning an empty string
+        /// when the input held real words.</summary>
+        public static string StripVideoAndNoise(string? raw)
+        {
+            var original = (raw ?? string.Empty).Trim();
+            if (original.Length == 0)
+                return string.Empty;
+
+            var text = BracketOrParen.Replace(original, m => LooksLikeVideoId(m.Groups[1].Value) || IsDecorationPhrase(m.Groups[1].Value)
+                ? " "
+                : m.Value);
+            text = ShortsTag.Replace(text, " ");
+
+            var segments = TitleSeparator.Split(text)
+                .Select(segment => Whitespace.Replace(segment, " ").Trim())
+                .Where(segment => segment.Length > 0)
+                .ToList();
+            var meaningful = segments.Where(segment => !IsDecorationPhrase(segment)).ToList();
+            if (meaningful.Count > 0)
+                segments = meaningful;
+
+            var result = string.Join(" - ", segments);
+            result = Whitespace.Replace(result, " ").Trim().Trim('-', '–', '—', '|', ',', ';').Trim();
+            return result.Length > 0 ? result : original;
+        }
+
+        /// <summary>Removes a leading "Artist - " or "Artist " prefix from a song title when the
+        /// singer is already known, so queries and tags do not repeat the singer.</summary>
+        public static string StripArtistPrefix(string? title, string? artist)
+        {
+            var value = (title ?? string.Empty).Trim();
+            var name = (artist ?? string.Empty).Trim();
+            if (value.Length == 0 || IsUnknownArtist(name))
+                return value;
+
+            var pattern = @"^" + Regex.Escape(name) + @"(?:\s*[-–—:|]\s*|\s+)(.+)$";
+            var match = Regex.Match(value, pattern, RegexOptions.IgnoreCase);
+            if (match.Success)
+            {
+                var rest = match.Groups[1].Value.Trim();
+                if (rest.Length > 0)
+                    return rest;
+            }
+            return value;
+        }
+
+        /// <summary>Turns a messy raw title and channel/tag artist into a clean (artist, song title)
+        /// pair: splits "Artist - Song" when the artist is unknown, or removes a repeated artist prefix.</summary>
+        public static (string Artist, string Title) CleanArtistAndTitle(string? rawTitle, string? rawArtist)
+        {
+            var artist = CleanChannelName(rawArtist);
+            var title = StripVideoAndNoise(rawTitle);
+            if (title.Length == 0)
+                title = (rawTitle ?? string.Empty).Trim();
+
+            if (IsUnknownArtist(artist))
+            {
+                var match = TitleSeparator.Match(title);
+                if (match.Success)
+                {
+                    var left = title[..match.Index].Trim();
+                    var right = title[(match.Index + match.Length)..].Trim();
+                    var words = left.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+                    if (right.Length > 0 && left.Length > 0 && left.Length <= 50 && words is >= 1 and <= 6
+                        && left.Any(char.IsLetter) && !IsDecorationPhrase(left))
+                    {
+                        return (left, right);
+                    }
+                }
+                return (artist.Length > 0 ? artist : "Unknown Artist", title);
+            }
+
+            return (artist, StripArtistPrefix(title, artist));
+        }
+
+        internal static bool IsDecorationPhrase(string? phrase)
+        {
+            var tokens = TokenSplit.Split((phrase ?? string.Empty).Trim())
+                .Select(token => token.Trim())
+                .Where(token => token.Length > 0)
+                .ToList();
+            return tokens.Count > 0 && tokens.All(token => DecorationWords.Contains(token));
         }
 
         public string CleanName(string raw, IReadOnlyCollection<string> words)
@@ -101,7 +231,10 @@ namespace Needle.Services
             if (string.IsNullOrWhiteSpace(raw))
                 return string.Empty;
 
-            var value = raw.Replace('_', ' ');
+            // Remove video-id brackets before '_' becomes a space, otherwise ids like
+            // "MkElfR_NPBI" turn into "MkElfR NPBI" and hide from the id detector.
+            var withoutIds = BracketGroup.Replace(raw, m => LooksLikeVideoId(m.Groups[1].Value) ? " " : m.Value);
+            var value = withoutIds.Replace('_', ' ');
 
             // Bracketed notes that mention a site, a URL or a quality tag: "[Site.com]", "(320kbps)", "{Official Video}"
             value = BracketGroup.Replace(value, m => GroupIsJunk(m.Groups[1].Value, words) ? " " : m.Value);
@@ -125,6 +258,8 @@ namespace Needle.Services
         private static bool GroupIsJunk(string inner, IReadOnlyCollection<string> words)
         {
             if (Url.IsMatch(inner) || inner.Contains("www.", StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (LooksLikeVideoId(inner))
                 return true;
             if (Regex.IsMatch(inner, @"\d{2,4}\s*kbps", RegexOptions.IgnoreCase))
                 return true;

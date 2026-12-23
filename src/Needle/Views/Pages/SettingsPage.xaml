@@ -5,14 +5,121 @@
              xmlns:m="clr-namespace:Needle.Models"
              Style="{StaticResource PageHost}" Visibility="{Binding ShowSettings, Converter={StaticResource BoolToVis}}">
     <UserControl.Resources>
+        <!-- Left-hand section navigation -->
+        <Style x:Key="SettingsNavItem" TargetType="{x:Type RadioButton}">
+            <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+            <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingStyle}" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type RadioButton}">
+                        <Grid Margin="0,1">
+                            <Border x:Name="Hover" Background="{StaticResource BgHover}" CornerRadius="9" Opacity="0" />
+                            <Border x:Name="Active" Background="{StaticResource BgActive}" CornerRadius="9" Opacity="0" />
+                            <Border x:Name="Marker" Width="3" Height="20" CornerRadius="1.5" Background="{StaticResource Accent}"
+                                    HorizontalAlignment="Left" VerticalAlignment="Center" Opacity="0" />
+                            <DockPanel Margin="12,6,10,6">
+                                <Border x:Name="IconTile" DockPanel.Dock="Left" Width="28" Height="28" CornerRadius="7"
+                                        Background="{StaticResource BgElevated}" VerticalAlignment="Center" Margin="0,0,11,0">
+                                    <c:Icon x:Name="NavIcon"
+                                            Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                                            Width="16" Height="16"
+                                            Foreground="{StaticResource TextSecondary}"
+                                            HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <ContentPresenter VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.1" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.16" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                                <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Active" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.14" />
+                                            <DoubleAnimation Storyboard.TargetName="Marker" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.14" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Active" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.14" />
+                                            <DoubleAnimation Storyboard.TargetName="Marker" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.14" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                                <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+                                <Setter TargetName="IconTile" Property="Background" Value="{StaticResource AccentSoft}" />
+                                <Setter TargetName="NavIcon" Property="Foreground" Value="{StaticResource Accent}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="NavGroupLabel" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource Eyebrow}">
+            <Setter Property="Margin" Value="12,9,0,4" />
+        </Style>
+
+        <!-- Setting rows and cards -->
+        <Style x:Key="SettingsCard" TargetType="{x:Type Border}" BasedOn="{StaticResource Card}">
+            <Setter Property="Padding" Value="20,4" />
+        </Style>
+
+        <Style x:Key="SettingRow" TargetType="{x:Type Grid}">
+            <Setter Property="Margin" Value="0,16" />
+        </Style>
+
+        <Style x:Key="RowDivider" TargetType="{x:Type Border}">
+            <Setter Property="Height" Value="1" />
+            <Setter Property="Background" Value="{StaticResource BorderHairline}" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+        </Style>
+
+        <Style x:Key="RowDescription" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource SettingDescription}">
+            <Setter Property="MaxWidth" Value="540" />
+            <Setter Property="Margin" Value="0,3,0,0" />
+        </Style>
+
+        <Style x:Key="NoteText" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource Caption}">
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="LineHeight" Value="18" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
         <Style x:Key="KeyChip" TargetType="{x:Type Border}">
             <Setter Property="Background" Value="{StaticResource BgElevated}" />
             <Setter Property="BorderBrush" Value="{StaticResource BorderHairline}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="5" />
-            <Setter Property="Padding" Value="7,2" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="8,3" />
             <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="MinWidth" Value="28" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="MinWidth" Value="34" />
             <Setter Property="TextElement.FontSize" Value="12" />
             <Setter Property="TextElement.Foreground" Value="{StaticResource TextSecondary}" />
         </Style>
@@ -25,209 +132,618 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
+
+        <Style x:Key="FeaturePill" TargetType="{x:Type Border}">
+            <Setter Property="Background" Value="{StaticResource BgBase}" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderHairline}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Padding" Value="9,5" />
+            <Setter Property="Margin" Value="0,0,8,8" />
+        </Style>
     </UserControl.Resources>
 
     <!-- Settings -->
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="28,4,28,32">
+    <Grid Margin="28,4,28,18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <StackPanel>
             <TextBlock Text="Settings" Style="{StaticResource PageTitle}" FontSize="30" />
-
-            <TextBlock Text="LIBRARY" Style="{StaticResource Eyebrow}" Margin="2,30,0,10" />
-            <Border Style="{StaticResource Card}" Padding="18,16">
-                <StackPanel>
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <Border Width="44" Height="44" CornerRadius="10" Background="{StaticResource BgElevated}">
-                            <c:Icon Data="{StaticResource I.Folder}" Width="20" Height="20" Foreground="{StaticResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <StackPanel Grid.Column="1" Margin="14,0,12,0" VerticalAlignment="Center">
-                            <TextBlock Text="Music folder" Style="{StaticResource SettingTitle}" />
-                            <TextBlock Text="{Binding MusicFolder, TargetNullValue=No folder chosen yet}" Style="{StaticResource SettingDescription}" TextTrimming="CharacterEllipsis" ToolTip="{Binding MusicFolder}" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Content="Change" Command="{Binding ChooseMusicFolderCommand}" />
-                            <Button Content="Rescan" Style="{StaticResource RescanButton}" Command="{Binding RescanLibraryCommand}" Margin="8,0,0,0" />
-                        </StackPanel>
-                    </Grid>
-                    <TextBlock Text="{Binding HomeSummary}" Style="{StaticResource SettingDescription}" Margin="58,14,0,0" />
-                    <CheckBox Style="{StaticResource ToggleSwitch}" Content="Watch the folder for changes" IsChecked="{Binding WatchFolderChanges}" Margin="58,16,0,0" />
-                </StackPanel>
-            </Border>
-
-            <TextBlock Text="SOUND" Style="{StaticResource Eyebrow}" Margin="2,30,0,10" />
-            <Border Style="{StaticResource Card}" Padding="18,16">
-                <StackPanel>
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <Border Width="44" Height="44" CornerRadius="10" Background="{StaticResource BgElevated}">
-                            <c:Icon Data="{StaticResource I.VolumeHigh}" Width="20" Height="20" Foreground="{StaticResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <StackPanel Grid.Column="1" Margin="14,0,12,0" VerticalAlignment="Center">
-                            <TextBlock Text="Keep volume consistent across songs" Style="{StaticResource SettingTitle}" />
-                            <TextBlock Text="Songs from different sources are rarely mastered to the same level. Needle measures each song on this computer and turns quiet songs up and loud ones down while playing. Your files are never changed." Style="{StaticResource SettingDescription}" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <CheckBox Grid.Column="2" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding NormalizeVolume}" VerticalAlignment="Center" />
-                    </Grid>
-                    <Grid Margin="58,16,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Margin="0,0,16,0">
-                            <TextBlock Text="Match by" Style="{StaticResource SettingTitle}" />
-                            <TextBlock Text="Average loudness evens out whole songs. Matching peaks leaves quiet, dynamic songs quieter." Style="{StaticResource SettingDescription}" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <ComboBox Grid.Column="1" Width="190" VerticalAlignment="Center" SelectedIndex="{Binding NormalizeModeIndex}" ToolTip="Normalization mode">
-                            <ComboBoxItem Content="Average loudness" />
-                            <ComboBoxItem Content="Loudest peak" />
-                        </ComboBox>
-                    </Grid>
-                    <Grid Margin="58,14,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="{Binding LoudnessAnalysisText}" Style="{StaticResource SettingDescription}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                        <Button Grid.Column="1" Content="Analyze loudness" Style="{StaticResource SecondaryButton}" Command="{Binding AnalyzeLoudnessCommand}" />
-                    </Grid>
-                </StackPanel>
-            </Border>
-
-            <TextBlock Text="METADATA" Style="{StaticResource Eyebrow}" Margin="2,30,0,10" />
-            <Border Style="{StaticResource Card}" Padding="18,16">
-                <StackPanel>
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <Border Width="44" Height="44" CornerRadius="10" Background="{StaticResource BgElevated}">
-                            <c:Icon Data="{StaticResource I.Wand}" Width="20" Height="20" Foreground="{StaticResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <StackPanel Grid.Column="1" Margin="14,0,12,0" VerticalAlignment="Center">
-                            <TextBlock Text="Clean up watermarked tags" Style="{StaticResource SettingTitle}" />
-                            <TextBlock Text="Site names, URLs and quality notes are hidden from titles, artists and albums. Your files are never changed." Style="{StaticResource SettingDescription}" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <CheckBox Grid.Column="2" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding CleanMetadata}" VerticalAlignment="Center" />
-                    </Grid>
-                    <TextBlock Text="ALSO STRIP THESE WORDS" Style="{StaticResource Eyebrow}" Margin="2,18,0,6" />
-                    <Border Background="{StaticResource BgBase}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" CornerRadius="8" Padding="10,8">
-                        <TextBox Text="{Binding BlocklistDraft, UpdateSourceTrigger=LostFocus}" Style="{StaticResource SearchTextBox}" AcceptsReturn="True" MinHeight="56" MaxHeight="120"
-                                 TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" />
-                    </Border>
-                    <StackPanel Margin="0,10,0,0">
-                        <TextBlock Text="One entry per line. A title is only changed if something readable is left." Style="{StaticResource SettingDescription}" TextWrapping="Wrap" />
-                        <Button Content="Re-check the library" HorizontalAlignment="Right" Margin="0,8,0,0" Command="{Binding RecleanCommand}">
-                            <Button.Style>
-                                <Style TargetType="{x:Type Button}" BasedOn="{StaticResource SecondaryButton}">
-                                    <Setter Property="Tag" Value="{StaticResource I.Refresh}" />
-                                </Style>
-                            </Button.Style>
-                        </Button>
-                    </StackPanel>
-                </StackPanel>
-            </Border>
-
-            <TextBlock Text="ONLINE" Style="{StaticResource Eyebrow}" Margin="2,30,0,10" />
-            <Border Style="{StaticResource Card}" Padding="18,16">
-                <StackPanel>
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <Border Width="44" Height="44" CornerRadius="10" Background="{StaticResource BgElevated}">
-                            <c:Icon Data="{StaticResource I.Globe}" Width="20" Height="20" Foreground="{StaticResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <StackPanel Grid.Column="1" Margin="14,0,12,0" VerticalAlignment="Center">
-                            <TextBlock Text="Find missing album info" Style="{StaticResource SettingTitle}" />
-                            <TextBlock Text="{Binding MissingInfoText}" Style="{StaticResource SettingDescription}" TextWrapping="Wrap" Margin="0,2,0,0" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                        <Button Content="Find online" Style="{StaticResource PrimaryButton}" Command="{Binding FillAlbumsOnlineCommand}" />
-                        <Button Content="Cache missing lyrics" Style="{StaticResource SecondaryButton}" Margin="0,8,0,0" Command="{Binding CacheLyricsCommand}" />
-                    </StackPanel>
-                    </Grid>
-                    <TextBlock Text="PROXY FOR ONLINE LOOKUPS" Style="{StaticResource Eyebrow}" Margin="58,18,0,6" />
-                    <Border Background="{StaticResource BgBase}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="58,0,0,0">
-                        <TextBox Text="{Binding ProxyAddress, UpdateSourceTrigger=LostFocus}" Style="{StaticResource SearchTextBox}" FontSize="13" />
-                    </Border>
-                    <TextBlock Text="Only online lookups use it, never playback or scanning. For example http://127.0.0.1:8080 or socks5://127.0.0.1:1080. Leave empty to use the system default." Style="{StaticResource SettingDescription}" TextWrapping="Wrap" Margin="58,6,0,0" />
-                </StackPanel>
-            </Border>
-
-            <TextBlock Text="WINDOW AND TRAY" Style="{StaticResource Eyebrow}" Margin="2,30,0,10" />
-            <Border Style="{StaticResource Card}" Padding="18,10,18,8">
-                <StackPanel>
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Margin="0,0,16,0">
-                            <TextBlock Text="Minimize to the notification area" Style="{StaticResource SettingTitle}" />
-                            <TextBlock Text="The window leaves the taskbar and keeps a small icon by the clock." Style="{StaticResource SettingDescription}" />
-                        </StackPanel>
-                        <CheckBox Grid.Column="1" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding MinimizeToTray}" VerticalAlignment="Center" />
-                    </Grid>
-                    <Grid Margin="0,16,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Margin="0,0,16,0">
-                            <TextBlock Text="Keep playing when the window is closed" Style="{StaticResource SettingTitle}" />
-                            <TextBlock Text="Closing the window hides it instead of quitting. Use the tray menu to exit." Style="{StaticResource SettingDescription}" />
-                        </StackPanel>
-                        <CheckBox Grid.Column="1" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding CloseToTray}" VerticalAlignment="Center" />
-                    </Grid>
-                </StackPanel>
-            </Border>
-
-            <TextBlock Text="KEYBOARD SHORTCUTS" Style="{StaticResource Eyebrow}" Margin="2,30,0,10" />
-            <Border Style="{StaticResource Card}" Padding="18,14,18,12">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Margin="0,0,32,0">
-                        <Grid Margin="0,5"><Border Style="{StaticResource KeyChip}" HorizontalAlignment="Left"><TextBlock Text="Space" /></Border><TextBlock Text="Play or pause" Style="{StaticResource Caption}" Margin="96,0,0,0" VerticalAlignment="Center" /></Grid>
-                        <Grid Margin="0,5"><Border Style="{StaticResource KeyChip}" HorizontalAlignment="Left"><TextBlock Text="Enter" /></Border><TextBlock Text="Play the selected tracks" Style="{StaticResource Caption}" Margin="96,0,0,0" VerticalAlignment="Center" /></Grid>
-                        <Grid Margin="0,5"><Border Style="{StaticResource KeyChip}" HorizontalAlignment="Left"><TextBlock Text="&#x2190;  &#x2192;" /></Border><TextBlock Text="Seek 5 seconds" Style="{StaticResource Caption}" Margin="96,0,0,0" VerticalAlignment="Center" /></Grid>
-                        <Grid Margin="0,5"><Border Style="{StaticResource KeyChip}" HorizontalAlignment="Left"><TextBlock Text="Ctrl &#x2190;  &#x2192;" /></Border><TextBlock Text="Previous or next track" Style="{StaticResource Caption}" Margin="96,0,0,0" VerticalAlignment="Center" /></Grid>
-                        <Grid Margin="0,5"><Border Style="{StaticResource KeyChip}" HorizontalAlignment="Left"><TextBlock Text="M" /></Border><TextBlock Text="Mute" Style="{StaticResource Caption}" Margin="96,0,0,0" VerticalAlignment="Center" /></Grid>
-                        <Grid Margin="0,5"><Border Style="{StaticResource KeyChip}" HorizontalAlignment="Left"><TextBlock Text="F" /></Border><TextBlock Text="Favorite current song" Style="{StaticResource Caption}" Margin="96,0,0,0" VerticalAlignment="Center" /></Grid>
-                    </StackPanel>
-                    <StackPanel Grid.Column="1">
-                        <Grid Margin="0,5"><Border Style="{StaticResource KeyChip}" HorizontalAlignment="Left"><TextBlock Text="S" /></Border><TextBlock Text="Shuffle on or off" Style="{StaticResource Caption}" Margin="96,0,0,0" VerticalAlignment="Center" /></Grid>
-                        <Grid Margin="0,5"><Border Style="{StaticResource KeyChip}" HorizontalAlignment="Left"><TextBlock Text="R" /></Border><TextBlock Text="Repeat off, all, one" Style="{StaticResource Caption}" Margin="96,0,0,0" VerticalAlignment="Center" /></Grid>
-                        <Grid Margin="0,5"><Border Style="{StaticResource KeyChip}" HorizontalAlignment="Left"><TextBlock Text="&#x2191;  &#x2193;" /></Border><TextBlock Text="Volume up or down" Style="{StaticResource Caption}" Margin="96,0,0,0" VerticalAlignment="Center" /></Grid>
-                        <Grid Margin="0,5"><Border Style="{StaticResource KeyChip}" HorizontalAlignment="Left"><TextBlock Text="Ctrl F" /></Border><TextBlock Text="Search your library" Style="{StaticResource Caption}" Margin="96,0,0,0" VerticalAlignment="Center" /></Grid>
-                        <Grid Margin="0,5"><Border Style="{StaticResource KeyChip}" HorizontalAlignment="Left"><TextBlock Text="Esc" /></Border><TextBlock Text="Close the open panel" Style="{StaticResource Caption}" Margin="96,0,0,0" VerticalAlignment="Center" /></Grid>
-                    </StackPanel>
-                </Grid>
-            </Border>
-
-            <TextBlock Text="ABOUT" Style="{StaticResource Eyebrow}" Margin="2,30,0,10" />
-            <Border Style="{StaticResource Card}" Padding="18,16">
-                <StackPanel>
-                    <TextBlock Text="{Binding AppVersion}" Style="{StaticResource SettingTitle}" />
-                    <TextBlock Text="An offline music player for Windows. Playback, indexing, playlists, lyrics and Wrapped all work with no connection, and nothing about you or your library ever leaves this computer."
-                               Style="{StaticResource SettingDescription}" />
-                </StackPanel>
-            </Border>
+            <TextBlock Text="Choose how Needle handles your music. Everything is stored on this computer."
+                       Style="{StaticResource Caption}" FontSize="13" Margin="0,6,0,0" />
         </StackPanel>
-    </ScrollViewer>
+
+        <Grid x:Name="BodyGrid" Grid.Row="1" Margin="0,22,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="244" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Section navigation -->
+            <Border Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1"
+                    CornerRadius="12" Padding="8,8,8,12" VerticalAlignment="Top"
+                    MaxHeight="{Binding ActualHeight, ElementName=BodyGrid}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="0,0,0,2">
+                        <TextBlock Text="LIBRARY" Style="{StaticResource Eyebrow}" Margin="12,6,0,4" />
+                        <RadioButton x:Name="NavLibrary" Style="{StaticResource SettingsNavItem}" GroupName="SettingsNav"
+                                     Tag="{StaticResource I.Folder}" CommandParameter="library" Checked="Nav_Checked"
+                                     IsChecked="True" AutomationProperties.Name="Music folder">
+                            <TextBlock Text="Music folder" />
+                        </RadioButton>
+                        <RadioButton x:Name="NavMetadata" Style="{StaticResource SettingsNavItem}" GroupName="SettingsNav"
+                                     Tag="{StaticResource I.Wand}" CommandParameter="metadata" Checked="Nav_Checked"
+                                     AutomationProperties.Name="Tags and cleaning">
+                            <TextBlock Text="Tags &amp; cleaning" />
+                        </RadioButton>
+
+                        <TextBlock Text="PLAYBACK" Style="{StaticResource NavGroupLabel}" />
+                        <RadioButton x:Name="NavSound" Style="{StaticResource SettingsNavItem}" GroupName="SettingsNav"
+                                     Tag="{StaticResource I.VolumeHigh}" CommandParameter="sound" Checked="Nav_Checked"
+                                     AutomationProperties.Name="Sound">
+                            <TextBlock Text="Sound" />
+                        </RadioButton>
+
+                        <TextBlock Text="CONNECTIONS" Style="{StaticResource NavGroupLabel}" />
+                        <RadioButton x:Name="NavOnline" Style="{StaticResource SettingsNavItem}" GroupName="SettingsNav"
+                                     Tag="{StaticResource I.Globe}" CommandParameter="online" Checked="Nav_Checked"
+                                     AutomationProperties.Name="Online and privacy">
+                            <TextBlock Text="Online &amp; privacy" />
+                        </RadioButton>
+
+                        <TextBlock Text="APPLICATION" Style="{StaticResource NavGroupLabel}" />
+                        <RadioButton x:Name="NavWindow" Style="{StaticResource SettingsNavItem}" GroupName="SettingsNav"
+                                     Tag="{StaticResource I.Window}" CommandParameter="window" Checked="Nav_Checked"
+                                     AutomationProperties.Name="Window and tray">
+                            <TextBlock Text="Window &amp; tray" />
+                        </RadioButton>
+                        <RadioButton x:Name="NavShortcuts" Style="{StaticResource SettingsNavItem}" GroupName="SettingsNav"
+                                     Tag="{StaticResource I.Keyboard}" CommandParameter="shortcuts" Checked="Nav_Checked"
+                                     AutomationProperties.Name="Keyboard shortcuts">
+                            <TextBlock Text="Keyboard shortcuts" />
+                        </RadioButton>
+                        <RadioButton x:Name="NavAbout" Style="{StaticResource SettingsNavItem}" GroupName="SettingsNav"
+                                     Tag="{StaticResource I.Info}" CommandParameter="about" Checked="Nav_Checked"
+                                     AutomationProperties.Name="About Needle">
+                            <TextBlock Text="About" />
+                        </RadioButton>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <!-- Section content -->
+            <ScrollViewer x:Name="SettingsScroll" Grid.Column="1" Margin="24,0,0,0"
+                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="0,0,8,32">
+
+                    <!-- Music folder -->
+                    <StackPanel x:Name="SectionLibrary">
+                        <Grid Margin="0,0,0,18">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Width="44" Height="44" CornerRadius="12" Background="{StaticResource AccentSoft}" VerticalAlignment="Top">
+                                <c:Icon Data="{StaticResource I.Folder}" Width="21" Height="21" Foreground="{StaticResource Accent}"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="14,0,0,0">
+                                <TextBlock Text="LIBRARY" Style="{StaticResource Eyebrow}" />
+                                <TextBlock Text="Music folder" Style="{StaticResource SectionTitle}" FontSize="22" Margin="0,1,0,0" />
+                                <TextBlock Text="Where your music lives and how Needle keeps the library up to date."
+                                           Style="{StaticResource Caption}" FontSize="12.5" TextWrapping="Wrap" Margin="0,4,0,0" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Style="{StaticResource SettingsCard}">
+                            <StackPanel>
+                                <Grid Style="{StaticResource SettingRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,20,0">
+                                        <TextBlock Text="Music folder" Style="{StaticResource SettingTitle}" />
+                                        <Border Background="{StaticResource BgBase}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1"
+                                                CornerRadius="8" Padding="10,8" Margin="0,8,0,0">
+                                            <DockPanel>
+                                                <c:Icon DockPanel.Dock="Left" Data="{StaticResource I.Folder}" Width="15" Height="15"
+                                                        Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <TextBlock Text="{Binding MusicFolder, TargetNullValue=No folder chosen yet, FallbackValue=No folder chosen yet}"
+                                                           FontSize="12.5" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis"
+                                                           VerticalAlignment="Center" ToolTip="{Binding MusicFolder}" />
+                                            </DockPanel>
+                                        </Border>
+                                        <TextBlock Text="{Binding HomeSummary}" Margin="2,7,0,0">
+                                            <TextBlock.Style>
+                                                <Style TargetType="{x:Type TextBlock}" BasedOn="{StaticResource RowDescription}">
+                                                    <Setter Property="Margin" Value="2,7,0,0" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding HomeSummary}" Value="">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="Scanning…" Style="{StaticResource Caption}" Foreground="{StaticResource Accent}"
+                                                   VerticalAlignment="Center" Margin="0,0,10,0"
+                                                   Visibility="{Binding IsScanning, Converter={StaticResource BoolToVis}}" />
+                                        <Button Content="Change" Tag="{StaticResource I.FolderOpen}" Command="{Binding ChooseMusicFolderCommand}"
+                                                ToolTip="Choose a different music folder" />
+                                        <Button Content="Rescan" Style="{StaticResource RescanButton}" Command="{Binding RescanLibraryCommand}" Margin="8,0,0,0" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <Border Style="{StaticResource RowDivider}" />
+
+                                <Grid Style="{StaticResource SettingRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,20,0">
+                                        <TextBlock Text="Watch the folder for changes" Style="{StaticResource SettingTitle}" />
+                                        <TextBlock Text="New or removed files are picked up automatically while Needle is open." Style="{StaticResource RowDescription}" />
+                                    </StackPanel>
+                                    <CheckBox Grid.Column="1" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding WatchFolderChanges}" VerticalAlignment="Center" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <Grid Margin="2,14,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <c:Icon Data="{StaticResource I.Info}" Width="15" Height="15" Foreground="{StaticResource TextTertiary}"
+                                    VerticalAlignment="Top" Margin="0,2,9,0" />
+                            <TextBlock Grid.Column="1" Text="Changing the folder rescans your library. Your audio files are never moved, renamed or deleted."
+                                       Style="{StaticResource NoteText}" />
+                        </Grid>
+                    </StackPanel>
+
+                    <!-- Tags and cleaning -->
+                    <StackPanel x:Name="SectionMetadata" Visibility="Collapsed">
+                        <Grid Margin="0,0,0,18">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Width="44" Height="44" CornerRadius="12" Background="{StaticResource AccentSoft}" VerticalAlignment="Top">
+                                <c:Icon Data="{StaticResource I.Wand}" Width="21" Height="21" Foreground="{StaticResource Accent}"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="14,0,0,0">
+                                <TextBlock Text="LIBRARY" Style="{StaticResource Eyebrow}" />
+                                <TextBlock Text="Tags &amp; cleaning" Style="{StaticResource SectionTitle}" FontSize="22" Margin="0,1,0,0" />
+                                <TextBlock Text="Hide site names, URLs and quality notes from the tags Needle shows. Your audio files are never changed."
+                                           Style="{StaticResource Caption}" FontSize="12.5" TextWrapping="Wrap" Margin="0,4,0,0" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Style="{StaticResource SettingsCard}">
+                            <StackPanel>
+                                <Grid Style="{StaticResource SettingRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,20,0">
+                                        <TextBlock Text="Clean up watermarked tags" Style="{StaticResource SettingTitle}" />
+                                        <TextBlock Text="Site names, URLs and quality notes are hidden from titles, artists and albums. Your files are never changed."
+                                                   Style="{StaticResource RowDescription}" />
+                                    </StackPanel>
+                                    <CheckBox Grid.Column="1" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding CleanMetadata}" VerticalAlignment="Center" />
+                                </Grid>
+
+                                <Border Style="{StaticResource RowDivider}" />
+
+                                <Border Margin="0,16">
+                                    <Border.Style>
+                                        <Style TargetType="{x:Type Border}">
+                                            <Setter Property="Opacity" Value="1" />
+                                            <Setter Property="IsEnabled" Value="True" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding CleanMetadata}" Value="False">
+                                                    <Setter Property="Opacity" Value="0.45" />
+                                                    <Setter Property="IsEnabled" Value="False" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <StackPanel>
+                                        <TextBlock Text="ALSO STRIP THESE WORDS" Style="{StaticResource Eyebrow}" />
+                                        <TextBox Text="{Binding BlocklistDraft, UpdateSourceTrigger=LostFocus}" Margin="0,8,0,0"
+                                                 AcceptsReturn="True" TextWrapping="Wrap" MinHeight="84" MaxHeight="140"
+                                                 VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" Padding="10,8"
+                                                 AutomationProperties.Name="Words to strip" />
+                                        <Grid Margin="0,10,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="One entry per line. A title is only changed if something readable is left."
+                                                       Style="{StaticResource RowDescription}" Margin="0,0,16,0" VerticalAlignment="Center" />
+                                            <Button Grid.Column="1" Content="Re-check the library" Tag="{StaticResource I.Refresh}"
+                                                    Style="{StaticResource SecondaryButton}" Command="{Binding RecleanCommand}" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <Grid Margin="2,14,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <c:Icon Data="{StaticResource I.Info}" Width="15" Height="15" Foreground="{StaticResource TextTertiary}"
+                                    VerticalAlignment="Top" Margin="0,2,9,0" />
+                            <TextBlock Grid.Column="1" Text="Cleaning only changes how Needle displays your tags. The raw tags stay untouched in your files."
+                                       Style="{StaticResource NoteText}" />
+                        </Grid>
+                    </StackPanel>
+
+                    <!-- Sound -->
+                    <StackPanel x:Name="SectionSound" Visibility="Collapsed">
+                        <Grid Margin="0,0,0,18">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Width="44" Height="44" CornerRadius="12" Background="{StaticResource AccentSoft}" VerticalAlignment="Top">
+                                <c:Icon Data="{StaticResource I.VolumeHigh}" Width="21" Height="21" Foreground="{StaticResource Accent}"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="14,0,0,0">
+                                <TextBlock Text="PLAYBACK" Style="{StaticResource Eyebrow}" />
+                                <TextBlock Text="Sound" Style="{StaticResource SectionTitle}" FontSize="22" Margin="0,1,0,0" />
+                                <TextBlock Text="Keep quiet and loud songs at a comfortable, steady level while you listen."
+                                           Style="{StaticResource Caption}" FontSize="12.5" TextWrapping="Wrap" Margin="0,4,0,0" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Style="{StaticResource SettingsCard}">
+                            <StackPanel>
+                                <Grid Style="{StaticResource SettingRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,20,0">
+                                        <TextBlock Text="Keep volume consistent across songs" Style="{StaticResource SettingTitle}" />
+                                        <TextBlock Text="Songs from different sources are rarely mastered to the same level. Needle measures each song on this computer and turns quiet songs up and loud ones down while playing. Your files are never changed."
+                                                   Style="{StaticResource RowDescription}" />
+                                    </StackPanel>
+                                    <CheckBox Grid.Column="1" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding NormalizeVolume}" VerticalAlignment="Center" />
+                                </Grid>
+
+                                <Border Style="{StaticResource RowDivider}" />
+
+                                <Grid Style="{StaticResource SettingRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,20,0">
+                                        <TextBlock Text="Match by" Style="{StaticResource SettingTitle}" />
+                                        <TextBlock Text="Average loudness evens out whole songs. Matching peaks leaves quiet, dynamic songs quieter."
+                                                   Style="{StaticResource RowDescription}" />
+                                    </StackPanel>
+                                    <ComboBox Grid.Column="1" Width="190" VerticalAlignment="Center" SelectedIndex="{Binding NormalizeModeIndex}" ToolTip="Normalization mode"
+                                              AutomationProperties.Name="Normalization mode">
+                                        <ComboBoxItem Content="Average loudness" />
+                                        <ComboBoxItem Content="Loudest peak" />
+                                    </ComboBox>
+                                </Grid>
+
+                                <Border Style="{StaticResource RowDivider}" />
+
+                                <Grid Style="{StaticResource SettingRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,20,0">
+                                        <TextBlock Text="Loudness measurements" Style="{StaticResource SettingTitle}" />
+                                        <TextBlock Text="Loudness hasn't been measured yet. Run the analysis to measure every song on this computer.">
+                                            <TextBlock.Style>
+                                                <Style TargetType="{x:Type TextBlock}" BasedOn="{StaticResource RowDescription}">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding LoudnessAnalysisText}" Value="">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding LoudnessAnalysisText}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="{x:Type TextBlock}" BasedOn="{StaticResource RowDescription}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding LoudnessAnalysisText}" Value="">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="Analyze loudness" Tag="{StaticResource I.Sliders}" Style="{StaticResource SecondaryButton}"
+                                            Command="{Binding AnalyzeLoudnessCommand}" VerticalAlignment="Center" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <Grid Margin="2,14,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <c:Icon Data="{StaticResource I.Info}" Width="15" Height="15" Foreground="{StaticResource TextTertiary}"
+                                    VerticalAlignment="Top" Margin="0,2,9,0" />
+                            <TextBlock Grid.Column="1" Text="Measurements are stored on this computer and never change your files. Analysis only runs when you press the button."
+                                       Style="{StaticResource NoteText}" />
+                        </Grid>
+                    </StackPanel>
+
+                    <!-- Online and privacy -->
+                    <StackPanel x:Name="SectionOnline" Visibility="Collapsed">
+                        <Grid Margin="0,0,0,18">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Width="44" Height="44" CornerRadius="12" Background="{StaticResource AccentSoft}" VerticalAlignment="Top">
+                                <c:Icon Data="{StaticResource I.Globe}" Width="21" Height="21" Foreground="{StaticResource Accent}"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="14,0,0,0">
+                                <TextBlock Text="CONNECTIONS" Style="{StaticResource Eyebrow}" />
+                                <TextBlock Text="Online &amp; privacy" Style="{StaticResource SectionTitle}" FontSize="22" Margin="0,1,0,0" />
+                                <TextBlock Text="The only features that use the internet, and only when you ask. Nothing runs in the background."
+                                           Style="{StaticResource Caption}" FontSize="12.5" TextWrapping="Wrap" Margin="0,4,0,0" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Style="{StaticResource SettingsCard}">
+                            <StackPanel>
+                                <Grid Style="{StaticResource SettingRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,20,0">
+                                        <TextBlock Text="Find missing album info" Style="{StaticResource SettingTitle}" />
+                                        <Border Background="{StaticResource AccentSoft}" CornerRadius="6" Padding="8,3" Margin="0,7,0,0" HorizontalAlignment="Left">
+                                            <TextBlock Text="{Binding MissingInfoText}" FontSize="11.5" Foreground="{StaticResource Accent}" />
+                                        </Border>
+                                        <TextBlock Text="Searches MusicBrainz and Cover Art Archive. You review every match before anything is saved."
+                                                   Style="{StaticResource RowDescription}" Margin="0,7,0,0" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="Find online" Tag="{StaticResource I.Globe}" Style="{StaticResource PrimaryButton}"
+                                            Command="{Binding FillAlbumsOnlineCommand}" VerticalAlignment="Center" />
+                                </Grid>
+
+                                <Border Style="{StaticResource RowDivider}" />
+
+                                <Grid Style="{StaticResource SettingRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,20,0">
+                                        <TextBlock Text="Cache missing lyrics" Style="{StaticResource SettingTitle}" />
+                                        <TextBlock Text="Fetches synced lyrics from LRCLIB and saves them on this computer so they load offline."
+                                                   Style="{StaticResource RowDescription}" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="Cache missing lyrics" Tag="{StaticResource I.Note}" Style="{StaticResource SecondaryButton}"
+                                            Command="{Binding CacheLyricsCommand}" VerticalAlignment="Center" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource SettingsCard}" Margin="0,14,0,0">
+                            <StackPanel Margin="0,16">
+                                <TextBlock Text="Proxy for online lookups" Style="{StaticResource SettingTitle}" />
+                                <TextBlock Text="Used only by online lookups and downloads, never by playback or scanning. Leave empty to use the system default."
+                                           Style="{StaticResource RowDescription}" />
+                                <TextBox Text="{Binding ProxyAddress, UpdateSourceTrigger=LostFocus}" Margin="0,10,0,0" FontSize="13"
+                                         AutomationProperties.Name="Proxy address" />
+                                <TextBlock Text="For example http://127.0.0.1:8080 or socks5://127.0.0.1:1080."
+                                           Style="{StaticResource Caption}" Margin="0,7,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <Grid Margin="2,14,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <c:Icon Data="{StaticResource I.Shield}" Width="15" Height="15" Foreground="{StaticResource TextTertiary}"
+                                    VerticalAlignment="Top" Margin="0,2,9,0" />
+                            <TextBlock Grid.Column="1" Text="Playback, library scanning, playlists and Wrapped never touch the network. Online lookups only run from the buttons above, the Download page and Edit Info."
+                                       Style="{StaticResource NoteText}" />
+                        </Grid>
+                    </StackPanel>
+
+                    <!-- Window and tray -->
+                    <StackPanel x:Name="SectionWindow" Visibility="Collapsed">
+                        <Grid Margin="0,0,0,18">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Width="44" Height="44" CornerRadius="12" Background="{StaticResource AccentSoft}" VerticalAlignment="Top">
+                                <c:Icon Data="{StaticResource I.Window}" Width="21" Height="21" Foreground="{StaticResource Accent}"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="14,0,0,0">
+                                <TextBlock Text="APPLICATION" Style="{StaticResource Eyebrow}" />
+                                <TextBlock Text="Window &amp; tray" Style="{StaticResource SectionTitle}" FontSize="22" Margin="0,1,0,0" />
+                                <TextBlock Text="Choose what happens when you minimize Needle or close its window."
+                                           Style="{StaticResource Caption}" FontSize="12.5" TextWrapping="Wrap" Margin="0,4,0,0" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Style="{StaticResource SettingsCard}">
+                            <StackPanel>
+                                <Grid Style="{StaticResource SettingRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,20,0">
+                                        <TextBlock Text="Minimize to the notification area" Style="{StaticResource SettingTitle}" />
+                                        <TextBlock Text="The window leaves the taskbar and keeps a small icon by the clock." Style="{StaticResource RowDescription}" />
+                                    </StackPanel>
+                                    <CheckBox Grid.Column="1" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding MinimizeToTray}" VerticalAlignment="Center" />
+                                </Grid>
+
+                                <Border Style="{StaticResource RowDivider}" />
+
+                                <Grid Style="{StaticResource SettingRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,20,0">
+                                        <TextBlock Text="Keep playing when the window is closed" Style="{StaticResource SettingTitle}" />
+                                        <TextBlock Text="Closing the window hides it instead of quitting. Use the tray menu to exit." Style="{StaticResource RowDescription}" />
+                                    </StackPanel>
+                                    <CheckBox Grid.Column="1" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding CloseToTray}" VerticalAlignment="Center" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- Keyboard shortcuts -->
+                    <StackPanel x:Name="SectionShortcuts" Visibility="Collapsed">
+                        <Grid Margin="0,0,0,18">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Width="44" Height="44" CornerRadius="12" Background="{StaticResource AccentSoft}" VerticalAlignment="Top">
+                                <c:Icon Data="{StaticResource I.Keyboard}" Width="21" Height="21" Foreground="{StaticResource Accent}"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="14,0,0,0">
+                                <TextBlock Text="APPLICATION" Style="{StaticResource Eyebrow}" />
+                                <TextBlock Text="Keyboard shortcuts" Style="{StaticResource SectionTitle}" FontSize="22" Margin="0,1,0,0" />
+                                <TextBlock Text="Playback and navigation work from the keyboard anywhere in the app."
+                                           Style="{StaticResource Caption}" FontSize="12.5" TextWrapping="Wrap" Margin="0,4,0,0" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Style="{StaticResource SettingsCard}">
+                            <ItemsControl x:Name="ShortcutList" Margin="0,10,0,10">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel ItemWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource TileWidth}, ConverterParameter=280;8}" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,5">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="108" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Style="{StaticResource KeyChip}">
+                                                <TextBlock Text="{Binding Keys}" />
+                                            </Border>
+                                            <TextBlock Grid.Column="1" Text="{Binding Action}" Style="{StaticResource Caption}" FontSize="13"
+                                                       VerticalAlignment="Center" TextWrapping="Wrap" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- About -->
+                    <StackPanel x:Name="SectionAbout" Visibility="Collapsed">
+                        <Grid Margin="0,0,0,18">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Width="44" Height="44" CornerRadius="12" Background="{StaticResource AccentSoft}" VerticalAlignment="Top">
+                                <c:Icon Data="{StaticResource I.Info}" Width="21" Height="21" Foreground="{StaticResource Accent}"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="14,0,0,0">
+                                <TextBlock Text="APPLICATION" Style="{StaticResource Eyebrow}" />
+                                <TextBlock Text="About" Style="{StaticResource SectionTitle}" FontSize="22" Margin="0,1,0,0" />
+                                <TextBlock Text="Version, privacy and what Needle is."
+                                           Style="{StaticResource Caption}" FontSize="12.5" TextWrapping="Wrap" Margin="0,4,0,0" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Style="{StaticResource SettingsCard}">
+                            <StackPanel>
+                                <Grid Margin="0,18">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Width="56" Height="56" CornerRadius="14" Background="{StaticResource AccentSoft}">
+                                        <c:Icon Data="{StaticResource I.Vinyl}" Width="28" Height="28" Foreground="{StaticResource Accent}"
+                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding AppVersion}" Style="{StaticResource SectionTitle}" FontSize="20" />
+                                        <TextBlock Text="An offline music player for Windows." Style="{StaticResource RowDescription}" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <Border Style="{StaticResource RowDivider}" />
+
+                                <TextBlock Margin="0,16,0,14" MaxWidth="560"
+                                           Text="Playback, indexing, playlists, lyrics and Wrapped all work with no connection, and nothing about you or your library ever leaves this computer."
+                                           Style="{StaticResource RowDescription}" />
+
+                                <WrapPanel Margin="0,0,0,8">
+                                    <Border Style="{StaticResource FeaturePill}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <c:Icon Data="{StaticResource I.Check}" Width="12" Height="12" Foreground="{StaticResource Accent}" VerticalAlignment="Center" />
+                                            <TextBlock Text="Works offline" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="6,0,0,0" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Style="{StaticResource FeaturePill}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <c:Icon Data="{StaticResource I.Check}" Width="12" Height="12" Foreground="{StaticResource Accent}" VerticalAlignment="Center" />
+                                            <TextBlock Text="No account" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="6,0,0,0" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Style="{StaticResource FeaturePill}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <c:Icon Data="{StaticResource I.Check}" Width="12" Height="12" Foreground="{StaticResource Accent}" VerticalAlignment="Center" />
+                                            <TextBlock Text="No telemetry" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="6,0,0,0" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Style="{StaticResource FeaturePill}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <c:Icon Data="{StaticResource I.Check}" Width="12" Height="12" Foreground="{StaticResource Accent}" VerticalAlignment="Center" />
+                                            <TextBlock Text="Local library data" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="6,0,0,0" />
+                                        </StackPanel>
+                                    </Border>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
 
 </UserControl>

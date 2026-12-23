@@ -126,6 +126,7 @@ namespace Needle.ViewModels
         public RelayCommand AnalyzeLoudnessCommand { get; }
         public RelayCommand SearchDownloadsCommand { get; }
         public RelayCommand DownloadSelectedCommand { get; }
+        public RelayCommand<DownloadResultItem?> DownloadResultCommand { get; }
         public RelayCommand CancelDownloadCommand { get; }
         public RelayCommand ChooseDownloadFolderCommand { get; }
         public RelayCommand<Playlist?> OpenPlaylistCommand { get; }
@@ -249,12 +250,14 @@ namespace Needle.ViewModels
             AnalyzeLoudnessCommand = new RelayCommand(() => _ = AnalyzeLoudnessAsync(), () => !IsAnalyzingLoudness);
             SearchDownloadsCommand = new RelayCommand(() => _ = SearchDownloadsAsync(), CanSearchDownloads);
             DownloadSelectedCommand = new RelayCommand(() => _ = DownloadSelectedAsync(),
-                () => !IsDownloadBusy && SelectedDownloadResult != null);
+                () => !IsDownloadWorking && SelectedDownloadResult != null);
+            DownloadResultCommand = new RelayCommand<DownloadResultItem?>(item => _ = DownloadResultItemAsync(item),
+                item => !IsDownloadWorking && item != null);
             CancelDownloadCommand = new RelayCommand(() =>
             {
                 try { _downloadStop?.Cancel(); } catch { }
-            }, () => IsDownloadBusy);
-            ChooseDownloadFolderCommand = new RelayCommand(ChooseDownloadFolder, () => !IsDownloadBusy);
+            }, () => IsDownloadWorking);
+            ChooseDownloadFolderCommand = new RelayCommand(ChooseDownloadFolder, () => !IsDownloadWorking);
             RefreshYtDlpStatus();
             OpenPlaylistCommand = new RelayCommand<Playlist?>(p =>
             {

@@ -106,6 +106,7 @@ namespace Needle.ViewModels
                     RefreshHasMusicFolder();
                     SaveSettingsSafe();
                     OnPropertyChanged();
+                    OnPropertyChanged(nameof(IsDownloadFolderInLibrary));
                     UpdatePageState();
                 }
             }

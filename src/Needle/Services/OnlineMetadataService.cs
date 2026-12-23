@@ -156,6 +156,7 @@ namespace Needle.Services
         /// </summary>
         public async Task<List<OnlineRelease>> FindSongAsync(OnlineSongLookup song, CancellationToken token = default)
         {
+            song = CleanSongForSearch(song);
             if (IsGuid(song.ReleaseId))
             {
                 var tagged = await ReleaseByIdAsync(song.ReleaseId, song, token);
@@ -684,6 +685,40 @@ namespace Needle.Services
 
         /// <summary>True when two titles agree once case, accents and bracketed notes are dropped.</summary>
         public static bool SongTitlesMatch(string a, string b) => SameTitle(a, b);
+
+        /// <summary>Cleans a song lookup's title and singer of video ids, video-title decoration and
+        /// repeated artist prefixes while keeping the song's stored IDs and timing hints.</summary>
+        internal static OnlineSongLookup CleanSongForSearch(OnlineSongLookup song)
+        {
+            var pair = MetadataCleanerService.CleanArtistAndTitle(song.Title, song.Artist);
+            var artist = MetadataCleanerService.IsUnknownArtist(pair.Artist) ? (song.Artist ?? string.Empty).Trim() : pair.Artist;
+            var title = pair.Title.Trim().Length > 0 ? pair.Title.Trim() : (song.Title ?? string.Empty).Trim();
+            return new OnlineSongLookup
+            {
+                Title = title,
+                Artist = artist,
+                Album = song.Album,
+                DurationSeconds = song.DurationSeconds,
+                TrackNumber = song.TrackNumber,
+                Isrc = song.Isrc,
+                RecordingId = song.RecordingId,
+                ReleaseId = song.ReleaseId
+            };
+        }
+
+        /// <summary>Builds a text search term from clean title and lead singer, naming the singer once.</summary>
+        internal static string SongSearchTerm(string title, string artist)
+        {
+            var cleanTitle = (title ?? string.Empty).Trim();
+            var lead = ArtistNames.Lead(artist ?? string.Empty);
+            if (cleanTitle.Length == 0 || lead.Length == 0 || lead == "Unknown Artist" || MetadataCleanerService.IsUnknownArtist(lead))
+                return cleanTitle;
+            var titleFold = Fold(cleanTitle);
+            var leadFold = Fold(lead);
+            if (leadFold.Length > 0 && titleFold.Contains(leadFold))
+                return cleanTitle;
+            return (cleanTitle + " " + lead).Trim();
+        }
 
         private static bool SameTitle(string a, string b)
         {

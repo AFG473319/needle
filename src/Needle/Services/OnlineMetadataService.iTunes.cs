@@ -20,7 +20,8 @@ namespace Needle.Services
         /// <summary>The collections holding a song on iTunes, best first.</summary>
         public async Task<List<OnlineRelease>> FindSongITunesAsync(OnlineSongLookup song, CancellationToken token = default)
         {
-            var term = (song.Title + " " + ArtistNames.Lead(song.Artist)).Trim();
+            song = CleanSongForSearch(song);
+            var term = SongSearchTerm(song.Title, song.Artist);
             if (term.Length == 0)
                 return new List<OnlineRelease>();
 

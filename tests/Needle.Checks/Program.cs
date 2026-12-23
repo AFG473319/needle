@@ -14,8 +14,12 @@ namespace Needle.Checks
     {
         private static int _failures;
 
-        private static int Main()
+        [System.STAThread]
+        private static int Main(string[] args)
         {
+            if (args.Length == 2 && args[0] == "--render-dialogs")
+                return DialogPreview.Render(args[1]);
+
             var tempRoot = Path.Combine(Path.GetTempPath(), "needle-checks-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(tempRoot);
             try
@@ -538,6 +542,40 @@ namespace Needle.Checks
                 "bare video id becomes a watch link and channel stands in for uploader");
             Check(DownloadService.ParseSearchResults("not json").Count == 0, "garbage search JSON parses to nothing");
             Check(DownloadService.ParseSearchResults("{}").Count == 0, "entry-less search JSON parses to nothing");
+
+            Check(DownloadService.CleanResultTitle("Tom Odell - Another Love (Official Video)") == "Tom Odell - Another Love",
+                "official video decoration is stripped from a result title");
+            Check(DownloadService.CleanResultTitle("Little Mix - Shout Out to My Ex [Official Music Video]") == "Little Mix - Shout Out to My Ex",
+                "bracketed official video decoration is stripped");
+            Check(DownloadService.CleanResultTitle("Little Mix - Wasabi | Official Track") == "Little Mix - Wasabi",
+                "trailing official-track segment is stripped");
+            Check(DownloadService.CleanResultTitle("Another Love (Live)") == "Another Love (Live)",
+                "meaningful brackets like (Live) survive cleaning");
+            Check(DownloadService.CleanChannelName("Little Mix - Topic") == "Little Mix", "Topic channel suffix is stripped");
+            Check(DownloadService.CleanChannelName("AdeleVEVO") == "Adele", "VEVO channel suffix is stripped");
+            var split = DownloadService.SplitArtistAndTitle("Tom Odell - Another Love", "7clouds");
+            Check(split.Artist == "Tom Odell" && split.Title == "Another Love",
+                "artist is taken from an Artist - Song title");
+            var fallbackSplit = DownloadService.SplitArtistAndTitle("Another Love", "Tom Odell - Topic");
+            Check(fallbackSplit.Artist == "Tom Odell" && fallbackSplit.Title == "Another Love",
+                "channel stands in for the artist when the title has no prefix");
+
+            const string noisyJson = """
+                {"entries":[
+                  {"id":"a1","title":"Tom Odell - Another Love (Official Video)","url":"https://www.youtube.com/watch?v=a1","channel":"Tom Odell","duration":248},
+                  {"id":"a2","title":"Another Love (Lyrics)","url":"https://www.youtube.com/watch?v=a2","channel":"7clouds","duration":242},
+                  {"id":"a3","title":"Another Love #shorts","url":"https://www.youtube.com/watch?v=a3","channel":"clips","duration":12},
+                  {"id":"a4","title":"Live now","url":"https://www.youtube.com/watch?v=a4","channel":"radio","duration":0,"live_status":"is_live"},
+                  {"id":"a1","title":"Tom Odell - Another Love (Official Video)","url":"https://www.youtube.com/watch?v=a1","channel":"Tom Odell","duration":248}
+                ]}
+                """;
+            var cleaned = DownloadService.ParseSearchResults(noisyJson);
+            Check(cleaned.Count == 2, "search results drop shorts, live streams and duplicates");
+            Check(cleaned[0].Title == "Another Love" && cleaned[0].Artist == "Tom Odell",
+                "official result shows the clean song name and artist");
+            Check(cleaned[1].Title == "Another Love" && cleaned[1].Artist == "7clouds",
+                "third-party channel result keeps its channel as artist");
+
             Check(new DownloadResultItem { DurationSeconds = 3661 }.DurationText == "1:01:01",
                 "hour-long durations format with hours");
 
@@ -567,9 +605,64 @@ namespace Needle.Checks
                   && dlArgs.Contains("bestaudio[ext=m4a]/bestaudio[ext=mp3]/bestaudio")
                   && dlArgs[^1] == "https://example.com/watch?v=abc",
                 "download arguments rate-limit, pick ready-made audio, and end with the URL");
+            var templateArg = dlArgs[dlArgs.IndexOf("-o") + 1];
+            Check(!templateArg.Contains("%(id)s") && templateArg.EndsWith("%(title)s.%(ext)s") && dlArgs.Contains("--windows-filenames"),
+                "download filenames use the clean title without bracketed video ids");
             var dlArgsWithProxy = DownloadService.BuildDownloadArguments("https://example.com/x", @"C:\music", "http://127.0.0.1:8080");
             Check(dlArgsWithProxy.Contains("--proxy") && dlArgsWithProxy[^1] == "https://example.com/x",
                 "configured proxy is passed to yt-dlp");
+
+            Check(DownloadService.CleanResultTitle("Little Mix - Black Magic [MkElfR_NPBI]") == "Little Mix - Black Magic",
+                "trailing YouTube video id brackets are stripped from titles");
+            var cleanedPair = MetadataCleanerService.CleanArtistAndTitle("Little Mix - Black Magic [MkElfR_NPBI]", "Little Mix");
+            Check(cleanedPair.Title == "Black Magic" && cleanedPair.Artist == "Little Mix",
+                "artist-prefixed video title is split into clean artist and title");
+            var noDashPair = MetadataCleanerService.CleanArtistAndTitle("Little Mix Black Magic", "Little Mix");
+            Check(noDashPair.Title == "Black Magic" && noDashPair.Artist == "Little Mix",
+                "repeated artist name without a dash is stripped from song title");
+            var unknownPair = MetadataCleanerService.CleanArtistAndTitle("Little Mix - Black Magic [MkElfR_NPBI]", "Unknown Artist");
+            Check(unknownPair.Title == "Black Magic" && unknownPair.Artist == "Little Mix",
+                "unknown artist is recovered from an Artist - Song filename title");
+            Check(MetadataCleanerService.CleanArtistAndTitle("Another Love (Live)", "7clouds").Title == "Another Love (Live)",
+                "live take brackets survive title cleanup");
+
+            var searchLookup = OnlineMetadataService.CleanSongForSearch(new OnlineSongLookup
+            {
+                Title = "Little Mix - Black Magic [MkElfR_NPBI]",
+                Artist = "Little Mix"
+            });
+            Check(searchLookup.Title == "Black Magic"
+                  && OnlineMetadataService.SongSearchTerm(searchLookup.Title, searchLookup.Artist) == "Black Magic Little Mix",
+                "online search term strips video id and names the singer once");
+            Check(OnlineMetadataService.SongSearchTerm("Little Mix Black Magic", "Little Mix") == "Little Mix Black Magic",
+                "search term never repeats a singer already in the typed song text");
+
+            var cleanerWithIds = new MetadataCleanerService();
+            var cleanedTags = cleanerWithIds.CleanTitle("Little Mix - Black Magic [MkElfR_NPBI]", "Unknown Artist",
+                @"C:\music\Little Mix - Black Magic [MkElfR_NPBI].m4a", MetadataCleanerService.ParseBlocklist(null));
+            Check(cleanedTags.Title == "Black Magic" && cleanedTags.Artist == "Little Mix",
+                "library tag cleaning removes video ids and splits artist from filename title");
+
+            var dlNameRoot = Path.Combine(Path.GetTempPath(), "needle-dl-name-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dlNameRoot);
+            try
+            {
+                var rawFile = Path.Combine(dlNameRoot, "Little Mix - Black Magic [MkElfR_NPBI].m4a");
+                File.WriteAllText(rawFile, "audio-bytes");
+                var cleanFile = DownloadService.GiveCleanFileName(rawFile, "Little Mix", "Black Magic");
+                Check(File.Exists(cleanFile) && Path.GetFileName(cleanFile) == "Little Mix - Black Magic.m4a" && File.ReadAllText(cleanFile) == "audio-bytes",
+                    "freshly downloaded file is renamed to a clean Artist - Title file");
+
+                var secondRaw = Path.Combine(dlNameRoot, "Little Mix - Black Magic [other12345].m4a");
+                File.WriteAllText(secondRaw, "second-copy");
+                var secondClean = DownloadService.GiveCleanFileName(secondRaw, "Little Mix", "Black Magic");
+                Check(Path.GetFileName(secondClean) == "Little Mix - Black Magic (2).m4a" && File.ReadAllText(cleanFile) == "audio-bytes",
+                    "clean download naming never overwrites an existing file");
+            }
+            finally
+            {
+                try { Directory.Delete(dlNameRoot, true); } catch { }
+            }
 
             var sanitized = DownloadService.SanitizePathVariable(@"C:\good;C:\junction;C:\good;;C:\bad", @"C:\app",
                 e => e == @"C:\good");

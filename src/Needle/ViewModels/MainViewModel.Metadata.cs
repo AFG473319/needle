@@ -326,8 +326,10 @@ namespace Needle.ViewModels
             if (window.ShowDialog() != true || window.Confirmed == null) return;
 
             var release = window.Confirmed;
-            // Only what is missing comes from the release; the song's own singer and title stay.
-            dialog.ApplyLookup(IsMissing(dialog.Artist) ? release.Artist : dialog.Artist, release.Title, null);
+            // Album comes from the release, and the confirmed track's title replaces a messy download title;
+            // the song's own clean singer stays unless it was missing.
+            var title = string.IsNullOrWhiteSpace(window.ConfirmedTrackTitle) ? null : window.ConfirmedTrackTitle;
+            dialog.ApplyLookup(IsMissing(dialog.Artist) ? release.Artist : dialog.Artist, release.Title, title);
             _pendingCover = window.CoverPath;
         }
 
@@ -336,6 +338,7 @@ namespace Needle.ViewModels
         {
             get
             {
+                if (_allTracks.Count == 0) return "No tracks in the library yet.";
                 var missing = _allTracks.Count(NeedsInfo);
                 return missing == 0
                     ? "Every track has an album name."

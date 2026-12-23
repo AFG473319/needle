@@ -3,77 +3,334 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="clr-namespace:Needle.Controls"
              Style="{StaticResource PageHost}" Visibility="{Binding ShowDownload, Converter={StaticResource BoolToVis}}">
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="28,4,28,32">
-            <TextBlock Text="Download music" Style="{StaticResource PageTitle}" FontSize="30" />
-            <TextBlock Text="Search YouTube, or paste a link from YouTube Music, SoundCloud or any other site yt-dlp supports. The audio is saved as a file in a folder on this computer and nothing is streamed or played from the network. Only download music you have the right to keep."
-                       Style="{StaticResource SettingDescription}" TextWrapping="Wrap" MaxWidth="720" Margin="2,8,0,0" />
+    <UserControl.Resources>
+        <!-- Search field: the pill lights up while the input has focus -->
+        <Style x:Key="SearchPill" TargetType="{x:Type Border}">
+            <Setter Property="Background" Value="{StaticResource BgBase}" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderHairline}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Height" Value="44" />
+            <Setter Property="Padding" Value="14,0,6,0" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="BorderBrush" Value="{StaticResource TextTertiary}" />
+                </Trigger>
+                <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                    <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
 
-            <Border Style="{StaticResource Card}" Padding="16" Margin="0,24,0,0"
-                    Visibility="{Binding ShowYtDlpMissing, Converter={StaticResource BoolToVis}}">
-                <StackPanel>
-                    <TextBlock Text="yt-dlp wasn't found" Style="{StaticResource SettingTitle}" />
-                    <TextBlock Text="Downloads run through yt-dlp, a separate free tool that normally ships next to Needle.exe. If this copy is missing it, download the single yt-dlp.exe file (about 24 MB) from github.com/yt-dlp/yt-dlp — no installers or extra tools needed — and place it next to Needle.exe, or in %LocalAppData%\Needle\tools. Needle never downloads anything by itself."
-                               Style="{StaticResource SettingDescription}" TextWrapping="Wrap" Margin="0,4,0,0" />
+        <!-- Result row: quiet hover, accent-tinted selection -->
+        <Style x:Key="DownloadResultItem" TargetType="{x:Type ListBoxItem}">
+            <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="Margin" Value="0,2" />
+            <Setter Property="MinHeight" Value="54" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingStyle}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type ListBoxItem}">
+                        <Grid>
+                            <Border x:Name="Hover" Background="{StaticResource BgHover}" CornerRadius="10" Opacity="0" />
+                            <Border x:Name="Selected" Background="{StaticResource AccentSoft}" CornerRadius="10" Opacity="0" />
+                            <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.1" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.16" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Selected" Property="Opacity" Value="1" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- One search result: note tile, title and artist · duration, download button -->
+        <DataTemplate x:Key="DownloadResultTemplate">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Border Width="36" Height="36" CornerRadius="9" Background="{StaticResource BgElevated}" VerticalAlignment="Center">
+                    <c:Icon Data="{StaticResource I.Note}" Width="16" Height="16" Foreground="{StaticResource TextTertiary}"
+                            HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <StackPanel Grid.Column="1" Margin="12,0,8,0" VerticalAlignment="Center">
+                    <TextBlock x:Name="ResultTitle" Text="{Binding Title}" FontSize="13.5" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Subtitle}" FontSize="12" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
                 </StackPanel>
+                <Button x:Name="ResultDownload" Grid.Column="2" Style="{StaticResource IconButton}" Width="32" Height="32" Padding="0"
+                        Tag="{StaticResource I.Download}" ToolTip="Download this song" AutomationProperties.Name="Download this song"
+                        Command="{Binding DataContext.DownloadResultCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                        CommandParameter="{Binding}" />
+            </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                    <Setter TargetName="ResultTitle" Property="Foreground" Value="{StaticResource Accent}" />
+                    <Setter TargetName="ResultDownload" Property="Foreground" Value="{StaticResource Accent}" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- Slim progress track: determinate fill for downloads, a moving sweep while searching -->
+        <Style x:Key="DownloadProgress" TargetType="{x:Type ProgressBar}">
+            <Setter Property="Height" Value="6" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type ProgressBar}">
+                        <Grid ClipToBounds="True">
+                            <Border x:Name="PART_Track" Background="{StaticResource BgActive}" CornerRadius="3" />
+                            <Border x:Name="PART_Indicator" HorizontalAlignment="Left" Background="{StaticResource Accent}" CornerRadius="3" />
+                            <Border x:Name="Sweep" CornerRadius="3" Opacity="0">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                        <GradientStop x:Name="SweepHead" Color="{StaticResource AccentColor}" Offset="0" />
+                                        <GradientStop x:Name="SweepTail" Color="#00E6A23C" Offset="0.2" />
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsIndeterminate" Value="True">
+                                <Setter TargetName="PART_Indicator" Property="Visibility" Value="Collapsed" />
+                                <Setter TargetName="Sweep" Property="Opacity" Value="1" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="SweepHead" Storyboard.TargetProperty="Offset"
+                                                             From="-0.2" To="1.0" Duration="0:0:1.4" RepeatBehavior="Forever" />
+                                            <DoubleAnimation Storyboard.TargetName="SweepTail" Storyboard.TargetProperty="Offset"
+                                                             From="0" To="1.2" Duration="0:0:1.4" RepeatBehavior="Forever" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer x:Name="DownloadScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="28,6,28,36" MaxWidth="860" HorizontalAlignment="Left">
+
+            <!-- Header -->
+            <TextBlock Text="Download music" Style="{StaticResource PageTitle}" FontSize="32" />
+            <TextBlock Text="Search YouTube, or paste a link from YouTube Music, SoundCloud or any other site yt-dlp supports. The audio is saved as a file in a folder on this computer and nothing is streamed or played from the network. Only download music you have the right to keep."
+                       Style="{StaticResource Caption}" FontSize="13" TextWrapping="Wrap" LineHeight="20" MaxWidth="640" HorizontalAlignment="Left" Margin="0,8,0,0" />
+
+            <!-- yt-dlp missing notice -->
+            <Border Style="{StaticResource Card}" Padding="18,16" Margin="0,22,0,0"
+                    Visibility="{Binding ShowYtDlpMissing, Converter={StaticResource BoolToVis}}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Width="40" Height="40" CornerRadius="11" Background="{StaticResource AccentSoft}" VerticalAlignment="Top">
+                        <c:Icon Data="{StaticResource I.Warning}" Width="19" Height="19" Foreground="{StaticResource Accent}"
+                                HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="14,0,0,0">
+                        <TextBlock Text="yt-dlp wasn't found" FontSize="14" Foreground="{StaticResource TextPrimary}" />
+                        <TextBlock Text="Downloads run through yt-dlp, a separate free tool that normally ships next to Needle.exe. If this copy is missing it, download the single yt-dlp.exe file (about 24 MB) from github.com/yt-dlp/yt-dlp — no installers or extra tools needed — and place it next to Needle.exe, or in %LocalAppData%\Needle\tools. Needle never downloads anything by itself."
+                                   Style="{StaticResource Caption}" FontSize="12.5" TextWrapping="Wrap" LineHeight="19" MaxWidth="660" Margin="0,4,0,0" HorizontalAlignment="Left" />
+                    </StackPanel>
+                </Grid>
             </Border>
 
-            <Border Style="{StaticResource Card}" Padding="18,16" Margin="0,16,0,0">
+            <!-- Search, results, save location and actions -->
+            <Border Style="{StaticResource Card}" Padding="20" Margin="0,22,0,0">
                 <StackPanel>
+
+                    <!-- Search row -->
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <Border Background="{StaticResource BgBase}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" CornerRadius="8" Padding="10,4" Margin="0,0,10,0">
-                            <TextBox x:Name="DownloadSearchBox" Text="{Binding DownloadQuery, UpdateSourceTrigger=PropertyChanged}"
-                                     Style="{StaticResource SearchTextBox}" FontSize="14" KeyDown="DownloadSearchBox_KeyDown" />
+                        <Border Style="{StaticResource SearchPill}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <c:Icon Data="{StaticResource I.Search}" Width="17" Height="17" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" />
+                                <Grid Grid.Column="1" Margin="10,0,0,0">
+                                    <TextBox x:Name="DownloadSearchBox" Text="{Binding DownloadQuery, UpdateSourceTrigger=PropertyChanged}"
+                                             Style="{StaticResource SearchTextBox}" FontSize="14" KeyDown="DownloadSearchBox_KeyDown"
+                                             FocusVisualStyle="{x:Null}"
+                                             AutomationProperties.Name="Search for a song or paste a link" />
+                                    <TextBlock Text="Song, artist, or a link" FontSize="14" Foreground="{StaticResource TextTertiary}"
+                                               VerticalAlignment="Center" IsHitTestVisible="False">
+                                        <TextBlock.Style>
+                                            <Style TargetType="{x:Type TextBlock}">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding DownloadQuery}" Value="">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
+                                <Button Grid.Column="2" Style="{StaticResource IconButton}" Width="28" Height="28" Padding="0"
+                                        Tag="{StaticResource I.Close}" ToolTip="Clear" AutomationProperties.Name="Clear"
+                                        Focusable="False" Click="ClearSearch_Click"
+                                        Visibility="{Binding DownloadQuery, Converter={StaticResource NullToVis}}" />
+                            </Grid>
                         </Border>
-                        <Button Grid.Column="1" Content="{Binding SearchButtonText}" Style="{StaticResource PrimaryButton}"
-                                Command="{Binding SearchDownloadsCommand}" MinWidth="110" />
+                        <Button Grid.Column="1" Content="{Binding SearchButtonText}" Command="{Binding SearchDownloadsCommand}"
+                                Height="44" MinWidth="122" Margin="10,0,0,0">
+                            <Button.Style>
+                                <Style TargetType="{x:Type Button}" BasedOn="{StaticResource PrimaryButton}">
+                                    <Setter Property="Tag" Value="{StaticResource I.Search}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SearchButtonText}" Value="Download link">
+                                            <Setter Property="Tag" Value="{StaticResource I.Download}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
                     </Grid>
                     <TextBlock Text="Paste a link and press Download link to save it directly, or type a song and artist to search."
-                               Style="{StaticResource SettingDescription}" Margin="2,8,0,0" />
+                               Style="{StaticResource Caption}" FontSize="12" Margin="2,9,0,0" />
 
-                    <ListBox ItemsSource="{Binding DownloadResults}" SelectedItem="{Binding SelectedDownloadResult}"
-                             MaxHeight="300" Margin="0,14,0,0" Background="{StaticResource BgBase}"
-                             BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" Padding="4"
-                             Visibility="{Binding DownloadResults.Count, Converter={StaticResource CountToVis}}">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel Margin="6,4">
-                                    <TextBlock Text="{Binding Title}" Style="{StaticResource SettingTitle}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding Subtitle}" Style="{StaticResource SettingDescription}" Margin="0,2,0,0" />
-                                </StackPanel>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
+                    <!-- Results -->
+                    <StackPanel Visibility="{Binding DownloadResults.Count, Converter={StaticResource CountToVis}}">
+                        <Grid Margin="0,20,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="RESULTS" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding DownloadResults.Count, Converter={StaticResource CountText}, ConverterParameter=result}"
+                                       FontSize="11.5" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" />
+                        </Grid>
+                        <ListBox x:Name="DownloadResultsList" ItemsSource="{Binding DownloadResults}" SelectedItem="{Binding SelectedDownloadResult}"
+                                 ItemTemplate="{StaticResource DownloadResultTemplate}" ItemContainerStyle="{StaticResource DownloadResultItem}"
+                                 MaxHeight="296" Background="Transparent" BorderThickness="0" Padding="0"
+                                 MouseDoubleClick="DownloadResults_MouseDoubleClick" KeyDown="DownloadResults_KeyDown" />
+                    </StackPanel>
 
+                    <!-- Divider -->
+                    <Border Height="1" Background="{StaticResource BorderHairline}" Margin="0,18,0,0" SnapsToDevicePixels="True" />
+
+                    <!-- Save location -->
                     <Grid Margin="0,16,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="SAVE TO" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" />
-                        <TextBlock Grid.Column="1" Text="{Binding DownloadFolder}" Style="{StaticResource SettingDescription}"
-                                   Margin="14,0,10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding DownloadFolder}" />
-                        <Button Grid.Column="2" Content="Choose folder" Style="{StaticResource SecondaryButton}"
-                                Command="{Binding ChooseDownloadFolderCommand}" />
+                        <Border Width="38" Height="38" CornerRadius="10" Background="{StaticResource BgBase}"
+                                BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" VerticalAlignment="Center">
+                            <c:Icon Data="{StaticResource I.Folder}" Width="17" Height="17" Foreground="{StaticResource Accent}"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="13,0,12,0" VerticalAlignment="Center">
+                            <TextBlock Text="SAVE TO" Style="{StaticResource Eyebrow}" />
+                            <TextBlock Text="{Binding DownloadFolder}" FontSize="13" Foreground="{StaticResource TextPrimary}"
+                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding DownloadFolder}" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <Button Grid.Column="2" Content="Choose folder" Style="{StaticResource SecondaryButton}" Tag="{StaticResource I.FolderOpen}"
+                                Command="{Binding ChooseDownloadFolderCommand}" VerticalAlignment="Center" />
                     </Grid>
-                    <TextBlock Text="Downloads saved inside your music folder are added to the library automatically. Audio is saved in its best available M4A or MP3 form, without re-encoding."
-                               Style="{StaticResource SettingDescription}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                    <StackPanel Orientation="Horizontal" Margin="51,9,0,0">
+                        <c:Icon Data="{StaticResource I.Check}" Width="13" Height="13" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,1,7,0"
+                                Visibility="{Binding IsDownloadFolderInLibrary, Converter={StaticResource BoolToVis}}" />
+                        <c:Icon Data="{StaticResource I.Info}" Width="13" Height="13" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" Margin="0,1,7,0"
+                                Visibility="{Binding IsDownloadFolderInLibrary, Converter={StaticResource BoolToVis}, ConverterParameter=invert}" />
+                        <TextBlock FontSize="12" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" LineHeight="17" MaxWidth="560">
+                            <TextBlock.Style>
+                                <Style TargetType="{x:Type TextBlock}">
+                                    <Setter Property="Text" Value="This folder is outside your music folder, so downloads are saved here but won't appear in your library." />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsDownloadFolderInLibrary}" Value="True">
+                                            <Setter Property="Text" Value="This folder is inside your music folder — finished downloads join your library automatically." />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
 
-                    <ProgressBar Height="6" Minimum="0" Maximum="100" Margin="0,16,0,0"
-                                 Value="{Binding DownloadProgressPercent, Mode=OneWay}"
-                                 Visibility="{Binding IsDownloadBusy, Converter={StaticResource BoolToVis}}" />
-                    <TextBlock Text="{Binding DownloadStatusText}" Style="{StaticResource SettingDescription}" TextWrapping="Wrap" Margin="0,10,0,0" />
+                    <!-- Searching -->
+                    <StackPanel Margin="0,18,0,0" Visibility="{Binding IsSearchingDownloads, Converter={StaticResource BoolToVis}}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="SEARCHING" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="This can take a few seconds" FontSize="12" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" />
+                        </Grid>
+                        <ProgressBar Style="{StaticResource DownloadProgress}" IsIndeterminate="True" Margin="0,8,0,0" />
+                    </StackPanel>
 
-                    <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
-                        <Button Content="Download selected" Style="{StaticResource PrimaryButton}" Command="{Binding DownloadSelectedCommand}" />
+                    <!-- Downloading -->
+                    <StackPanel Margin="0,18,0,0" Visibility="{Binding IsDownloadBusy, Converter={StaticResource BoolToVis}}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="DOWNLOADING" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding DownloadProgressPercent, StringFormat={}{0:0}%}"
+                                       FontSize="12" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" />
+                        </Grid>
+                        <ProgressBar Style="{StaticResource DownloadProgress}" Minimum="0" Maximum="100" Margin="0,8,0,0"
+                                     Value="{Binding DownloadProgressPercent, Mode=OneWay}" />
+                    </StackPanel>
+
+                    <!-- Status line -->
+                    <Grid Margin="0,16,0,0" Visibility="{Binding DownloadStatusText, Converter={StaticResource NullToVis}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <c:Icon Data="{StaticResource I.Info}" Width="14" Height="14" Foreground="{StaticResource TextTertiary}"
+                                VerticalAlignment="Top" Margin="0,2,8,0" />
+                        <TextBlock Grid.Column="1" Text="{Binding DownloadStatusText}" FontSize="12.5" Foreground="{StaticResource TextSecondary}"
+                                   TextWrapping="Wrap" LineHeight="18" />
+                    </Grid>
+
+                    <!-- Actions -->
+                    <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
+                        <Button Content="Download selected" Style="{StaticResource PrimaryButton}" Tag="{StaticResource I.Download}"
+                                Command="{Binding DownloadSelectedCommand}" MinWidth="164" />
                         <Button Content="Cancel" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0"
                                 Command="{Binding CancelDownloadCommand}"
-                                Visibility="{Binding IsDownloadBusy, Converter={StaticResource BoolToVis}}" />
+                                Visibility="{Binding IsDownloadWorking, Converter={StaticResource BoolToVis}}" />
                     </StackPanel>
                 </StackPanel>
             </Border>
