@@ -74,6 +74,14 @@ namespace Needle.Views.Pages
         private bool _pageMenuOpenAtPress;
         private bool _pageMenuMousePressed;
 
+        private void EditList_Click(object sender, RoutedEventArgs e)
+        {
+            var selected = SelectedTracks();
+            var target = selected.Count > 0 ? selected : TrackList.Items.Cast<Track>().ToList();
+            if (target.Count > 0)
+                Vm.EditTracks(target);
+        }
+
         private void PageMoreButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
             _pageMenuOpenAtPress = _pageMenu?.IsOpen == true;
@@ -95,7 +103,8 @@ namespace Needle.Views.Pages
                 ? AppMenus.PlaylistMenu(Vm, playlist!, Window.GetWindow(this))
                 : AppMenus.PageMenu(Vm, Vm.IsAlbumPage ? Vm.SelectedAlbum?.Tracks
                     : Vm.IsArtistPage ? Vm.SelectedArtist?.Tracks
-                    : Vm.SelectedFolder?.Tracks, PageMoreButton);
+                    : Vm.IsFolderPage ? Vm.SelectedFolder?.Tracks
+                    : TrackList.Items.Cast<Track>().ToList(), PageMoreButton, SelectedTracks());
 
             menu.PlacementTarget = PageMoreButton;
             _pageMenu = menu;

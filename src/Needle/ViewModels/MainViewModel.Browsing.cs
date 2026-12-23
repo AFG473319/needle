@@ -413,7 +413,7 @@ namespace Needle.ViewModels
             ShowWelcome = browsing && !HasMusicFolder;
             ShowLibraryEmpty = browsing && HasMusicFolder && IsLibraryEmpty && !IsScanning;
             ShowSearchTools = !ShowWelcome && !ShowLibraryEmpty && !nowPlaying && !ShowSettings && !ShowDownload && !ShowWrapped;
-            ShowPageMore = IsAlbumPage || IsArtistPage || IsFolderPage || IsPlaylistPage;
+            ShowPageMore = IsLibraryPage || IsFavoritesPage || IsAlbumPage || IsArtistPage || IsFolderPage || IsPlaylistPage;
 
             (EmptyListTitle, EmptyListMessage) = IsSearching
                 ? ("No matches", "Try another title, artist or album, or clear the search to go back.")

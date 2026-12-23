@@ -118,15 +118,15 @@
                     </Border>
                     <Border Background="{StaticResource BgBase}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" CornerRadius="10" Padding="16,14" Margin="6,0,0,0">
                         <StackPanel>
-                            <TextBlock Text="FILES STAY AS THEY ARE" Style="{StaticResource Eyebrow}" />
-                            <TextBlock Style="{StaticResource Caption}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0" Text="Only the library changes. Needle never writes to your audio files here." />
+                            <TextBlock Text="YOU CHOOSE WHERE IT GOES" Style="{StaticResource Eyebrow}" />
+                            <TextBlock Style="{StaticResource Caption}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0" Text="On the review screen, tick “Also write…” to update the original audio files, or leave it unticked to update only the library." />
                         </StackPanel>
                     </Border>
                 </UniformGrid>
             </StackPanel>
 
             <Grid Grid.Row="1">
-                <TextBlock Text="This is the only time Needle uses the internet." Style="{StaticResource Caption}" FontSize="12.5" VerticalAlignment="Center" />
+                <TextBlock Text="Online lookups only run when you start them." Style="{StaticResource Caption}" FontSize="12.5" VerticalAlignment="Center" />
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button Content="Cancel" Style="{StaticResource SecondaryButton}" Click="Cancel_Click" Margin="0,0,8,0" />
                     <Button Content="Start the lookup" Style="{StaticResource PrimaryButton}" Click="Start_Click" />
@@ -210,6 +210,8 @@
 
             <Grid Grid.Row="3" Margin="0,14,0,0">
                 <StackPanel VerticalAlignment="Center">
+                    <CheckBox x:Name="WriteFilesBox" Content="Also write album info and covers to the original audio files"
+                              FontSize="12.5" IsChecked="True" Margin="0,0,0,4" ToolTip="Writes tag fields only — audio data is never altered. Currently playing files stay in the library only." />
                     <TextBlock x:Name="SummaryText" Style="{StaticResource Caption}" FontSize="13" />
                     <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                         <Button x:Name="TickPossibleButton" Content="Tick possible matches" Style="{StaticResource LinkButton}" FontSize="13" Click="TickPossible_Click" />

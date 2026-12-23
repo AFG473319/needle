@@ -449,6 +449,8 @@ namespace Needle.Views
         /// <summary>Raised on Apply while the window is still open, so the caller can save before it closes.</summary>
         public event EventHandler? ApplyRequested;
 
+        public bool WriteToFiles => WriteFilesBox.IsChecked == true;
+
         private void Apply_Click(object sender, RoutedEventArgs e)
         {
             try { ApplyRequested?.Invoke(this, EventArgs.Empty); } catch { }

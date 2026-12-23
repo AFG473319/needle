@@ -375,6 +375,22 @@
                                         </Grid>
                                     </StackPanel>
                                 </Border>
+
+                                <Border Style="{StaticResource RowDivider}" />
+
+                                <Grid Style="{StaticResource SettingRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,20,0">
+                                        <TextBlock Text="Write library info to audio files" Style="{StaticResource SettingTitle}" />
+                                        <TextBlock Text="Copies the tags and cover art Needle shows into the original files for the whole library at once. Audio is never altered."
+                                                   Style="{StaticResource RowDescription}" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="Write to files…" Tag="{StaticResource I.Tag}"
+                                            Style="{StaticResource SecondaryButton}" Command="{Binding ApplyLibraryToFilesCommand}" VerticalAlignment="Center" />
+                                </Grid>
                             </StackPanel>
                         </Border>
 

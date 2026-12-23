@@ -10,7 +10,7 @@ namespace Needle.Checks
 {
     // Fast, dependency-free checks for the pure services and the SQLite layer.
     // Runs against a throwaway database in a temp folder; never touches the real library.
-    internal static class Program
+    internal static partial class Program
     {
         private static int _failures;
 
@@ -31,6 +31,8 @@ namespace Needle.Checks
                 CleanerChecks();
                 LoudnessChecks(tempRoot);
                 DownloadChecks();
+                DownloadThumbnailChecks();
+                FileEditorChecks(tempRoot);
                 RegressionChecks(tempRoot);
                 SleepTimerChecks();
             }

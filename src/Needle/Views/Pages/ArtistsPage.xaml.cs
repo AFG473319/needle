@@ -22,6 +22,15 @@ namespace Needle.Views.Pages
                 return;
             var vm = (MainViewModel)DataContext;
             var menu = new ContextMenu { PlacementTarget = source };
+            if (artist.Tracks.Count > 0)
+            {
+                menu.Items.Add(AppMenus.Item($"Play {artist.Artist}", "I.Play", () => vm.PlayTracks(artist.Tracks, artist.Tracks[0])));
+                menu.Items.Add(AppMenus.Item("Add to queue", "I.AddToQueue", () => vm.AddTracksToQueue(artist.Tracks)));
+            }
+            menu.Items.Add(new Separator());
+            if (artist.Tracks.Count > 0)
+                menu.Items.Add(AppMenus.Item($"Edit {artist.Tracks.Count} tracks' tags, cover & files…", "I.Edit", () => vm.EditTracks(artist.Tracks)));
+            menu.Items.Add(new Separator());
             menu.Items.Add(AppMenus.Item("Choose image…", "I.Image", () => vm.ChooseArtistImageCommand.Execute(artist)));
             if (artist.HasImage)
                 menu.Items.Add(AppMenus.Item("Reset image", "I.Undo", () => vm.ResetArtistImageCommand.Execute(artist)));

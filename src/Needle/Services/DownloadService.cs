@@ -3,21 +3,41 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using Needle.ViewModels;
+using ImageSource = System.Windows.Media.ImageSource;
 
 namespace Needle.Services
 {
     /// <summary>One search result offered on the download page, as reported by yt-dlp.</summary>
-    public sealed class DownloadResultItem
+    public sealed class DownloadResultItem : ObservableObject
     {
+        private ImageSource? _thumbnail;
+
         public string Title { get; set; } = string.Empty;
         public string Artist { get; set; } = string.Empty;
         public string Url { get; set; } = string.Empty;
         public string Id { get; set; } = string.Empty;
         public double DurationSeconds { get; set; }
+        public string ThumbnailUrl { get; set; } = string.Empty;
+
+        /// <summary>Decoded thumbnail for the result row, filled in after the explicit search.</summary>
+        public ImageSource? Thumbnail
+        {
+            get => _thumbnail;
+            set
+            {
+                if (SetProperty(ref _thumbnail, value))
+                    OnPropertyChanged(nameof(HasThumbnail));
+            }
+        }
+
+        public bool HasThumbnail => Thumbnail != null;
 
         public string DurationText => FormatDuration(DurationSeconds);
         public string Subtitle => string.IsNullOrWhiteSpace(Artist)
@@ -270,7 +290,8 @@ namespace Needle.Services
                         Artist = artist,
                         Url = url,
                         Id = id,
-                        DurationSeconds = duration
+                        DurationSeconds = duration,
+                        ThumbnailUrl = ExtractThumbnailUrl(entry, id)
                     });
                 }
             }
@@ -515,6 +536,175 @@ namespace Needle.Services
             catch
             {
                 return savedFile;
+            }
+        }
+
+        private static readonly Regex YouTubeVideoId = new(@"^[A-Za-z0-9_-]{11}$", RegexOptions.Compiled);
+
+        /// <summary>Picks a thumbnail URL from yt-dlp's flat-playlist JSON. Falls back to the
+        /// standard YouTube thumbnail address when the video id is known and thumbnails are omitted.</summary>
+        public static string ExtractThumbnailUrl(JsonElement entry, string id)
+        {
+            var direct = GetString(entry, "thumbnail");
+            var bestFromList = string.Empty;
+            var bestWidth = double.MaxValue;
+            if (entry.ValueKind == JsonValueKind.Object
+                && entry.TryGetProperty("thumbnails", out var thumbs)
+                && thumbs.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var t in thumbs.EnumerateArray())
+                {
+                    var url = GetString(t, "url");
+                    if (!IsHttpUrl(url, out var cleanUrl))
+                        continue;
+                    var width = GetDouble(t, "width");
+                    // Prefer the smallest frame that is at least 320px wide (crisp on a 2x display),
+                    // or the widest offered when everything is smaller.
+                    if (width >= 320)
+                    {
+                        if (width < bestWidth)
+                        {
+                            bestWidth = width;
+                            bestFromList = cleanUrl;
+                        }
+                    }
+                    else if (bestFromList.Length == 0)
+                    {
+                        bestFromList = cleanUrl;
+                    }
+                }
+            }
+
+            if (YouTubeVideoId.IsMatch(id ?? string.Empty))
+            {
+                // i.ytimg.com's canonical hqdefault is stable and avoids signed/query expiry URLs.
+                return $"https://i.ytimg.com/vi/{id}/hqdefault.jpg";
+            }
+
+            if (bestFromList.Length > 0)
+                return bestFromList;
+            return IsHttpUrl(direct, out var directUrl) ? directUrl : string.Empty;
+        }
+
+        /// <summary>Pulls a YouTube video id out of a watch, share or Shorts link (pure, no network).</summary>
+        public static bool TryGetYouTubeVideoId(string? url, out string videoId)
+        {
+            videoId = string.Empty;
+            if (!IsHttpUrl(url, out var cleanUrl) || !Uri.TryCreate(cleanUrl, UriKind.Absolute, out var uri))
+                return false;
+
+            var host = uri.Host.ToLowerInvariant();
+            if (host is "youtu.be" or "www.youtu.be")
+            {
+                var candidate = uri.AbsolutePath.Trim('/').Split('/')[0];
+                if (YouTubeVideoId.IsMatch(candidate))
+                {
+                    videoId = candidate;
+                    return true;
+                }
+                return false;
+            }
+
+            if (host.Contains("youtube.com", StringComparison.Ordinal))
+            {
+                var query = uri.Query.TrimStart('?');
+                foreach (var part in query.Split('&'))
+                {
+                    if (!part.StartsWith("v=", StringComparison.Ordinal))
+                        continue;
+                    var candidate = Uri.UnescapeDataString(part[2..]);
+                    if (YouTubeVideoId.IsMatch(candidate))
+                    {
+                        videoId = candidate;
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        public static string YouTubeThumbnailUrlForId(string videoId)
+            => YouTubeVideoId.IsMatch(videoId ?? string.Empty)
+                ? $"https://i.ytimg.com/vi/{videoId}/hqdefault.jpg"
+                : string.Empty;
+
+        /// <summary>Loads a search-result thumbnail into the local cache. Only ever called after
+        /// the user explicitly ran a search (or download) on the Download page; cached files are
+        /// served from disk with zero network calls. Returns null on failure without throwing.</summary>
+        public static async Task<string?> FetchThumbnailAsync(
+            string? thumbnailUrl,
+            string cacheDirectory,
+            string? proxyAddress,
+            CancellationToken cancellationToken = default)
+        {
+            if (!IsHttpUrl(thumbnailUrl, out var url) || string.IsNullOrWhiteSpace(cacheDirectory))
+                return null;
+
+            try
+            {
+                Directory.CreateDirectory(cacheDirectory);
+                var key = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(url)))[..20].ToLowerInvariant();
+                foreach (var ext in new[] { ".jpg", ".png", ".webp", ".gif" })
+                {
+                    var cached = Path.Combine(cacheDirectory, key + ext);
+                    if (File.Exists(cached) && new FileInfo(cached).Length > 0)
+                        return cached;
+                }
+
+                var handler = new SocketsHttpHandler();
+                var proxy = OnlineMetadataService.MakeProxy(proxyAddress);
+                if (proxy != null)
+                    handler.Proxy = proxy;
+                using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(12) };
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("Needle/1.0 (offline Windows music player)");
+
+                using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode)
+                    return null;
+                var mediaType = response.Content.Headers.ContentType?.MediaType ?? string.Empty;
+                if (!mediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+                    return null;
+                const long maxBytes = 8L * 1024 * 1024;
+                if (response.Content.Headers.ContentLength is long declared && declared > maxBytes)
+                    return null;
+
+                await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+                using var memory = new MemoryStream();
+                var buffer = new byte[32768];
+                int read;
+                while ((read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+                {
+                    if (memory.Length + read > maxBytes)
+                        return null;
+                    memory.Write(buffer, 0, read);
+                }
+                var bytes = memory.ToArray();
+                var extension = OnlineMetadataService.DetectImageExtension(bytes);
+                if (extension == null)
+                    return null;
+
+                var target = Path.Combine(cacheDirectory, key + extension);
+                var temp = target + ".tmp-" + Guid.NewGuid().ToString("N");
+                try
+                {
+                    await File.WriteAllBytesAsync(temp, bytes, cancellationToken).ConfigureAwait(false);
+                    File.Move(temp, target, overwrite: true);
+                }
+                catch
+                {
+                    try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+                    throw;
+                }
+                return target;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                // Offline, blocked or timed out: the row keeps its note placeholder.
+                return null;
             }
         }
 

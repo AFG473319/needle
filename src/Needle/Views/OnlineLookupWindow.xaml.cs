@@ -27,6 +27,7 @@ namespace Needle.Views
     {
         public OnlineRelease? Confirmed { get; private set; }
         public string? ConfirmedTrackTitle { get; private set; }
+        public int ConfirmedTrackNumber { get; private set; }
         public Dictionary<int, string> TrackTitles { get; } = new();
         public string? CoverPath { get; private set; }
 
@@ -372,8 +373,12 @@ namespace Needle.Views
 
             var chosenTrack = TrackList.SelectedItem as LookupTrackRow;
             ConfirmedTrackTitle = chosenTrack?.Title;
+            ConfirmedTrackNumber = chosenTrack?.Number ?? 0;
             if (ConfirmedTrackTitle == null && release.TrackNumber > 0 && TrackTitles.TryGetValue(release.TrackNumber, out var numbered))
+            {
                 ConfirmedTrackTitle = numbered;
+                ConfirmedTrackNumber = release.TrackNumber;
+            }
 
             if (!_wantCover)
             {

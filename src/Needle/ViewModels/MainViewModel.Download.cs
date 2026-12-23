@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows;
 using Microsoft.Win32;
 using Needle.Models;
 using Needle.Services;
@@ -17,6 +18,7 @@ namespace Needle.ViewModels
     public sealed partial class MainViewModel
     {
         private CancellationTokenSource? _downloadStop;
+        private CancellationTokenSource? _downloadThumbsStop;
         private string _downloadQuery = string.Empty;
         private DownloadResultItem? _selectedDownloadResult;
         private bool _isDownloadBusy;
@@ -203,6 +205,10 @@ namespace Needle.ViewModels
             }
 
             var stop = BeginDownloadOperation(searching: true);
+            _downloadThumbsStop?.Cancel();
+            _downloadThumbsStop?.Dispose();
+            _downloadThumbsStop = new CancellationTokenSource();
+            var thumbToken = _downloadThumbsStop.Token;
             DownloadResults.Clear();
             SelectedDownloadResult = null;
             DownloadProgressPercent = 0;
@@ -216,6 +222,10 @@ namespace Needle.ViewModels
                 DownloadStatusText = results.Count == 0
                     ? "No results for that search. Try the song and artist, or paste a link."
                     : $"{results.Count} result{(results.Count == 1 ? "" : "s")} — pick one and press Download.";
+
+                // Thumbnails belong to this explicit Download-page search; they load from a
+                // local cache when already fetched and never block the results list.
+                _ = LoadDownloadThumbnailsAsync(results, _settings.ProxyAddress, thumbToken);
             }
             catch (OperationCanceledException)
             {
@@ -268,7 +278,10 @@ namespace Needle.ViewModels
                 var status = new Progress<string>(text => DownloadStatusText = text);
                 savedFile = await service.DownloadAsync(url, folder, _settings.ProxyAddress, stop.Token, progress, status);
                 if (savedFile != null)
+                {
                     savedFile = DownloadService.GiveCleanFileName(savedFile, candidate?.Artist, candidate?.Title);
+                    await WriteDownloadedFileTagsAsync(savedFile, url, candidate);
+                }
             }
             catch (OperationCanceledException)
             {
@@ -310,16 +323,93 @@ namespace Needle.ViewModels
             StatusMessage = DownloadStatusText;
         }
 
-        /// <summary>yt-dlp audio often carries no clean tags (or a raw video title), so the library
-        /// gets clean title/artist overrides in SQLite while the audio file itself is left untouched.
-        /// Pasted-link downloads without a search item derive them from the cleaned title/filename.</summary>
-        private void ApplyDownloadedTags(string savedFile, DownloadResultItem? candidate)
-        {
-            var track = _allTracks.FirstOrDefault(t =>
-                t.FilePath.Equals(savedFile, StringComparison.OrdinalIgnoreCase));
-            if (track == null)
-                return;
+        private string SearchThumbCacheDirectory => Path.Combine(_db.ArtworkCacheDirectory, "search-thumbs");
 
+        private async Task LoadDownloadThumbnailsAsync(IReadOnlyList<DownloadResultItem> items, string? proxy, CancellationToken token)
+        {
+            try
+            {
+                using var gate = new SemaphoreSlim(4, 4);
+                var tasks = items.Where(i => !string.IsNullOrEmpty(i.ThumbnailUrl)).Select(async item =>
+                {
+                    try
+                    {
+                        await gate.WaitAsync(token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) { return; }
+                    try
+                    {
+                        var path = await DownloadService.FetchThumbnailAsync(item.ThumbnailUrl, SearchThumbCacheDirectory, proxy, token).ConfigureAwait(false);
+                        if (path == null || token.IsCancellationRequested)
+                            return;
+                        var image = _artwork.LoadImage(path, 144);
+                        if (image == null || token.IsCancellationRequested)
+                            return;
+                        Application.Current?.Dispatcher.Invoke(() =>
+                        {
+                            if (!token.IsCancellationRequested && DownloadResults.Contains(item))
+                                item.Thumbnail = image;
+                        });
+                    }
+                    catch { }
+                    finally
+                    {
+                        gate.Release();
+                    }
+                }).ToList();
+                await Task.WhenAll(tasks).ConfigureAwait(false);
+            }
+            catch { }
+        }
+
+        /// <summary>Writes clean title/artist tags and the thumbnail cover straight into a freshly
+        /// downloaded audio file so it is tagged everywhere (other players, folder properties and
+        /// Needle after a rescan), not just in Needle's override table. Non-fatal on failure.</summary>
+        private async Task WriteDownloadedFileTagsAsync(string savedFile, string url, DownloadResultItem? candidate)
+        {
+            try
+            {
+                string? scannedTitle = null, scannedArtist = null;
+                if (candidate == null)
+                {
+                    // Pasted-link downloads have no search item: read whatever tags yt-dlp left.
+                    await Task.Run(() =>
+                    {
+                        try
+                        {
+                            using var tagFile = TagLib.File.Create(savedFile);
+                            scannedTitle = tagFile.Tag.Title;
+                            scannedArtist = tagFile.Tag.FirstPerformer;
+                        }
+                        catch { }
+                    }).ConfigureAwait(false);
+                }
+                var (cleanTitle, cleanArtist) = ComputeCleanDownloadTags(savedFile, candidate, scannedTitle, scannedArtist);
+                var thumbUrl = candidate?.ThumbnailUrl ?? string.Empty;
+                if (thumbUrl.Length == 0 && DownloadService.TryGetYouTubeVideoId(url, out var videoId))
+                    thumbUrl = DownloadService.YouTubeThumbnailUrlForId(videoId);
+
+                string? thumbPath = null;
+                if (thumbUrl.Length > 0)
+                    thumbPath = await DownloadService.FetchThumbnailAsync(thumbUrl, SearchThumbCacheDirectory, _settings.ProxyAddress).ConfigureAwait(false);
+
+                var coverBytes = thumbPath != null
+                    ? await Task.Run(() => TrackFileEditorService.PrepareCoverJpeg(thumbPath)).ConfigureAwait(false)
+                    : null;
+                var titleToWrite = cleanTitle.Length > 0 ? cleanTitle : null;
+                var artistToWrite = cleanArtist.Length > 0 && !MetadataCleanerService.IsUnknownArtist(cleanArtist) ? cleanArtist : null;
+                if (titleToWrite == null && artistToWrite == null && coverBytes == null)
+                    return;
+
+                await Task.Run(() => TrackFileEditorService.WriteTags(
+                    savedFile,
+                    new TrackFileEditorService.TagEdit(titleToWrite, artistToWrite, null, null, coverBytes, RemoveCover: false))).ConfigureAwait(false);
+            }
+            catch { }
+        }
+
+        private static (string Title, string Artist) ComputeCleanDownloadTags(string savedFile, DownloadResultItem? candidate, string? scannedTitle = null, string? scannedArtist = null)
+        {
             string cleanTitle;
             string cleanArtist;
             if (candidate != null)
@@ -329,18 +419,28 @@ namespace Needle.ViewModels
             }
             else
             {
-                var fromTag = MetadataCleanerService.CleanArtistAndTitle(track.Title, track.Artist);
+                var fromTag = MetadataCleanerService.CleanArtistAndTitle(scannedTitle ?? string.Empty, scannedArtist ?? string.Empty);
                 if (MetadataCleanerService.IsUnknownArtist(fromTag.Artist) || fromTag.Title.Length == 0)
-                {
-                    fromTag = MetadataCleanerService.CleanArtistAndTitle(
-                        Path.GetFileNameWithoutExtension(savedFile), fromTag.Artist);
-                }
+                    fromTag = MetadataCleanerService.CleanArtistAndTitle(Path.GetFileNameWithoutExtension(savedFile), fromTag.Artist);
                 cleanTitle = fromTag.Title;
                 cleanArtist = MetadataCleanerService.IsUnknownArtist(fromTag.Artist) ? string.Empty : fromTag.Artist;
             }
 
             if (cleanTitle.Length == 0)
                 cleanTitle = MetadataCleanerService.StripVideoAndNoise(Path.GetFileNameWithoutExtension(savedFile));
+            return (cleanTitle, cleanArtist);
+        }
+
+        /// <summary>yt-dlp audio sometimes still leaves a raw title in tags; keep the library's
+        /// display clean with SQLite overrides too, alongside the tags written to the file.</summary>
+        private void ApplyDownloadedTags(string savedFile, DownloadResultItem? candidate)
+        {
+            var track = _allTracks.FirstOrDefault(t =>
+                t.FilePath.Equals(savedFile, StringComparison.OrdinalIgnoreCase));
+            if (track == null)
+                return;
+
+            var (cleanTitle, cleanArtist) = ComputeCleanDownloadTags(savedFile, candidate, track.Title, track.Artist);
 
             _overrides.TryGetValue(track.FilePath, out var existing);
             var title = existing?.Title ?? (cleanTitle.Length > 0 ? cleanTitle : null);

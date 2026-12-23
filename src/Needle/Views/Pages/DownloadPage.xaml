@@ -29,7 +29,7 @@
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Padding" Value="10,0" />
             <Setter Property="Margin" Value="0,2" />
-            <Setter Property="MinHeight" Value="54" />
+            <Setter Property="MinHeight" Value="64" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingStyle}" />
             <Setter Property="Template">
@@ -66,7 +66,7 @@
             </Setter>
         </Style>
 
-        <!-- One search result: note tile, title and artist · duration, download button -->
+        <!-- One search result: cover thumbnail (note fallback), title and artist · duration, download button -->
         <DataTemplate x:Key="DownloadResultTemplate">
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -74,9 +74,12 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <Border Width="36" Height="36" CornerRadius="9" Background="{StaticResource BgElevated}" VerticalAlignment="Center">
-                    <c:Icon Data="{StaticResource I.Note}" Width="16" Height="16" Foreground="{StaticResource TextTertiary}"
-                            HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <Border Width="48" Height="48" Style="{StaticResource CoverTile}" CornerRadius="9" VerticalAlignment="Center">
+                    <Grid>
+                        <c:Icon Data="{StaticResource I.Note}" Width="18" Height="18" Foreground="{StaticResource TextTertiary}"
+                                HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                    </Grid>
                 </Border>
                 <StackPanel Grid.Column="1" Margin="12,0,8,0" VerticalAlignment="Center">
                     <TextBlock x:Name="ResultTitle" Text="{Binding Title}" FontSize="13.5" TextTrimming="CharacterEllipsis" />
@@ -238,7 +241,7 @@
                         </Grid>
                         <ListBox x:Name="DownloadResultsList" ItemsSource="{Binding DownloadResults}" SelectedItem="{Binding SelectedDownloadResult}"
                                  ItemTemplate="{StaticResource DownloadResultTemplate}" ItemContainerStyle="{StaticResource DownloadResultItem}"
-                                 MaxHeight="296" Background="Transparent" BorderThickness="0" Padding="0"
+                                 MaxHeight="338" Background="Transparent" BorderThickness="0" Padding="0"
                                  MouseDoubleClick="DownloadResults_MouseDoubleClick" KeyDown="DownloadResults_KeyDown" />
                     </StackPanel>
 

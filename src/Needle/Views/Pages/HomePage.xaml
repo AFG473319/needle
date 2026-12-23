@@ -13,7 +13,7 @@
 
             <StackPanel Margin="0,22,0,0" Visibility="{Binding HasRecentlyPlayed, Converter={StaticResource BoolToVis}}">
                 <TextBlock Text="Jump back in" Style="{StaticResource SectionTitle}" />
-                <ItemsControl Margin="-6,10,-6,0" ItemsSource="{Binding RecentlyPlayed}" ItemTemplate="{StaticResource ShelfItemTemplate}">
+                <ItemsControl Margin="-6,10,-6,0" ItemsSource="{Binding RecentlyPlayed}" ItemTemplate="{StaticResource ShelfItemTemplate}" ContextMenuOpening="Shelf_ContextMenuOpening">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <WrapPanel ItemWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource TileWidth}, ConverterParameter=112;12}" />
@@ -24,7 +24,7 @@
 
             <StackPanel Margin="0,22,0,0" Visibility="{Binding HasRecentlyAdded, Converter={StaticResource BoolToVis}}">
                 <TextBlock Text="Recently added" Style="{StaticResource SectionTitle}" />
-                <ItemsControl Margin="-6,10,-6,0" ItemsSource="{Binding RecentlyAdded}" ItemTemplate="{StaticResource ShelfItemTemplate}">
+                <ItemsControl Margin="-6,10,-6,0" ItemsSource="{Binding RecentlyAdded}" ItemTemplate="{StaticResource ShelfItemTemplate}" ContextMenuOpening="Shelf_ContextMenuOpening">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <WrapPanel ItemWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource TileWidth}, ConverterParameter=112;12}" />

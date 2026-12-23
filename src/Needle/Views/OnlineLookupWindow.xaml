@@ -308,7 +308,7 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock Text="Only library tags and cover art change — audio files stay as they are."
+            <TextBlock Text="Fills the edit form for your review — nothing is saved until you press Save there."
                        Style="{StaticResource Caption}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                 <Button Content="Cancel" Style="{StaticResource SecondaryButton}" Click="Cancel_Click" Margin="0,0,10,0" MinWidth="88" />

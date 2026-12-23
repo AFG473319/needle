@@ -643,13 +643,23 @@ ORDER BY title COLLATE UNICASE ASC;";
                 // merge the group first (as UpsertTracks does), then recase the survivor.
                 MergeCaseDuplicateTracks(conn, tx, newPath);
 
-                long effectiveId;
+                long effectiveId = 0;
                 using (var findId = conn.CreateCommand())
                 {
                     findId.Transaction = tx;
-                    findId.CommandText = "SELECT id FROM tracks WHERE file_path = $path COLLATE UNICASE LIMIT 1;";
-                    findId.Parameters.AddWithValue("$path", newPath);
-                    var foundId = findId.ExecuteScalar();
+                    findId.CommandText = "SELECT id FROM tracks WHERE id = $id LIMIT 1;";
+                    findId.Parameters.AddWithValue("$id", trackId);
+                    var byRowId = findId.ExecuteScalar();
+                    if (byRowId != null)
+                        effectiveId = Convert.ToInt64(byRowId);
+                }
+                if (effectiveId == 0)
+                {
+                    using var findByNew = conn.CreateCommand();
+                    findByNew.Transaction = tx;
+                    findByNew.CommandText = "SELECT id FROM tracks WHERE file_path = $path COLLATE UNICASE LIMIT 1;";
+                    findByNew.Parameters.AddWithValue("$path", newPath);
+                    var foundId = findByNew.ExecuteScalar();
                     if (foundId == null)
                         return;
                     effectiveId = Convert.ToInt64(foundId);
@@ -687,8 +697,9 @@ ORDER BY title COLLATE UNICASE ASC;";
 
                         using var delOverride = conn.CreateCommand();
                         delOverride.Transaction = tx;
-                        delOverride.CommandText = "DELETE FROM track_overrides WHERE track_path = $old COLLATE UNICASE;";
+                        delOverride.CommandText = "DELETE FROM track_overrides WHERE track_path = $old COLLATE UNICASE OR track_path = $newPath COLLATE UNICASE;";
                         delOverride.Parameters.AddWithValue("$old", oldPath);
+                        delOverride.Parameters.AddWithValue("$newPath", newPath);
                         delOverride.ExecuteNonQuery();
 
                         using var insOverride = conn.CreateCommand();
@@ -1988,7 +1999,35 @@ WHERE NOT EXISTS (SELECT 1 FROM track_overrides WHERE track_path = $path COLLATE
             }
         }
 
-        /// <summary>Points tracks at a new cover image (used after an online lookup).</summary>
+        /// <summary>Clears only the chosen override fields after those tags were written into the
+        /// audio file itself, so the file's real tags (now matching the edit) drive the library.
+        /// Removes the override row entirely once all three fields are null.</summary>
+        public void ClearOverrideFields(string trackPath, bool title, bool artist, bool album)
+        {
+            if (!title && !artist && !album)
+                return;
+            lock (_lock)
+            {
+                using var conn = OpenConnection();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = @"UPDATE track_overrides
+SET title = CASE WHEN $t THEN NULL ELSE title END,
+    artist = CASE WHEN $a THEN NULL ELSE artist END,
+    album = CASE WHEN $b THEN NULL ELSE album END
+WHERE track_path = $path COLLATE UNICASE;";
+                cmd.Parameters.AddWithValue("$t", title ? 1 : 0);
+                cmd.Parameters.AddWithValue("$a", artist ? 1 : 0);
+                cmd.Parameters.AddWithValue("$b", album ? 1 : 0);
+                cmd.Parameters.AddWithValue("$path", trackPath ?? string.Empty);
+                cmd.ExecuteNonQuery();
+
+                using var prune = conn.CreateCommand();
+                prune.CommandText = "DELETE FROM track_overrides WHERE track_path = $path COLLATE UNICASE AND title IS NULL AND artist IS NULL AND album IS NULL;";
+                prune.Parameters.AddWithValue("$path", trackPath ?? string.Empty);
+                prune.ExecuteNonQuery();
+            }
+        }
+
         /// <summary>Stores one track's measured loudness. Non-finite values are rejected.</summary>
         public void SaveLoudness(string trackPath, double rmsDb, double peakDb)
         {

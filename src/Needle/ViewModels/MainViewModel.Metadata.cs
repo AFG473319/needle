@@ -105,6 +105,7 @@ namespace Needle.ViewModels
 
         public RelayCommand RecleanCommand { get; private set; } = null!;
         public RelayCommand FillAlbumsOnlineCommand { get; private set; } = null!;
+        public RelayCommand ApplyLibraryToFilesCommand { get; private set; } = null!;
 
         private string _blocklistDraft = string.Empty;
         /// <summary>Settings binds on LostFocus, so a draft is kept even if the page is left without pressing Re-check.</summary>
@@ -126,6 +127,7 @@ namespace Needle.ViewModels
         {
             _blocklistDraft = _settings.WatermarkBlocklist;
             FillAlbumsOnlineCommand = new RelayCommand(() => FillAlbumsOnline(_allTracks.Where(NeedsInfo).ToList()));
+            ApplyLibraryToFilesCommand = new RelayCommand(() => OpenApplyToFiles(_allTracks.ToList(), wholeLibrary: true));
             RecleanCommand = new RelayCommand(() =>
             {
                 WatermarkBlocklist = (_blocklistDraft ?? string.Empty).Trim();
@@ -144,19 +146,197 @@ namespace Needle.ViewModels
             UpdatePlaylistCovers();
         }
 
-        public void EditTracks(IReadOnlyList<Track> tracks)
+        /// <summary>Opens the bulk confirm dialog, then copies the library's effective tags and
+        /// cover art (and optional renames) onto the original files for many tracks at once.</summary>
+        public async void OpenApplyToFiles(IReadOnlyList<Track> tracks, bool wholeLibrary = false)
         {
-            if (tracks.Count == 0) return;
-            _pendingCover = null;
-            var first = tracks[0];
-            var one = tracks.Count == 1;
+            if (tracks == null || tracks.Count == 0)
+            {
+                StatusMessage = "There are no tracks to write.";
+                return;
+            }
+            var live = tracks
+                .Select(t => _allTracks.FirstOrDefault(x => x.Id == t.Id) ?? _allTracks.FirstOrDefault(x => string.Equals(x.FilePath, t.FilePath, StringComparison.OrdinalIgnoreCase)))
+                .Where(t => t != null).Cast<Track>()
+                .GroupBy(t => t.FilePath, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
+            if (live.Count == 0) return;
+
+            var dialog = new Views.ApplyToFilesDialog(live.Count, wholeLibrary);
+            if (Application.Current?.MainWindow is Window owner) dialog.Owner = owner;
+            if (dialog.ShowDialog() != true) return;
+
+            try
+            {
+                await ApplyLibraryInfoToFilesAsync(live, dialog.WriteTags, dialog.WriteCovers, dialog.RenamePattern);
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = "Couldn't finish writing to files: " + ShortReason(ex.Message);
+            }
+        }
+
+        private async Task ApplyLibraryInfoToFilesAsync(IReadOnlyList<Track> tracks, bool writeTags, bool writeCovers, string? renamePattern)
+        {
+            // Prepare each distinct cover once (many tracks share an album cover).
+            var coverCache = new Dictionary<string, (byte[]? Bytes, string? Path)>(StringComparer.OrdinalIgnoreCase);
+            if (writeCovers)
+            {
+                var distinct = tracks.Select(t => t.ArtworkPath).Where(p => !string.IsNullOrEmpty(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                foreach (var src in distinct)
+                {
+                    var prepared = await Task.Run(() =>
+                    {
+                        var bytes = TrackFileEditorService.PrepareCoverJpeg(src);
+                        var path = bytes != null ? TrackFileEditorService.CacheCoverJpeg(bytes, _db.ArtworkCacheDirectory) : null;
+                        return (bytes, path);
+                    });
+                    coverCache[src!] = prepared;
+                }
+            }
+
+            var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var plans = new List<(Track Live, TrackFileEditorService.TagEdit Edit, string? Target)>();
+            foreach (var t in tracks)
+            {
+                byte[]? coverBytes = null;
+                string? coverPath = null;
+                if (writeCovers && !string.IsNullOrEmpty(t.ArtworkPath) && coverCache.TryGetValue(t.ArtworkPath!, out var prep))
+                {
+                    coverBytes = prep.Bytes;
+                    coverPath = prep.Path;
+                }
+                var edit = new TrackFileEditorService.TagEdit(
+                    writeTags ? t.Title : null,
+                    writeTags ? t.Artist : null,
+                    writeTags ? t.Album : null,
+                    writeTags ? t.TrackNumber : null,
+                    coverBytes,
+                    RemoveCover: false);
+
+                string? target = null;
+                if (!string.IsNullOrEmpty(renamePattern))
+                {
+                    var dir = System.IO.Path.GetDirectoryName(t.FilePath) ?? string.Empty;
+                    var ext = System.IO.Path.GetExtension(t.FilePath);
+                    var stem = TrackFileEditorService.BuildFileStem(renamePattern, t.Title, t.Artist, t.TrackNumber);
+                    var candidate = TrackFileEditorService.ResolveCollisionFreeTarget(dir, stem, ext, t.FilePath, reserved);
+                    if (!string.Equals(candidate, t.FilePath, StringComparison.Ordinal))
+                        target = candidate;
+                }
+
+                if (TrackFileEditorService.HasAnyTagChange(edit) || target != null)
+                    plans.Add((t, edit, target));
+                // Remember the cover cache path for the DB artwork update below.
+                if (coverPath != null) _applyCoverPaths[t.FilePath] = coverPath;
+            }
+
+            if (plans.Count == 0)
+            {
+                StatusMessage = "Nothing to write — the files already match the library.";
+                return;
+            }
+
+            var playingPath = _player.HasLoadedTrack ? _player.CurrentFilePath : null;
+            var renamedMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var wrote = 0; var renamed = 0; var failed = 0; var skipped = 0; var covers = 0;
+            string? firstError = null;
+            StatusMessage = $"Writing library info to {plans.Count} file(s)…";
+
+            await Task.Run(() =>
+            {
+                foreach (var (live, edit, target) in plans)
+                {
+                    var path = live.FilePath;
+                    try
+                    {
+                        if (TrackFileEditorService.HasAnyTagChange(edit))
+                        {
+                            if (playingPath != null && string.Equals(path, playingPath, StringComparison.OrdinalIgnoreCase))
+                            {
+                                skipped++;
+                            }
+                            else
+                            {
+                                var (ok, error) = TrackFileEditorService.WriteTags(path, edit);
+                                if (ok)
+                                {
+                                    wrote++;
+                                    if (edit.CoverJpegBytes != null) covers++;
+                                    _db.ClearOverrideFields(path, edit.Title != null, edit.Artist != null, edit.Album != null);
+                                    if (edit.CoverJpegBytes != null && _applyCoverPaths.TryGetValue(path, out var cp))
+                                        _db.SetArtworkPath(path, cp);
+                                }
+                                else { failed++; firstError ??= error; }
+                            }
+                        }
+                        if (target != null)
+                        {
+                            var (ok, newPath, error) = TrackFileEditorService.RenameOnDisk(path, target);
+                            if (ok)
+                            {
+                                _db.UpdateTrackPathCasing(live.Id, path, newPath);
+                                if (!string.Equals(path, newPath, StringComparison.OrdinalIgnoreCase)) renamedMap[path] = newPath;
+                                renamed++;
+                            }
+                            else { failed++; firstError ??= error; }
+                        }
+                    }
+                    catch (Exception ex) { failed++; firstError ??= ex.Message; }
+                }
+            });
+
+            _applyCoverPaths.Clear();
+            _overrides = _db.GetOverrides();
+            await ReloadAfterDirectFileEditsAsync(renamedMap, rescanDisk: wrote > 0 || renamed > 0);
+            RebuildGroups();
+            RefreshDisplayedTracks();
+            RefreshHome();
+            UpdatePlaylistCovers();
+            RefreshCurrentTrackAfterEdit();
+
+            var parts = new List<string>();
+            if (wrote > 0) parts.Add($"tags written to {wrote} file(s)");
+            if (covers > 0) parts.Add($"covers embedded in {covers} file(s)");
+            if (renamed > 0) parts.Add($"renamed {renamed} file(s)");
+            var summary = parts.Count > 0
+                ? char.ToUpperInvariant(string.Join(", ", parts)[0]) + string.Join(", ", parts)[1..] + "."
+                : "No files were changed.";
+            if (skipped > 0) summary += $" {skipped} playing file(s) left for later.";
+            if (failed > 0) summary += $" {failed} failed" + (string.IsNullOrWhiteSpace(firstError) ? "." : $" ({ShortReason(firstError)}).");
+            StatusMessage = summary;
+        }
+
+        private readonly Dictionary<string, string> _applyCoverPaths = new(StringComparer.OrdinalIgnoreCase);
+
+        public async void EditTracks(IReadOnlyList<Track> tracks)
+        {
+            if (tracks == null || tracks.Count == 0) return;
+            var liveTracks = tracks
+                .Select(original => _allTracks.FirstOrDefault(x => x.Id == original.Id)
+                                    ?? _allTracks.FirstOrDefault(x => string.Equals(x.FilePath, original.FilePath, StringComparison.OrdinalIgnoreCase)))
+                .Where(t => t != null)
+                .Cast<Track>()
+                .GroupBy(t => t.FilePath, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First())
+                .ToList();
+            if (liveTracks.Count == 0)
+                return;
+
+            var first = liveTracks[0];
+            var one = liveTracks.Count == 1;
+            var commonArtist = one || liveTracks.All(t => string.Equals(t.Artist, first.Artist, StringComparison.OrdinalIgnoreCase))
+                ? first.Artist : string.Empty;
+            var commonAlbum = one || liveTracks.All(t => string.Equals(t.Album, first.Album, StringComparison.OrdinalIgnoreCase))
+                ? first.Album : string.Empty;
+
             _deferredOnlineLookup = null;
             var dialog = new Views.EditDialog(
-                one ? "Edit info" : $"Edit {tracks.Count} tracks",
-                one ? first.Title : null, first.Artist, first.Album);
+                one ? "Edit song & file" : $"Edit {liveTracks.Count} tracks & files",
+                one ? first.Title : null, commonArtist, commonAlbum,
+                first.TrackNumber, first.ArtworkPath, liveTracks);
             if (Application.Current?.MainWindow is Window mainWindow)
                 dialog.Owner = mainWindow;
-            dialog.OnlineRequested += () => LookUpOnline(dialog, tracks);
+            dialog.OnlineRequested += () => LookUpOnline(dialog, liveTracks);
             var accepted = dialog.ShowDialog() == true;
             var deferred = _deferredOnlineLookup;
             _deferredOnlineLookup = null;
@@ -165,143 +345,379 @@ namespace Needle.ViewModels
             // behind this modal dialog, so open it only after the dialog has closed.
             if (deferred != null)
             {
+                if (accepted && dialog.Choice != null)
+                    await ApplyEditResultAsync(liveTracks, dialog.Choice);
                 if (accepted)
-                {
-                    ApplyEditResult(tracks, dialog.Choice, _pendingCover);
                     FillAlbumsOnline(deferred);
-                }
-                else
-                    _pendingCover = null;
                 return;
             }
 
-            if (!accepted)
-            {
-                _pendingCover = null;
+            if (!accepted || dialog.Choice == null)
                 return;
-            }
 
-            var result = dialog.Choice;
-            if (result == null)
+            try
             {
-                _pendingCover = null;
-                return;
+                await ApplyEditResultAsync(liveTracks, dialog.Choice);
             }
-            ApplyEditResult(tracks, result, _pendingCover);
+            catch (Exception ex)
+            {
+                StatusMessage = "Couldn't finish saving: " + ShortReason(ex.Message);
+            }
         }
 
-        private void ApplyEditResult(IReadOnlyList<Track> tracks, Views.EditDialog.Outcome? result, string? cover)
+        private async Task ApplyEditResultAsync(IReadOnlyList<Track> tracks, Views.EditDialog.Outcome result)
         {
-            _pendingCover = null;
-            if (result == null) return;
             if (result.Reset)
-                cover = null;
-
-            var wrote = 0;
-            var failed = 0;
-            var skippedPlaying = 0;
-            // Rewriting a file that NAudio currently has open risks a truncated read or a
-            // spurious write failure. The SQLite override still applies immediately.
-            var playingPath = _player.HasLoadedTrack ? _player.CurrentFilePath : null;
-            foreach (var original in tracks)
             {
-                try
-                {
-                    // A watcher rescan (including rename adoption) can run while this modal
-                    // dialog is open; target the current path/instance, not the captured one.
-                    var path = _lastAdoptedPaths.TryGetValue(original.FilePath, out var adopted) ? adopted : original.FilePath;
-                    var t = _allTracks.FirstOrDefault(x => string.Equals(x.FilePath, path, StringComparison.OrdinalIgnoreCase));
-                    if (t == null) continue;
-
-                    var tags = EffectiveTagsBeforeEdit(t);
-                    if (result.Reset) _db.SaveOverride(t.FilePath, null);
-                    else
-                    {
-                        // An empty box means "no value", not an override that blanks the row:
-                        // fall back to the file name / unknown labels instead of storing "".
-                        var title = result.Title;
-                        if (title != null && string.IsNullOrWhiteSpace(title))
-                            title = string.IsNullOrWhiteSpace(Path2.GetFileNameWithoutExtension(t.FilePath)) ? "Unknown Title" : Path2.GetFileNameWithoutExtension(t.FilePath);
-                        var artist = result.Artist;
-                        if (artist != null && string.IsNullOrWhiteSpace(artist))
-                            artist = "Unknown Artist";
-                        var album = result.Album;
-                        if (album != null && string.IsNullOrWhiteSpace(album))
-                            album = "Unknown Album";
-                        // Only fields the dialog actually changed become overrides; untouched
-                        // fields stay null so raw/cleaned tags continue to drive them.
-                        var updated = new DatabaseService.Override(title, artist, album);
-                        if (updated.Title != null || updated.Artist != null || updated.Album != null)
-                            _db.SaveOverride(t.FilePath, updated);
-                        if (result.WriteToFiles)
-                        {
-                            if (playingPath != null && string.Equals(t.FilePath, playingPath, StringComparison.OrdinalIgnoreCase))
-                                skippedPlaying++;
-                            else if (WriteTags(t, new DatabaseService.Override(
-                                updated.Title ?? tags.Title, updated.Artist ?? tags.Artist, updated.Album ?? tags.Album))) wrote++;
-                            else failed++;
-                        }
-                    }
-                }
-                catch { failed++; }
-            }
-
-            if (cover != null)
                 foreach (var original in tracks)
                 {
-                    var path = _lastAdoptedPaths.TryGetValue(original.FilePath, out var adopted) ? adopted : original.FilePath;
-                    var live = _allTracks.FirstOrDefault(x => string.Equals(x.FilePath, path, StringComparison.OrdinalIgnoreCase));
-                    if (live != null) SetCover(live, cover);
+                    var live = _allTracks.FirstOrDefault(x => x.Id == original.Id);
+                    if (live != null)
+                    {
+                        try { _db.SaveOverride(live.FilePath, null); } catch { }
+                    }
                 }
+                _overrides = _db.GetOverrides();
+                RecleanLibrary();
+                RebuildGroups();
+                RefreshDisplayedTracks();
+                RefreshHome();
+                OnPropertyChanged(nameof(PageTitle));
+                NotifyCurrentTrackChanged();
+                StatusMessage = "Cleared library-only overrides. Files on disk are unchanged.";
+                return;
+            }
 
-            RecleanLibrary();
+            var writeToFiles = result.WriteToFiles;
+            byte[]? coverJpeg = null;
+            string? coverCachePath = null;
+            if (result.CoverImagePath != null)
+            {
+                coverJpeg = await Task.Run(() => TrackFileEditorService.PrepareCoverJpeg(result.CoverImagePath));
+                coverCachePath = coverJpeg != null
+                    ? TrackFileEditorService.CacheCoverJpeg(coverJpeg, _db.ArtworkCacheDirectory) ?? result.CoverImagePath
+                    : result.CoverImagePath;
+            }
+
+            var tagEditTemplate = new TrackFileEditorService.TagEdit(
+                result.Title, result.Artist, result.Album, result.TrackNumber,
+                coverJpeg, result.RemoveCover);
+            var hasTagEdit = TrackFileEditorService.HasAnyTagChange(tagEditTemplate);
+
+            // Plan renames up front with a shared reservation set so no two tracks can target
+            // the same path and no rename ever overwrites an existing file.
+            var plannedTargets = new Dictionary<Track, string>();
+            var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (writeToFiles && !string.IsNullOrEmpty(result.RenamePattern))
+            {
+                foreach (var original in tracks)
+                {
+                    var live = _allTracks.FirstOrDefault(x => x.Id == original.Id) ?? original;
+                    var currentPath = live.FilePath;
+                    var dir = System.IO.Path.GetDirectoryName(currentPath) ?? string.Empty;
+                    var ext = System.IO.Path.GetExtension(currentPath);
+                    string stem;
+                    if (tracks.Count == 1 && result.CustomFileName != null)
+                        stem = TrackFileEditorService.SanitizeFileStem(result.CustomFileName);
+                    else
+                        stem = TrackFileEditorService.BuildFileStem(
+                            result.RenamePattern,
+                            result.Title ?? live.Title,
+                            result.Artist ?? live.Artist,
+                            result.TrackNumber ?? live.TrackNumber);
+                    var target = TrackFileEditorService.ResolveCollisionFreeTarget(dir, stem, ext, currentPath, reserved);
+                    if (!string.Equals(System.IO.Path.GetFullPath(target), System.IO.Path.GetFullPath(currentPath), StringComparison.OrdinalIgnoreCase))
+                        plannedTargets[original] = target;
+                    else if (!string.Equals(target, currentPath, StringComparison.Ordinal))
+                        plannedTargets[original] = target; // case-only rename
+                }
+            }
+
+            var playingPath = _player.HasLoadedTrack ? _player.CurrentFilePath : null;
+            var renamedMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var wroteTags = 0;
+            var renamedFiles = 0;
+            var failedOps = 0;
+            var skippedPlaying = 0;
+            var coverWrites = 0;
+            var albumIdsBefore = SelectedAlbum?.Tracks.Select(t => t.Id).ToHashSet();
+            string? firstError = null;
+            var appliedCoverTo = new List<string>();
+            var removedCoverFrom = new List<string>();
+
+            StatusMessage = tracks.Count > 1
+                ? $"Applying changes to {tracks.Count} file(s)…"
+                : "Saving changes to file…";
+
+            await Task.Run(() =>
+            {
+                foreach (var original in tracks)
+                {
+                    var live = _allTracks.FirstOrDefault(x => x.Id == original.Id);
+                    if (live == null) continue;
+                    var path = live.FilePath;
+                    var folderArt = ArtworkService.FindFolderArtwork(System.IO.Path.GetDirectoryName(path));
+
+                    try
+                    {
+                        if (writeToFiles)
+                        {
+                            if (hasTagEdit)
+                            {
+                                if (playingPath != null && string.Equals(path, playingPath, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    skippedPlaying++;
+                                    // Still reflect the edit in the library right away.
+                                    if (result.Title != null || result.Artist != null || result.Album != null)
+                                        _db.SaveOverride(path, new DatabaseService.Override(result.Title, result.Artist, result.Album));
+                                }
+                                else
+                                {
+                                    var (ok, error) = TrackFileEditorService.WriteTags(path, tagEditTemplate);
+                                    if (ok)
+                                    {
+                                        wroteTags++;
+                                        if (coverJpeg != null || result.RemoveCover) coverWrites++;
+                                        _db.ClearOverrideFields(path, result.Title != null, result.Artist != null, result.Album != null);
+                                    }
+                                    else
+                                    {
+                                        failedOps++;
+                                        firstError ??= error;
+                                        if (result.Title != null || result.Artist != null || result.Album != null)
+                                            _db.SaveOverride(path, new DatabaseService.Override(result.Title, result.Artist, result.Album));
+                                    }
+                                }
+                            }
+
+                            if (result.CoverImagePath != null || result.RemoveCover)
+                            {
+                                var artPath = result.CoverImagePath != null ? coverCachePath : folderArt;
+                                try
+                                {
+                                    _db.SetArtworkPath(path, artPath);
+                                    if (result.CoverImagePath != null) appliedCoverTo.Add(path);
+                                    else removedCoverFrom.Add(path);
+                                }
+                                catch { }
+                            }
+
+                            if (plannedTargets.TryGetValue(original, out var targetPath) && !string.IsNullOrEmpty(targetPath))
+                            {
+                                var (ok, newPath, error) = TrackFileEditorService.RenameOnDisk(path, targetPath);
+                                if (ok)
+                                {
+                                    _db.UpdateTrackPathCasing(live.Id, path, newPath);
+                                    if (!string.Equals(path, newPath, StringComparison.OrdinalIgnoreCase))
+                                        renamedMap[path] = newPath;
+                                    renamedFiles++;
+                                }
+                                else
+                                {
+                                    failedOps++;
+                                    firstError ??= error;
+                                }
+                            }
+                        }
+                        else
+                        {
+                            // Library-only mode: overrides in SQLite, files untouched.
+                            if (result.Title != null || result.Artist != null || result.Album != null)
+                                _db.SaveOverride(path, new DatabaseService.Override(result.Title, result.Artist, result.Album));
+                            if (result.CoverImagePath != null)
+                            {
+                                _db.SetArtworkPath(path, coverCachePath);
+                                appliedCoverTo.Add(path);
+                            }
+                            else if (result.RemoveCover)
+                            {
+                                _db.SetArtworkPath(path, folderArt);
+                                removedCoverFrom.Add(path);
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        failedOps++;
+                        firstError ??= ex.Message;
+                    }
+                }
+            });
+
+            _overrides = _db.GetOverrides();
+            await ReloadAfterDirectFileEditsAsync(renamedMap, rescanDisk: writeToFiles && (wroteTags > 0 || renamedFiles > 0));
+
+            // A cover written/removed on a track whose tag write was skipped or partial still refreshes visually.
+            // Read the database once for the whole batch instead of once per path.
+            var dbArtwork = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+            foreach (var t in _db.GetAllTracks())
+                dbArtwork.TryAdd(t.FilePath, t.ArtworkPath);
+            foreach (var p in appliedCoverTo)
+            {
+                var live = _allTracks.FirstOrDefault(t => string.Equals(t.FilePath, p, StringComparison.OrdinalIgnoreCase));
+                if (live != null)
+                {
+                    if (dbArtwork.TryGetValue(p, out var art))
+                        live.ArtworkPath = art;
+                    live.Thumbnail = _artwork.LoadImage(live.ArtworkPath, 96);
+                }
+            }
+            foreach (var p in removedCoverFrom)
+            {
+                var live = _allTracks.FirstOrDefault(t => string.Equals(t.FilePath, p, StringComparison.OrdinalIgnoreCase));
+                if (live != null)
+                {
+                    live.ArtworkPath = ArtworkService.FindFolderArtwork(System.IO.Path.GetDirectoryName(p));
+                    live.Thumbnail = _artwork.LoadImage(live.ArtworkPath, 96);
+                }
+            }
+
+            RebuildGroups();
+            // If a batch rename moved every file out of the open album, follow it by track id.
+            if (albumIdsBefore is { Count: > 0 } && SelectedAlbum == null)
+            {
+                SelectedAlbum = Albums.FirstOrDefault(a => a.Tracks.Any(t => albumIdsBefore.Contains(t.Id)));
+                if (SelectedAlbum != null) RefreshDisplayedTracks();
+            }
+            RefreshDisplayedTracks();
+            RefreshHome();
+            UpdatePlaylistCovers();
             OnPropertyChanged(nameof(PageTitle));
-            NotifyCurrentTrackChanged();
+            RefreshCurrentTrackAfterEdit();
 
-            // Editing the current track must show up in the player bar immediately; it still
-            // holds its own Track instance, which may not be the library's copy.
+            var doneParts = new List<string>();
+            if (wroteTags > 0) doneParts.Add($"tags updated on {wroteTags} file(s)");
+            if (renamedFiles > 0) doneParts.Add($"renamed {renamedFiles} file(s)");
+            if (result.CoverImagePath != null && !writeToFiles) doneParts.Add("cover updated in the library");
+            if (writeToFiles && coverWrites > 0)
+                doneParts.Add(result.RemoveCover ? $"cover removed from {coverWrites} file(s)" : $"cover embedded in {coverWrites} file(s)");
+
+            string summary;
+            if (doneParts.Count > 0)
+            {
+                var text = string.Join(", ", doneParts);
+                summary = char.ToUpperInvariant(text[0]) + text[1..] + ".";
+            }
+            else
+                summary = writeToFiles ? "No files were changed." : "Library updated (files on disk unchanged).";
+
+            if (skippedPlaying > 0)
+                summary += $" {skippedPlaying} currently playing file(s) weren't rewritten on disk — skip to another song to edit that file.";
+            if (failedOps > 0)
+                summary += $" {failedOps} file operation(s) failed" + (string.IsNullOrWhiteSpace(firstError) ? "." : $" ({ShortReason(firstError)}).");
+            StatusMessage = summary;
+        }
+
+        private static string ShortReason(string? reason)
+        {
+            if (string.IsNullOrWhiteSpace(reason)) return "locked or unsupported";
+            var r = reason.Replace('\n', ' ').Trim();
+            return r.Length > 90 ? r[..90] + "…" : r;
+        }
+
+        /// <summary>Runs one quiet incremental rescan after tag/rename edits so raw tags, sizes and
+        /// embedded covers in SQLite match disk, then reconciles queue, playlist and player instances.</summary>
+        private async Task ReloadAfterDirectFileEditsAsync(Dictionary<string, string> pathMap, bool rescanDisk)
+        {
+            _overrides = _db.GetOverrides();
+            var musicFolder = MusicFolder;
+            if (rescanDisk && !string.IsNullOrWhiteSpace(musicFolder) && System.IO.Directory.Exists(musicFolder) && !IsScanning)
+            {
+                IsScanning = true;
+                try { await _scanner.ScanFolderAsync(musicFolder!); }
+                catch { }
+                finally
+                {
+                    IsScanning = false;
+                    if (_rescanRequestedDuringScan)
+                    {
+                        _rescanRequestedDuringScan = false;
+                        SafeBeginInvoke(() => _ = RescanLibraryAsync());
+                    }
+                }
+            }
+
+            ReloadFromDatabase(pathMap.Count > 0 ? pathMap : null);
+            RefreshPlaylists();
+            UpdatePlaylistCovers();
+            NotifyCurrentTrackChanged();
+        }
+
+        private void RefreshCurrentTrackAfterEdit()
+        {
             if (CurrentTrack != null)
             {
                 var live = _allTracks.FirstOrDefault(t => string.Equals(t.FilePath, CurrentTrack.FilePath, StringComparison.OrdinalIgnoreCase));
-                if (live != null && !ReferenceEquals(live, CurrentTrack))
-                    CurrentTrack = live;
-                else
+                if (live != null)
                 {
-                    OnPropertyChanged(nameof(CurrentTitle));
-                    OnPropertyChanged(nameof(CurrentArtist));
-                    OnPropertyChanged(nameof(CurrentAlbum));
+                    if (!ReferenceEquals(live, CurrentTrack))
+                        CurrentTrack = live;
+                    else
+                    {
+                        CurrentTrack.Title = live.Title;
+                        CurrentTrack.Artist = live.Artist;
+                        CurrentTrack.Album = live.Album;
+                    }
+                    try { CurrentArtwork = _artwork.LoadImage(CurrentTrack.ArtworkPath, 600) ?? CurrentTrack.Thumbnail; } catch { }
                 }
             }
-
-            StatusMessage = failed > 0
-                ? $"{failed} file(s) could not be changed (read-only or unsupported). The library was updated anyway."
-                : skippedPlaying > 0
-                    ? $"Saved. Tags written to {wrote} file(s); {skippedPlaying} playing file(s) were left untouched."
-                    : wrote > 0 ? $"Saved. Tags written to {wrote} file(s)." : "Info updated.";
+            OnPropertyChanged(nameof(CurrentTitle));
+            OnPropertyChanged(nameof(CurrentArtist));
+            OnPropertyChanged(nameof(CurrentAlbum));
         }
 
-        private DatabaseService.Override EffectiveTagsBeforeEdit(Track t) => new(t.Title, t.Artist, t.Album);
-
-        // The opt-in path: tag fields only, and only when the file can be opened for writing.
-        private static bool WriteTags(Track t, DatabaseService.Override tags)
+        /// <summary>Quick single-file rename from the context menu; keeps tags, playlists and queue intact.</summary>
+        public async void RenameTrackFile(Track track)
         {
+            var live = track == null ? null : _allTracks.FirstOrDefault(t => t.Id == track.Id) ?? _allTracks.FirstOrDefault(t => string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase));
+            if (live == null || !System.IO.File.Exists(live.FilePath))
+            {
+                StatusMessage = "That file is no longer in its folder.";
+                return;
+            }
+
+            var dir = System.IO.Path.GetDirectoryName(live.FilePath) ?? string.Empty;
+            var ext = System.IO.Path.GetExtension(live.FilePath);
+            var currentStem = System.IO.Path.GetFileNameWithoutExtension(live.FilePath);
+            var owner = Application.Current?.MainWindow;
+            var extLabel = string.IsNullOrEmpty(ext) ? string.Empty : $" (the {ext} extension stays automatically)";
+            var prompt = new Views.PromptDialog("Rename file", "New file name" + extLabel, currentStem);
+            if (owner != null) prompt.Owner = owner;
+            if (prompt.ShowDialog() != true || string.IsNullOrWhiteSpace(prompt.ResponseText))
+                return;
+
             try
             {
-                if (string.IsNullOrEmpty(t.FilePath) || !System.IO.File.Exists(t.FilePath)) return false;
-                using var file = TagLib.File.Create(t.FilePath);
-                file.Tag.Title = tags.Title;
-                file.Tag.Performers = string.IsNullOrWhiteSpace(tags.Artist) || tags.Artist == "Unknown Artist" ? Array.Empty<string>() : new[] { tags.Artist };
-                file.Tag.Album = tags.Album == "Unknown Album" ? string.Empty : tags.Album;
-                file.Save();
-                return true;
+                var stem = TrackFileEditorService.SanitizeFileStem(prompt.ResponseText);
+                if (stem.Equals(currentStem, StringComparison.Ordinal))
+                    return;
+                var target = System.IO.Path.Combine(dir, stem + ext);
+                if (System.IO.File.Exists(target)
+                    && !string.Equals(System.IO.Path.GetFullPath(target), System.IO.Path.GetFullPath(live.FilePath), StringComparison.OrdinalIgnoreCase))
+                {
+                    StatusMessage = $"\"{stem}{ext}\" already exists in that folder — pick another name.";
+                    return;
+                }
+
+                var (ok, newPath, error) = await Task.Run(() => TrackFileEditorService.RenameOnDisk(live.FilePath, target));
+                if (!ok)
+                {
+                    StatusMessage = $"Couldn't rename the file: {ShortReason(error)}.";
+                    return;
+                }
+
+                var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                if (!string.Equals(live.FilePath, newPath, StringComparison.OrdinalIgnoreCase))
+                    map[live.FilePath] = newPath;
+                _db.UpdateTrackPathCasing(live.Id, live.FilePath, newPath);
+                await ReloadAfterDirectFileEditsAsync(map, rescanDisk: true);
+                StatusMessage = $"Renamed to \"{System.IO.Path.GetFileName(newPath)}\".";
             }
-            catch
+            catch (Exception ex)
             {
-                return false;
+                StatusMessage = "Couldn't rename the file: " + ShortReason(ex.Message);
             }
         }
-
-        private string? _pendingCover;
         private IReadOnlyList<Track>? _deferredOnlineLookup;
         private Views.OnlineFixWindow? _onlineFixWindow;
 
@@ -329,8 +745,9 @@ namespace Needle.ViewModels
             // Album comes from the release, and the confirmed track's title replaces a messy download title;
             // the song's own clean singer stays unless it was missing.
             var title = string.IsNullOrWhiteSpace(window.ConfirmedTrackTitle) ? null : window.ConfirmedTrackTitle;
-            dialog.ApplyLookup(IsMissing(dialog.Artist) ? release.Artist : dialog.Artist, release.Title, title);
-            _pendingCover = window.CoverPath;
+            dialog.ApplyLookup(IsMissing(dialog.Artist) ? release.Artist : dialog.Artist, release.Title, title,
+                window.ConfirmedTrackNumber > 0 ? window.ConfirmedTrackNumber : null);
+            dialog.ApplyCover(window.CoverPath);
         }
 
         /// <summary>Shown on the Settings page.</summary>
@@ -419,7 +836,7 @@ namespace Needle.ViewModels
                 throw;
             }
             _onlineFixWindow = window;
-            window.ApplyRequested += (_, _) => ApplyOnlineFixItems(items);
+            window.ApplyRequested += (_, _) => ApplyOnlineFixItems(items, window.WriteToFiles);
             // Closing cancels the pass; dispose the HTTP client only once its tasks have ended.
             window.Closed += async (_, _) =>
             {
@@ -430,12 +847,28 @@ namespace Needle.ViewModels
             window.Show();
         }
 
-        private void ApplyOnlineFixItems(List<OnlineFixItem> items)
+        private async void ApplyOnlineFixItems(List<OnlineFixItem> items, bool writeToFiles)
+        {
+            try
+            {
+                await ApplyOnlineFixItemsCoreAsync(items, writeToFiles);
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = "Couldn't finish applying matches: " + ShortReason(ex.Message);
+            }
+        }
+
+        private async Task ApplyOnlineFixItemsCoreAsync(List<OnlineFixItem> items, bool writeToFiles)
         {
             var kept = items.Where(i => i.Checked && i.Release != null).ToList();
             if (kept.Count == 0) return;
 
             var changed = 0;
+            var wroteTags = 0;
+            var failedTags = 0;
+            var playingPath = _player.HasLoadedTrack ? _player.CurrentFilePath : null;
+            var writesToRun = new List<(Track Live, string? Artist, string? Album)>();
             var uncovered = new Dictionary<string, (OnlineRelease Release, List<Track> Tracks)>(StringComparer.OrdinalIgnoreCase);
             foreach (var item in kept)
             {
@@ -449,8 +882,13 @@ namespace Needle.ViewModels
                         continue;
                     var artist = IsMissing(live.Artist) && !string.IsNullOrWhiteSpace(release.Artist) ? release.Artist.Trim() : null;
                     var album = string.IsNullOrWhiteSpace(release.Title) ? null : release.Title.Trim();
-                    try { _db.SaveOverride(live.FilePath, new DatabaseService.Override(null, artist, album)); }
-                    catch { continue; }
+                    if (writeToFiles)
+                        writesToRun.Add((live, artist, album));
+                    else
+                    {
+                        try { _db.SaveOverride(live.FilePath, new DatabaseService.Override(null, artist, album)); }
+                        catch { continue; }
+                    }
                     if (HasNoArt(live))
                     {
                         var key = release.Source + ":" + release.Id;
@@ -462,18 +900,63 @@ namespace Needle.ViewModels
                 }
             }
 
+            if (writeToFiles && writesToRun.Count > 0)
+            {
+                StatusMessage = $"Writing album info to {writesToRun.Count} audio file(s)…";
+                var result = await Task.Run(() =>
+                {
+                    var ok = 0;
+                    var bad = 0;
+                    foreach (var (live, artist, album) in writesToRun)
+                    {
+                        if (playingPath != null && string.Equals(live.FilePath, playingPath, StringComparison.OrdinalIgnoreCase))
+                        {
+                            // The file is open in the player: keep the library override for now.
+                            try { _db.SaveOverride(live.FilePath, new DatabaseService.Override(null, artist, album)); } catch { }
+                            bad++;
+                            continue;
+                        }
+                        var edit = new TrackFileEditorService.TagEdit(null, artist, album, null, null, RemoveCover: false);
+                        var (written, _) = TrackFileEditorService.WriteTags(live.FilePath, edit);
+                        if (written)
+                        {
+                            ok++;
+                            try { _db.ClearOverrideFields(live.FilePath, title: false, artist: artist != null, album: album != null); } catch { }
+                        }
+                        else
+                        {
+                            bad++;
+                            try { _db.SaveOverride(live.FilePath, new DatabaseService.Override(null, artist, album)); } catch { }
+                        }
+                    }
+                    return (ok, bad);
+                });
+                wroteTags = result.ok;
+                failedTags = result.bad;
+                _overrides = _db.GetOverrides();
+                await ReloadAfterDirectFileEditsAsync(new Dictionary<string, string>(), rescanDisk: wroteTags > 0);
+            }
+
             RecleanLibrary();
-            StatusMessage = $"Album names filled in for {changed} track" + (changed == 1 ? "." : "s.");
-            if (uncovered.Count > 0) _ = FetchCoversAsync(uncovered);
+            RebuildGroups();
+            RefreshDisplayedTracks();
+            var baseMessage = $"Album names filled in for {changed} track" + (changed == 1 ? "." : "s.");
+            if (writeToFiles)
+                baseMessage = $"Album names written to {wroteTags} file(s)" + (failedTags > 0 ? $"; {failedTags} couldn't be written on disk (kept in the library)." : ".");
+            StatusMessage = baseMessage;
+            if (uncovered.Count > 0) _ = FetchCoversAsync(uncovered, writeToFiles);
         }
 
         // Covers come after the names, a few at a time, so the library is usable while they arrive.
-        private async Task FetchCoversAsync(Dictionary<string, (OnlineRelease Release, List<Track> Tracks)> releases)
+        private async Task FetchCoversAsync(Dictionary<string, (OnlineRelease Release, List<Track> Tracks)> releases, bool writeToFiles = false)
         {
             var queue = new Queue<KeyValuePair<string, (OnlineRelease Release, List<Track> Tracks)>>(releases);
             var flying = new List<(Task<string?> Fetch, List<Track> Tracks)>();
             var done = 0;
             var added = 0;
+            var embedded = 0;
+            var anyCoverEmbedded = false;
+            var playingPath = _player.HasLoadedTrack ? _player.CurrentFilePath : null;
             StatusMessage = $"Fetching cover art for {releases.Count} album" + (releases.Count == 1 ? "" : "s") + "…";
             try
             {
@@ -498,16 +981,42 @@ namespace Needle.ViewModels
                         added++;
                         foreach (var t in current.Tracks)
                             SetCover(t, path);
+
+                        if (writeToFiles)
+                        {
+                            byte[]? jpeg = await Task.Run(() => TrackFileEditorService.PrepareCoverJpeg(path));
+                            if (jpeg != null)
+                            {
+                                foreach (var t in current.Tracks)
+                                {
+                                    var live = _allTracks.FirstOrDefault(x => string.Equals(x.FilePath, t.FilePath, StringComparison.OrdinalIgnoreCase)) ?? t;
+                                    if (playingPath != null && string.Equals(live.FilePath, playingPath, StringComparison.OrdinalIgnoreCase))
+                                        continue;
+                                    var localPath = live.FilePath;
+                                    var ok = await Task.Run(() => TrackFileEditorService.WriteTags(
+                                        localPath, new TrackFileEditorService.TagEdit(null, null, null, null, jpeg, RemoveCover: false)));
+                                    if (ok.Ok)
+                                    {
+                                        embedded++;
+                                        anyCoverEmbedded = true;
+                                    }
+                                }
+                            }
+                        }
                     }
                     if (done % 5 == 0 || done == releases.Count)
                         StatusMessage = $"Cover art {done} of {releases.Count}…";
                 }
+                if (anyCoverEmbedded)
+                    await ReloadAfterDirectFileEditsAsync(new Dictionary<string, string>(), rescanDisk: true);
                 if (added > 0)
                 {
                     RebuildGroups();
                     UpdatePlaylistCovers();
                 }
-                StatusMessage = added > 0 ? $"Cover art added for {added} album" + (added == 1 ? "." : "s.") : string.Empty;
+                StatusMessage = added > 0
+                    ? $"Cover art added for {added} album" + (added == 1 ? "." : "s.") + (writeToFiles && embedded > 0 ? $" Embedded into {embedded} file(s)." : string.Empty)
+                    : string.Empty;
             }
             catch (Exception)
             {

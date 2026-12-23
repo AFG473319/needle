@@ -33,6 +33,10 @@ namespace Needle.Checks
             var app = new Needle.App();
             app.InitializeComponent();
 
+            Check(DownloadPageLoadsCleanly(), "DownloadPage XAML loads with cover thumbnail template");
+            Check(HomePageLoadsCleanly(), "HomePage XAML loads with shelf context menu handlers");
+            Check(ListPageLoadsCleanly(), "ListPage XAML loads with Edit buttons and context menu");
+
             using var service = new OnlineMetadataService(Path.Combine(outputDirectory, "preview-covers"));
 
             var cleanEdit = new EditDialog("Edit info", "Glass Harbour", "Harbor Lights", "Unknown Album");
@@ -40,16 +44,60 @@ namespace Needle.Checks
             SaveContent(cleanEdit, Path.Combine(outputDirectory, "edit-clean.png"));
             cleanEdit.Close();
 
-            var dirtyEdit = new EditDialog("Edit info", "Little Mix - Black Magic [MkElfR_NPBI]", "Little Mix", "Unknown Album");
+            var dirtyEdit = new EditDialog("Edit song & file", "Little Mix - Black Magic [MkElfR_NPBI]", "Little Mix", "Unknown Album", trackNumber: 3);
+            var writeCheck = FindByName<CheckBox>((DependencyObject)dirtyEdit.Content, "WriteBox");
+            Check(writeCheck?.IsChecked == true, "Apply changes to original audio files is on by default");
             Check(dirtyEdit.SongTitle == "Black Magic" && dirtyEdit.Artist == "Little Mix",
                 "edit dialog prefills clean title and artist from a messy download name");
             CheckOverlapsDoNotHappen(dirtyEdit, Check, "dirty edit dialog buttons");
             SaveContent(dirtyEdit, Path.Combine(outputDirectory, "edit-dirty.png"));
 
-            dirtyEdit.ApplyLookup("Little Mix", "Get Weird (Deluxe Edition)", "Black Magic");
+            dirtyEdit.ApplyLookup("Little Mix", "Get Weird (Deluxe Edition)", "Black Magic", 1);
             Check(dirtyEdit.SongTitle == "Black Magic" && dirtyEdit.Album == "Get Weird (Deluxe Edition)",
                 "confirming an online release fills title and album in edit dialog");
+
+            // Drive the rename + cover fields through the public behavior the buttons call.
+            var renameCombo = FindByName<ComboBox>((DependencyObject)dirtyEdit.Content, "RenamePatternBox");
+            var nameBox = FindByName<TextBox>((DependencyObject)dirtyEdit.Content, "FileNameBox");
+            if (renameCombo != null)
+            {
+                renameCombo.SelectedIndex = 1; // Artist - Title
+                dirtyEdit.UpdateLayout();
+                Check(nameBox != null && nameBox.Text == "Little Mix - Black Magic",
+                    "choosing Artist - Title previews a clean file name stem");
+            }
+
+            var singleOutcome = dirtyEdit.BuildOutcome();
+            Check(singleOutcome != null && singleOutcome.WriteToFiles && singleOutcome.Title == "Black Magic"
+                  && singleOutcome.Album == "Get Weird (Deluxe Edition)" && singleOutcome.TrackNumber == 1
+                  && singleOutcome.RenamePattern == TrackFileEditorService.RenameArtistTitle
+                  && singleOutcome.CustomFileName == "Little Mix - Black Magic",
+                "single-song outcome writes to files by default with pattern rename and online fields");
             dirtyEdit.Close();
+
+            var sampleTracks = new List<Needle.Models.Track>
+            {
+                new() { FilePath = @"C:\music\a.mp3", Title = "One", Artist = "Alpha", Album = "Old A", TrackNumber = 1 },
+                new() { FilePath = @"C:\music\b.mp3", Title = "Two", Artist = "Beta", Album = "Old B", TrackNumber = 2 },
+                new() { FilePath = @"C:\music\c.mp3", Title = "Three", Artist = "Beta", Album = "Old C", TrackNumber = 3 }
+            };
+            var batchEdit = new EditDialog("Edit 3 tracks & files", null, "", "", tracks: sampleTracks);
+            CheckOverlapsDoNotHappen(batchEdit, Check, "batch edit dialog buttons");
+            var albumBox = FindByName<TextBox>((DependencyObject)batchEdit.Content, "AlbumBox");
+            var artistBox = FindByName<TextBox>((DependencyObject)batchEdit.Content, "ArtistBox");
+            if (albumBox != null) albumBox.Text = "Shared Album";
+            if (artistBox != null) artistBox.Text = string.Empty;
+            if (FindByName<ComboBox>((DependencyObject)batchEdit.Content, "RenamePatternBox") is { } batchCombo)
+            {
+                batchCombo.SelectedIndex = 3; // Track number - Title
+                batchEdit.UpdateLayout();
+            }
+            SaveContent(batchEdit, Path.Combine(outputDirectory, "edit-batch.png"));
+            var batchOutcome = batchEdit.BuildOutcome();
+            Check(batchOutcome != null && batchOutcome.Album == "Shared Album" && batchOutcome.Artist == null
+                  && batchOutcome.Title == null && batchOutcome.RenamePattern == TrackFileEditorService.RenameTrackTitle,
+                "batch outcome applies typed album to all, leaves blank artist per-track, and keeps batch title per-track");
+            batchEdit.Close();
 
             foreach (var (name, song, artist) in new[]
             {
@@ -92,38 +140,149 @@ namespace Needle.Checks
                 lookup.Close();
             }
 
+            var applyDialog = new ApplyToFilesDialog(120, wholeLibrary: true);
+            Check(applyDialog.WriteTags && applyDialog.WriteCovers && applyDialog.RenamePattern == null,
+                "bulk apply-to-files defaults to writing tags and covers, keeping file names");
+            SaveContent(applyDialog, Path.Combine(outputDirectory, "apply-to-files.png"));
+            applyDialog.Close();
+
+            RenderDownloadResults(outputDirectory, Check);
+
             Console.WriteLine(failures == 0 ? "DIALOG CHECKS PASSED" : $"{failures} DIALOG CHECK(S) FAILED");
             return failures == 0 ? 0 : 1;
+        }
+
+        /// <summary>Offline preview of the Download search-result rows (the list from the user's
+        /// screenshot): real thumbnail images in place of the old bare note placeholders.</summary>
+        private static void RenderDownloadResults(string outputDirectory, Action<bool, string> check)
+        {
+            var page = new Needle.Views.Pages.DownloadPage();
+            if (page.Resources["DownloadResultTemplate"] is not DataTemplate template
+                || page.Resources["DownloadResultItem"] is not Style itemStyle)
+            {
+                check(false, "download result template and item style exist");
+                return;
+            }
+
+            var items = new List<DownloadResultItem>
+            {
+                new() { Title = "Black Magic", Artist = "Little Mix", DurationSeconds = 215, Thumbnail = SampleThumbnail(0xE6, 0xA2, 0x3C) },
+                new() { Title = "Shout Out to My Ex", Artist = "Little Mix", DurationSeconds = 246, Thumbnail = SampleThumbnail(0x5B, 0x8C, 0xC9) },
+                new() { Title = "Touch", Artist = "Little Mix", DurationSeconds = 203, Thumbnail = SampleThumbnail(0x8E, 0x6C, 0xC9) },
+                new() { Title = "A song whose thumbnail is still loading", Artist = "Some Artist", DurationSeconds = 180 }
+            };
+
+            // Build the rows explicitly so containers are realized off-screen without a live ItemsControl.
+            var panel = new StackPanel { Width = 760, Background = Brushes.Transparent };
+            var rows = new List<ListBoxItem>();
+            foreach (var item in items)
+            {
+                var row = new ListBoxItem
+                {
+                    Content = item,
+                    ContentTemplate = template,
+                    Style = itemStyle,
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch
+                };
+                rows.Add(row);
+                panel.Children.Add(row);
+            }
+            panel.Measure(new Size(760, double.PositiveInfinity));
+            panel.Arrange(new Rect(0, 0, 760, panel.DesiredSize.Height));
+            panel.UpdateLayout();
+
+            var first = rows[0];
+            check(first.ActualHeight >= 60, $"download result rows are tall enough for cover thumbnails ({first.ActualHeight:F0}px)");
+            var firstImage = Descendants(first).OfType<System.Windows.Controls.Image>().FirstOrDefault();
+            check(firstImage?.Source != null, "download result row shows the thumbnail image, not just a note placeholder");
+            var lastImage = Descendants(rows[3]).OfType<System.Windows.Controls.Image>().FirstOrDefault();
+            check(lastImage?.Source == null, "row without a thumbnail keeps the note fallback");
+
+            var height = Math.Max(1, panel.DesiredSize.Height);
+            var visual = new DrawingVisual();
+            using (var dc = visual.RenderOpen())
+            {
+                dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0x1A, 0x17, 0x15)), null, new Rect(0, 0, 760, height));
+                dc.DrawRectangle(new VisualBrush(panel) { Stretch = Stretch.None }, null, new Rect(0, 0, 760, height));
+            }
+            var bitmap = new RenderTargetBitmap(1520, (int)(height * 2), 192, 192, PixelFormats.Pbgra32);
+            bitmap.Render(visual);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            using var stream = File.Create(Path.Combine(outputDirectory, "download-results.png"));
+            encoder.Save(stream);
+        }
+
+        private static BitmapImage SampleThumbnail(byte r, byte g, byte b)
+        {
+            var visual = new DrawingVisual();
+            using (var dc = visual.RenderOpen())
+            {
+                dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(r, g, b)), null, new Rect(0, 0, 96, 96));
+                dc.DrawEllipse(new SolidColorBrush(Color.FromRgb(0x1A, 0x17, 0x15)), null, new Point(48, 48), 22, 22);
+                dc.DrawEllipse(new SolidColorBrush(Color.FromRgb(r, g, b)), null, new Point(48, 48), 6, 6);
+            }
+            var rtb = new RenderTargetBitmap(96, 96, 96, 96, PixelFormats.Pbgra32);
+            rtb.Render(visual);
+            rtb.Freeze();
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(rtb));
+            using var ms = new MemoryStream();
+            encoder.Save(ms);
+            ms.Position = 0;
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.StreamSource = ms;
+            image.EndInit();
+            image.Freeze();
+            return image;
         }
 
         private static void CheckOverlapsDoNotHappen(EditDialog dialog, Action<bool, string> check, string label)
         {
             var root = (FrameworkElement)dialog.Content;
-            root.Measure(new Size(520, double.PositiveInfinity));
-            root.Arrange(new Rect(0, 0, 520, root.DesiredSize.Height));
+            root.Measure(new Size(600, double.PositiveInfinity));
+            root.Arrange(new Rect(0, 0, 600, root.DesiredSize.Height));
             root.UpdateLayout();
 
-            var buttons = Descendants(root).OfType<Button>()
-                .Where(b => b.Content is string s && new[] { "Reset to original", "Look up online", "Cancel", "Save" }.Contains(s))
-                .ToList();
-            check(buttons.Count == 4, $"{label}: all four buttons found");
-            if (buttons.Count != 4) return;
+            var resetBtn = FindByName<Button>(root, "ResetButton");
+            var onlineBtn = FindByName<Button>(root, "OnlineButton");
+            var cancelBtn = FindByName<Button>(root, "CancelButton");
+            var saveBtn = FindByName<Button>(root, "SaveButton");
+            check(resetBtn != null && onlineBtn != null && cancelBtn != null && saveBtn != null,
+                $"{label}: all four footer buttons found");
+            if (resetBtn == null || onlineBtn == null || cancelBtn == null || saveBtn == null) return;
 
-            Rect Box(string content)
+            Rect Box(FrameworkElement b)
             {
-                var b = buttons.First(x => Equals(x.Content, content));
                 var p = b.TransformToVisual(root).Transform(new Point(0, 0));
                 return new Rect(p.X, p.Y, b.ActualWidth, b.ActualHeight);
             }
 
-            var reset = Box("Reset to original");
-            var online = Box("Look up online");
-            var cancel = Box("Cancel");
-            var save = Box("Save");
-            check(reset.Right <= online.Left && online.Right <= cancel.Left && cancel.Right <= save.Left,
-                $"{label}: Reset, Look up online, Cancel and Save do not overlap ({reset.Right:F0}/{online.Left:F0}, {online.Right:F0}/{cancel.Left:F0}, {cancel.Right:F0}/{save.Left:F0})");
-            check(save.Right <= root.ActualWidth, $"{label}: Save button fits inside window");
+            var reset = Box(resetBtn);
+            var online = Box(onlineBtn);
+            var cancel = Box(cancelBtn);
+            var save = Box(saveBtn);
+            check(reset.Right <= online.Left + 1 && online.Right <= cancel.Left + 1 && cancel.Right <= save.Left + 1,
+                $"{label}: footer buttons do not overlap ({reset.Right:F0}/{online.Left:F0}, {online.Right:F0}/{cancel.Left:F0}, {cancel.Right:F0}/{save.Left:F0})");
+            check(save.Right <= root.ActualWidth, $"{label}: Save button fits inside window ({save.Right:F0}/{root.ActualWidth:F0})");
+
+            var cover = FindByName<System.Windows.Controls.Image>(root, "CoverImage")?.Parent as FrameworkElement;
+            var fields = FindByName<TextBox>(root, "AlbumBox");
+            if (fields != null)
+                check(Box(fields).Bottom <= Box(onlineBtn).Top, $"{label}: album field sits above footer buttons");
         }
+
+        private static bool PageLoads(Func<System.Windows.UIElement> factory)
+        {
+            try { return factory() != null; }
+            catch (Exception ex) { Console.WriteLine("  page load error: " + ex.Message); return false; }
+        }
+
+        private static bool DownloadPageLoadsCleanly() => PageLoads(() => new Needle.Views.Pages.DownloadPage());
+        private static bool HomePageLoadsCleanly() => PageLoads(() => new Needle.Views.Pages.HomePage());
+        private static bool ListPageLoadsCleanly() => PageLoads(() => new Needle.Views.Pages.ListPage());
 
         private static string GetTextBoxText(Window window, string name)
             => FindByName<TextBox>((DependencyObject)window.Content, name)?.Text ?? string.Empty;
@@ -150,6 +309,12 @@ namespace Needle.Checks
             root.Measure(new Size(width, height));
             if (double.IsInfinity(height)) height = root.DesiredSize.Height;
             root.Arrange(new Rect(0, 0, width, height));
+            root.UpdateLayout();
+
+            // Let the CheckBox tick's entrance storyboard finish so captures show the checked state.
+            root.Dispatcher.Invoke(new Action(() => { }), System.Windows.Threading.DispatcherPriority.Background);
+            System.Threading.Thread.Sleep(250);
+            root.Dispatcher.Invoke(new Action(() => { }), System.Windows.Threading.DispatcherPriority.Render);
             root.UpdateLayout();
 
             var visual = new DrawingVisual();

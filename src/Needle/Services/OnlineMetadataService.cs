@@ -126,7 +126,7 @@ namespace Needle.Services
         public static bool IsValidProxyAddress(string? address)
             => string.IsNullOrWhiteSpace(address) || MakeProxy(address) != null;
 
-        private static IWebProxy? MakeProxy(string? address)
+        internal static IWebProxy? MakeProxy(string? address)
         {
             var value = (address ?? string.Empty).Trim();
             if (value.Length == 0 || !Uri.TryCreate(value, UriKind.Absolute, out var uri))
@@ -395,7 +395,7 @@ namespace Needle.Services
         }
 
         /// <summary>Checks the actual bytes, not just the declared Content-Type.</summary>
-        private static string? DetectImageExtension(byte[] b)
+        internal static string? DetectImageExtension(byte[] b)
         {
             if (b.Length >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF) return ".jpg";
             if (b.Length >= 8 && b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47) return ".png";

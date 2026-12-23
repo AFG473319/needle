@@ -44,7 +44,11 @@ namespace Needle.Views
             menu.Items.Add(Item(one ? "Add to queue" : $"Add {tracks.Count} tracks to queue", "I.AddToQueue", () => vm.AddTracksToQueue(tracks)));
             menu.Items.Add(PlaylistMenu(vm, tracks));
             menu.Items.Add(new Separator());
-            menu.Items.Add(Item(one ? "Edit info…" : "Edit selected…", "I.Edit", () => vm.EditTracks(tracks)));
+            menu.Items.Add(Item(one ? "Edit tags, cover & file…" : $"Edit {tracks.Count} tracks (tags, cover, files)…", "I.Edit", () => vm.EditTracks(tracks)));
+            if (one)
+                menu.Items.Add(Item("Rename file…", "I.Tag", () => vm.RenameTrackFile(anchor)));
+            menu.Items.Add(Item("Fill album & cover online…", "I.Globe", () => vm.FillAlbumsOnline(tracks)));
+            menu.Items.Add(Item(one ? "Write library info to file…" : $"Write library info to {tracks.Count} files…", "I.Tag", () => vm.OpenApplyToFiles(tracks)));
             menu.Items.Add(new Separator());
             menu.Items.Add(Item(allFavorite ? "Remove from Favorites" : "Add to Favorites", "I.Heart", () => vm.SetTracksFavorite(tracks, !allFavorite)));
             menu.Items.Add(new Separator());
@@ -191,8 +195,8 @@ namespace Needle.Views
             return menu;
         }
 
-        /// <summary>The "more" button on an album, artist or folder page.</summary>
-        public static ContextMenu PageMenu(MainViewModel vm, IReadOnlyList<Track>? tracks, UIElement target)
+        /// <summary>The "more" button on an album, artist, folder, library or favorites page.</summary>
+        public static ContextMenu PageMenu(MainViewModel vm, IReadOnlyList<Track>? tracks, UIElement target, IReadOnlyList<Track>? selected = null)
         {
             var menu = new ContextMenu { PlacementTarget = target, Placement = PlacementMode.Bottom };
             if (tracks == null || tracks.Count == 0)
@@ -201,6 +205,60 @@ namespace Needle.Views
             menu.Items.Add(Item($"Play {tracks.Count} tracks next", "I.PlayNext", () => vm.PlayTracksNext(tracks)));
             menu.Items.Add(Item($"Add {tracks.Count} tracks to queue", "I.AddToQueue", () => vm.AddTracksToQueue(tracks)));
             menu.Items.Add(PlaylistMenu(vm, tracks));
+            menu.Items.Add(new Separator());
+            if (selected is { Count: > 0 } && selected.Count != tracks.Count)
+            {
+                menu.Items.Add(Item($"Edit {selected.Count} selected tracks…", "I.Edit", () => vm.EditTracks(selected)));
+                menu.Items.Add(Item($"Edit all {tracks.Count} tracks on this page…", "I.Sliders", () => vm.EditTracks(tracks)));
+            }
+            else
+            {
+                menu.Items.Add(Item($"Edit tags, cover & files ({tracks.Count})…", "I.Edit", () => vm.EditTracks(tracks)));
+            }
+            menu.Items.Add(Item($"Write library info to files ({(selected is { Count: > 0 } ? selected.Count : tracks.Count)})…", "I.Tag",
+                () => vm.OpenApplyToFiles(selected is { Count: > 0 } ? selected : tracks)));
+            return menu;
+        }
+
+        /// <summary>Context menu for a card on Home: track actions for "Jump back in", album
+        /// actions for "Recently added". Both include one-step tag, cover and file editing.</summary>
+        public static ContextMenu ShelfMenu(MainViewModel vm, ShelfItem item)
+        {
+            if (item.Track != null)
+            {
+                var menu = TrackMenu(vm, new[] { item.Track }, item.Track);
+                if (item.Album != null)
+                {
+                    menu.Items.Add(new Separator());
+                    menu.Items.Add(Item("Open album", "I.Disc", () => vm.OpenAlbumCommand.Execute(item.Album)));
+                }
+                return menu;
+            }
+
+            return item.Album != null ? AlbumMenu(vm, item.Album) : new ContextMenu();
+        }
+
+        /// <summary>Right-click menu for an album card (Albums grid, Home "Recently added").</summary>
+        public static ContextMenu AlbumMenu(MainViewModel vm, AlbumGroup album)
+        {
+            var menu = new ContextMenu();
+            var tracks = album.Tracks ?? new List<Track>();
+            menu.Items.Add(Item("Play album", "I.Play", () => vm.PlayAlbumCommand.Execute(album)));
+            if (tracks.Count > 0)
+            {
+                menu.Items.Add(Item($"Play {tracks.Count} tracks next", "I.PlayNext", () => vm.PlayTracksNext(tracks)));
+                menu.Items.Add(Item("Add album to queue", "I.AddToQueue", () => vm.AddTracksToQueue(tracks)));
+                menu.Items.Add(PlaylistMenu(vm, tracks));
+            }
+            menu.Items.Add(new Separator());
+            if (tracks.Count > 0)
+            {
+                menu.Items.Add(Item("Edit album tags, cover & files…", "I.Edit", () => vm.EditTracks(tracks)));
+                menu.Items.Add(Item("Fill album & cover online…", "I.Globe", () => vm.FillAlbumsOnline(tracks)));
+                menu.Items.Add(Item("Write album info to files…", "I.Tag", () => vm.OpenApplyToFiles(tracks)));
+                menu.Items.Add(new Separator());
+                menu.Items.Add(Item("Show in folder", "I.FolderOpen", () => ShowInFolder(tracks[0])));
+            }
             return menu;
         }
 

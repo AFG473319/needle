@@ -9,7 +9,7 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="28,4,20,32">
             <TextBlock Text="Albums" Style="{StaticResource PageTitle}" FontSize="30" />
-            <ItemsControl Margin="-6,20,-6,0" ItemsSource="{Binding Albums}" ItemTemplate="{StaticResource AlbumTileTemplate}">
+            <ItemsControl Margin="-6,20,-6,0" ItemsSource="{Binding Albums}" ItemTemplate="{StaticResource AlbumTileTemplate}" ContextMenuOpening="Albums_ContextMenuOpening">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
                         <WrapPanel ItemWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource TileWidth}, ConverterParameter=160;12}" />

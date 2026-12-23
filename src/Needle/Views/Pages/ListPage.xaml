@@ -130,6 +130,8 @@
                             Tag="{StaticResource I.Play}" c:IconState.Filled="True" ToolTip="Play" AutomationProperties.Name="Play" Command="{Binding PlayAllDisplayedCommand}" />
                     <Button Style="{StaticResource IconButton}" Tag="{StaticResource I.Shuffle}" ToolTip="Shuffle" AutomationProperties.Name="Shuffle"
                             Command="{Binding ShufflePlayDisplayedCommand}" Margin="8,0,0,0" />
+                    <Button Style="{StaticResource IconButton}" Tag="{StaticResource I.Edit}" ToolTip="Edit tags, cover &amp; file names (selected songs, or all on this page when none selected)"
+                            AutomationProperties.Name="Edit tags and files" Click="EditList_Click" Margin="8,0,0,0" />
                     <Button x:Name="PageMoreButton" Style="{StaticResource IconButton}" c:IconState.Filled="True" Tag="{StaticResource I.More}" ToolTip="More" AutomationProperties.Name="More"
                             PreviewMouseLeftButtonDown="PageMoreButton_PreviewMouseLeftButtonDown" Click="PageMoreButton_Click" Visibility="{Binding ShowPageMore, Converter={StaticResource BoolToVis}}" />
                 </StackPanel>
@@ -157,6 +159,8 @@
                         Tag="{StaticResource I.Play}" c:IconState.Filled="True" ToolTip="Play results" AutomationProperties.Name="Play" Command="{Binding PlayAllDisplayedCommand}" />
                 <Button Style="{StaticResource IconButton}" Tag="{StaticResource I.Shuffle}" ToolTip="Shuffle" AutomationProperties.Name="Shuffle"
                         Command="{Binding ShufflePlayDisplayedCommand}" Margin="8,0,0,0" />
+                <Button Style="{StaticResource IconButton}" Tag="{StaticResource I.Edit}" ToolTip="Edit tags, cover &amp; file names (selected songs, or all results when none selected)"
+                        AutomationProperties.Name="Edit search results tags and files" Click="EditList_Click" Margin="8,0,0,0" />
             </StackPanel>
         </Grid>
 

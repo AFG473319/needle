@@ -1,15 +1,18 @@
 <Window x:Class="Needle.Views.EditDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="clr-namespace:Needle.Controls"
         Title="Needle"
-        Width="520"
+        Width="600"
         SizeToContent="Height"
+        MaxHeight="780"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         Style="{StaticResource AppDialog}"
         ShowInTaskbar="False">
-    <Grid Margin="28,24,28,22" Style="{StaticResource DialogHost}">
+    <Grid Margin="26,22,26,20" Style="{StaticResource DialogHost}">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -17,56 +20,147 @@
         </Grid.RowDefinitions>
 
         <StackPanel>
-            <TextBlock x:Name="Heading" FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="26" />
-            <TextBlock x:Name="Note" Style="{StaticResource Caption}" FontSize="12.5" Margin="0,5,0,0" TextWrapping="Wrap" />
+            <TextBlock x:Name="Heading" FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="25" />
+            <TextBlock x:Name="Note" Style="{StaticResource Caption}" FontSize="12.5" Margin="0,5,0,0" TextWrapping="Wrap" LineHeight="18" />
         </StackPanel>
 
-        <StackPanel Grid.Row="1" Margin="0,20,0,0">
-            <TextBlock Text="TITLE" Style="{StaticResource Eyebrow}" />
-            <TextBox x:Name="TitleBox" FontSize="14" Padding="11,9" Margin="0,6,0,14" />
+        <!-- Cover + tag fields -->
+        <Grid Grid.Row="1" Margin="0,18,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="124" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
 
-            <TextBlock Text="ARTIST" Style="{StaticResource Eyebrow}" />
-            <TextBox x:Name="ArtistBox" FontSize="14" Padding="11,9" Margin="0,6,0,14" />
-
-            <TextBlock Text="ALBUM" Style="{StaticResource Eyebrow}" />
-            <TextBox x:Name="AlbumBox" FontSize="14" Padding="11,9" Margin="0,6,0,0" />
-        </StackPanel>
-
-        <Border Grid.Row="2"
-                Background="{StaticResource BgBase}"
-                BorderBrush="{StaticResource BorderHairline}"
-                BorderThickness="1"
-                CornerRadius="10"
-                Padding="14,12"
-                Margin="0,18,0,22">
             <StackPanel>
-                <CheckBox x:Name="WriteBox" Content="Also write these tags to the audio file(s)" FontSize="13" />
-                <TextBlock Text="Off keeps your audio files unchanged. Needle remembers the edit in the library either way."
-                           Style="{StaticResource Caption}" FontSize="12" Margin="28,5,0,0" TextWrapping="Wrap" />
+                <Border Width="112" Height="112" Style="{StaticResource CoverTile}" CornerRadius="10" HorizontalAlignment="Center">
+                    <Grid>
+                        <c:Icon x:Name="CoverPlaceholder" Data="{StaticResource I.Note}" Width="34" Height="34"
+                                Foreground="{StaticResource TextTertiary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <Image x:Name="CoverImage" Stretch="UniformToFill" />
+                    </Grid>
+                </Border>
+                <Button x:Name="ChooseCoverButton" Content="Choose cover…" Style="{StaticResource SecondaryButton}"
+                        FontSize="11.5" Height="30" MinHeight="30" Padding="8,4" Margin="0,10,0,0" Click="ChooseCover_Click"
+                        ToolTip="Pick an image file to use as the embedded cover" />
+                <Button x:Name="RemoveCoverButton" Content="Remove cover" Style="{StaticResource LinkButton}"
+                        FontSize="11.5" Padding="0" Margin="0,6,0,0" Click="RemoveCover_Click" />
+                <TextBlock x:Name="CoverHintText" Style="{StaticResource Caption}" FontSize="11" TextAlignment="Center"
+                           TextWrapping="Wrap" Margin="0,4,0,0" MinHeight="14" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" Margin="16,0,0,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="88" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="TITLE" Style="{StaticResource Eyebrow}" />
+                        <Grid Margin="0,5,0,0">
+                            <TextBox x:Name="TitleBox" FontSize="13.5" Padding="10,7" TextChanged="TagField_TextChanged" />
+                            <TextBlock x:Name="TitleWatermark" Text="Title" IsHitTestVisible="False" Foreground="{StaticResource TextTertiary}"
+                                       FontSize="13" Margin="11,0,0,0" VerticalAlignment="Center">
+                                <TextBlock.Style>
+                                    <Style TargetType="{x:Type TextBlock}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Text, ElementName=TitleBox}" Value="">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Margin="12,0,0,0">
+                        <TextBlock Text="TRACK #" Style="{StaticResource Eyebrow}" />
+                        <Grid Margin="0,5,0,0">
+                            <TextBox x:Name="TrackBox" FontSize="13.5" Padding="10,7" TextChanged="TagField_TextChanged" />
+                        </Grid>
+                    </StackPanel>
+                </Grid>
+
+                <TextBlock Text="ARTIST" Style="{StaticResource Eyebrow}" Margin="0,11,0,0" />
+                <Grid Margin="0,5,0,0">
+                    <TextBox x:Name="ArtistBox" FontSize="13.5" Padding="10,7" TextChanged="TagField_TextChanged" />
+                    <TextBlock x:Name="ArtistWatermark" Text="Artist" IsHitTestVisible="False" Foreground="{StaticResource TextTertiary}"
+                               FontSize="13" Margin="11,0,0,0" VerticalAlignment="Center">
+                        <TextBlock.Style>
+                            <Style TargetType="{x:Type TextBlock}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Text, ElementName=ArtistBox}" Value="">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
+
+                <TextBlock Text="ALBUM" Style="{StaticResource Eyebrow}" Margin="0,11,0,0" />
+                <Grid Margin="0,5,0,0">
+                    <TextBox x:Name="AlbumBox" FontSize="13.5" Padding="10,7" TextChanged="TagField_TextChanged" />
+                    <TextBlock x:Name="AlbumWatermark" Text="Album" IsHitTestVisible="False" Foreground="{StaticResource TextTertiary}"
+                               FontSize="13" Margin="11,0,0,0" VerticalAlignment="Center">
+                        <TextBlock.Style>
+                            <Style TargetType="{x:Type TextBlock}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Text, ElementName=AlbumBox}" Value="">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
+            </StackPanel>
+        </Grid>
+
+        <!-- Rename original files -->
+        <Border Grid.Row="2" Background="{StaticResource BgBase}" BorderBrush="{StaticResource BorderHairline}"
+                BorderThickness="1" CornerRadius="10" Padding="14,10" Margin="0,14,0,0">
+            <StackPanel>
+                <Grid>
+                    <TextBlock Text="FILE NAME" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" />
+                    <ComboBox x:Name="RenamePatternBox" HorizontalAlignment="Right" Width="224" FontSize="12"
+                              Padding="10,5" DisplayMemberPath="Label" SelectionChanged="RenamePatternBox_SelectionChanged" />
+                </Grid>
+                <TextBox x:Name="FileNameBox" FontSize="13" Padding="10,7" Margin="0,8,0,0"
+                         TextChanged="FileNameBox_TextChanged" />
+                <TextBlock x:Name="RenamePreviewText" Style="{StaticResource Caption}" FontSize="11.5"
+                           Foreground="{StaticResource TextTertiary}" Margin="1,5,0,0" TextWrapping="Wrap" />
             </StackPanel>
         </Border>
 
-        <Grid Grid.Row="3">
+        <!-- Where changes go -->
+        <Border Grid.Row="3" Background="{StaticResource BgBase}" BorderBrush="{StaticResource BorderHairline}"
+                BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,10,0,0">
+            <StackPanel>
+                <CheckBox x:Name="WriteBox" Content="Apply changes to the original audio files" FontSize="13"
+                          IsChecked="True" Checked="WriteBox_Changed" Unchecked="WriteBox_Changed" />
+                <TextBlock x:Name="WriteNoteText" Text="Writes tags, cover art and the new file name onto disk. Audio data is never altered."
+                           Style="{StaticResource Caption}" FontSize="11.5" Margin="28,4,0,0" TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+
+        <!-- Footer -->
+        <Grid Grid.Row="4" Margin="0,14,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <Button Content="Reset to original"
-                    Style="{StaticResource GhostButton}"
-                    FontSize="13"
-                    Padding="10,8"
-                    ToolTip="Remove the library edits and use the file's tags again"
-                    Click="Reset_Click"
-                    HorizontalAlignment="Left"
-                    VerticalAlignment="Center" />
+            <Button x:Name="ResetButton" Content="Clear library overrides"
+                    Style="{StaticResource LinkButton}" FontSize="12" Padding="4,4"
+                    ToolTip="Forget database-only edits and show the file's own tags again (does not touch files on disk)"
+                    Click="Reset_Click" HorizontalAlignment="Left" VerticalAlignment="Center" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button Content="Look up online"
-                        Tag="{StaticResource I.Globe}"
-                        Style="{StaticResource SecondaryButton}"
-                        Click="Online_Click"
-                        Margin="0,0,8,0" />
-                <Button Content="Cancel" Style="{StaticResource SecondaryButton}" Click="Cancel_Click" Margin="0,0,8,0" />
-                <Button Content="Save" Style="{StaticResource PrimaryButton}" MinWidth="80" IsDefault="True" Click="Save_Click" />
+                <Button x:Name="OnlineButton" Content="Look up online" Tag="{StaticResource I.Globe}"
+                        Style="{StaticResource SecondaryButton}" Click="Online_Click" Margin="0,0,8,0" />
+                <Button x:Name="CancelButton" Content="Cancel" Style="{StaticResource SecondaryButton}" Click="Cancel_Click" Margin="0,0,8,0" MinWidth="74" />
+                <Button x:Name="SaveButton" Content="Save to files" Style="{StaticResource PrimaryButton}" MinWidth="108" IsDefault="True" Click="Save_Click" />
             </StackPanel>
         </Grid>
     </Grid>
