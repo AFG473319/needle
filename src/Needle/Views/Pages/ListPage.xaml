@@ -197,6 +197,27 @@
                 <TextBlock Text="{Binding EmptyListTitle}" FontFamily="{StaticResource DisplayFont}" FontSize="20" TextAlignment="Center" Margin="0,16,0,0" />
                 <TextBlock Text="{Binding EmptyListMessage}" Style="{StaticResource EmptyHint}" Margin="0,6,0,0" />
             </StackPanel>
+
+            <!-- Contextual bulk actions appear whenever rows are selected -->
+            <Border x:Name="SelectionBar" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                    Margin="0,0,0,18" Panel.ZIndex="10" Visibility="Collapsed"
+                    Background="{StaticResource BgElevated}" BorderBrush="{StaticResource BorderHairline}"
+                    BorderThickness="1" CornerRadius="10" Padding="8,6">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="16" ShadowDepth="3" Opacity="0.5" RenderingBias="Performance" />
+                </Border.Effect>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock x:Name="SelectionCountText" FontSize="12.5" Foreground="{StaticResource TextPrimary}"
+                               FontWeight="Medium" VerticalAlignment="Center" Margin="8,0,12,0" />
+                    <Button Content="Edit info &amp; cover…" Style="{StaticResource SecondaryButton}" FontSize="12.5"
+                            Padding="12,6" MinHeight="30" Click="SelectionEdit_Click" />
+                    <Button Content="Write to files…" Style="{StaticResource SecondaryButton}" FontSize="12.5"
+                            Padding="12,6" MinHeight="30" Margin="6,0,0,0" Click="SelectionWrite_Click" />
+                    <Button Style="{StaticResource IconButton}" Tag="{StaticResource I.Close}" ToolTip="Clear selection (Esc)"
+                            AutomationProperties.Name="Clear selection" Width="28" Height="28" Padding="0"
+                            Margin="6,0,2,0" Click="SelectionClear_Click" />
+                </StackPanel>
+            </Border>
         </Grid>
     </Grid>
 

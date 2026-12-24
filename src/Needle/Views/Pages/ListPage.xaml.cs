@@ -17,9 +17,33 @@ namespace Needle.Views.Pages
         public ListPage()
         {
             InitializeComponent();
+            TrackList.SelectionChanged += (_, _) => UpdateSelectionBar();
         }
 
         private List<Track> SelectedTracks() => TrackList.SelectedItems.Cast<Track>().ToList();
+
+        private void UpdateSelectionBar()
+        {
+            var count = TrackList.SelectedItems.Count;
+            SelectionBar.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            SelectionCountText.Text = $"{count} song{(count == 1 ? "" : "s")} selected";
+        }
+
+        private void SelectionEdit_Click(object sender, RoutedEventArgs e)
+        {
+            var selected = SelectedTracks();
+            if (selected.Count > 0)
+                Vm.EditTracks(selected);
+        }
+
+        private void SelectionWrite_Click(object sender, RoutedEventArgs e)
+        {
+            var selected = SelectedTracks();
+            if (selected.Count > 0)
+                Vm.OpenApplyToFiles(selected);
+        }
+
+        private void SelectionClear_Click(object sender, RoutedEventArgs e) => TrackList.SelectedItems.Clear();
 
         private void TrackList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
