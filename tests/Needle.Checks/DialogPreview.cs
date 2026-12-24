@@ -243,6 +243,38 @@ namespace Needle.Checks
             SaveContent(review, Path.Combine(outputDirectory, "apply-review-empty.png"));
             review.Close();
 
+            var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Black Magic.mp3" };
+            Func<string, (string? Error, string? Hint)> renameCheck = raw =>
+            {
+                if (raw.Length == 0) return ("Enter a file name.", null);
+                if (taken.Contains(raw + ".mp3")) return ("“Black Magic.mp3” already exists in this folder — pick another name.", null);
+                return (null, $"Will be saved as “{raw}.mp3”");
+            };
+            var renamePrompt = new PromptDialog("Rename file", "New file name", "Black Magic",
+                heading: "Rename file", confirmText: "Rename", extensionSuffix: ".mp3", liveCheck: renameCheck);
+            var renameRoot = (DependencyObject)renamePrompt.Content;
+            var renameOk = FindByName<Button>(renameRoot, "OkButton");
+            var renameInput = FindByName<TextBox>(renameRoot, "InputBox");
+            var renameError = FindByName<TextBlock>(renameRoot, "ValidationText");
+            var renameHint = FindByName<TextBlock>(renameRoot, "HintText");
+            Check(renameOk?.Content?.ToString() == "Rename"
+                  && FindByName<Border>(renameRoot, "ExtensionBadge")?.Visibility == Visibility.Visible
+                  && renameOk?.IsEnabled == false
+                  && renameError?.Foreground is SolidColorBrush eb && eb.Color == ((SolidColorBrush)Application.Current.FindResource("DangerBrush")).Color,
+                "quick rename shows inline DangerBrush collision error before closing and labels the button Rename");
+            SaveContent(renamePrompt, Path.Combine(outputDirectory, "rename-dialog-error.png"));
+            if (renameInput != null) renameInput.Text = "Little Mix - Black Magic";
+            Check(renameOk?.IsEnabled == true && renameHint?.Text.Contains("Will be saved as") == true
+                  && FindByName<StackPanel>(renameRoot, "ValidationPanel")?.Visibility == Visibility.Collapsed,
+                "quick rename clears the inline error and shows the final name as you type");
+            SaveContent(renamePrompt, Path.Combine(outputDirectory, "rename-dialog.png"));
+            renamePrompt.Close();
+
+            var plainPrompt = new PromptDialog("New playlist", "Playlist name", "My Mix");
+            Check(FindByName<Button>((DependencyObject)plainPrompt.Content, "OkButton")?.Content?.ToString() == "Save",
+                "plain text prompts keep their Save button");
+            plainPrompt.Close();
+
             RenderAboutCard(outputDirectory, Check);
             RenderDownloadResults(outputDirectory, Check);
 

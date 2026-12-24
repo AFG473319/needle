@@ -871,23 +871,53 @@ namespace Needle.ViewModels
             var dir = System.IO.Path.GetDirectoryName(live.FilePath) ?? string.Empty;
             var ext = System.IO.Path.GetExtension(live.FilePath);
             var currentStem = System.IO.Path.GetFileNameWithoutExtension(live.FilePath);
-            var owner = Application.Current?.MainWindow;
-            var extLabel = string.IsNullOrEmpty(ext) ? string.Empty : $" (the {ext} extension stays automatically)";
-            var prompt = new Views.PromptDialog("Rename file", "New file name" + extLabel, currentStem);
-            if (owner != null) prompt.Owner = owner;
+            var playingPath = _player.HasLoadedTrack ? _player.CurrentFilePath : null;
+            var hasLyrics = System.IO.File.Exists(System.IO.Path.ChangeExtension(live.FilePath, ".lrc"));
+
+            (string? Error, string? Hint) ValidateRename(string raw)
+            {
+                var stem = TrackFileEditorService.SanitizeFileStem(raw);
+                if (raw.Length == 0)
+                    return ("Enter a file name.", null);
+                if (stem.Length == 0)
+                    return ("That name has no usable characters.", null);
+                if (playingPath != null && string.Equals(live.FilePath, playingPath, StringComparison.OrdinalIgnoreCase))
+                    return ("This song is playing right now. Skip to another song before renaming its file.", null);
+                if (stem.Equals(currentStem, StringComparison.Ordinal))
+                    return ("Enter a different name to rename this file.", null);
+
+                var target = System.IO.Path.Combine(dir, stem + ext);
+                if (System.IO.File.Exists(target)
+                    && !string.Equals(System.IO.Path.GetFullPath(target), System.IO.Path.GetFullPath(live.FilePath), StringComparison.OrdinalIgnoreCase))
+                    return ($"“{stem}{ext}” already exists in this folder — pick another name.", null);
+
+                var hint = $"Will be saved as “{stem}{ext}”";
+                if (hasLyrics) hint += " · adjacent .lrc lyrics move with it";
+                if (!string.Equals(raw, stem, StringComparison.Ordinal))
+                    hint = $"Invalid characters are removed: “{stem}{ext}”";
+                return (null, hint);
+            }
+
+            var prompt = new Views.PromptDialog(
+                "Rename file",
+                "New file name",
+                currentStem,
+                heading: "Rename file",
+                confirmText: "Rename",
+                extensionSuffix: string.IsNullOrEmpty(ext) ? null : ext,
+                liveCheck: ValidateRename);
+            if (Application.Current?.MainWindow is Window owner) prompt.Owner = owner;
             if (prompt.ShowDialog() != true || string.IsNullOrWhiteSpace(prompt.ResponseText))
                 return;
 
             try
             {
                 var stem = TrackFileEditorService.SanitizeFileStem(prompt.ResponseText);
-                if (stem.Equals(currentStem, StringComparison.Ordinal))
-                    return;
                 var target = System.IO.Path.Combine(dir, stem + ext);
                 if (System.IO.File.Exists(target)
                     && !string.Equals(System.IO.Path.GetFullPath(target), System.IO.Path.GetFullPath(live.FilePath), StringComparison.OrdinalIgnoreCase))
                 {
-                    StatusMessage = $"\"{stem}{ext}\" already exists in that folder — pick another name.";
+                    StatusMessage = $"“{stem}{ext}” already exists — pick another name.";
                     return;
                 }
 
