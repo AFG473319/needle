@@ -33,35 +33,54 @@ namespace Needle.Services
                || edit.TrackNumber != null || edit.CoverJpegBytes != null || edit.RemoveCover;
 
         /// <summary>Writes the supplied fields into the file's tags, leaving audio data untouched.
+        /// Returns Changed=false (Ok=true) without touching the file or its timestamp when every
+        /// requested field already matches on disk — even if the file is marked read-only.
         /// Fails gracefully (returns a readable reason) on missing, read-only, locked or unsupported files.</summary>
-        public static (bool Ok, string? Error) WriteTags(string filePath, TagEdit edit)
+        public static (bool Ok, bool Changed, string? Error) WriteTags(string filePath, TagEdit edit)
         {
             try
             {
                 if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
-                    return (false, "File was not found.");
-                if ((File.GetAttributes(filePath) & FileAttributes.ReadOnly) != 0)
-                    return (false, "File is read-only.");
+                    return (false, false, "File was not found.");
 
                 using var file = TagLib.File.Create(filePath);
                 var tag = file.Tag;
 
+                var targetArtist = edit.Artist?.Trim();
+                var targetAlbum = edit.Album?.Trim();
+                if (targetAlbum != null && targetAlbum.Equals("Unknown Album", StringComparison.OrdinalIgnoreCase))
+                    targetAlbum = string.Empty;
+                uint? targetTrack = edit.TrackNumber.HasValue ? (uint)Math.Clamp(edit.TrackNumber.Value, 0, 9999) : null;
+
+                var coverMatches = edit.RemoveCover
+                    ? (tag.Pictures == null || tag.Pictures.Length == 0)
+                    : edit.CoverJpegBytes is { Length: > 0 } checkJpeg ? CoverMatches(tag, checkJpeg) : true;
+
+                bool changed =
+                    (edit.Title != null && !string.Equals(tag.Title?.Trim() ?? string.Empty, edit.Title.Trim(), StringComparison.Ordinal))
+                    || (targetArtist != null && !PerformersMatch(tag, targetArtist))
+                    || (targetAlbum != null && !string.Equals(tag.Album?.Trim() ?? string.Empty, targetAlbum, StringComparison.Ordinal))
+                    || (targetTrack.HasValue && tag.Track != targetTrack.Value)
+                    || !coverMatches;
+
+                if (!changed)
+                    return (true, false, null);
+
+                if ((File.GetAttributes(filePath) & FileAttributes.ReadOnly) != 0)
+                    return (false, false, "File is read-only.");
+
                 if (edit.Title != null)
                     tag.Title = edit.Title.Trim();
-                if (edit.Artist != null)
+                if (targetArtist != null)
                 {
-                    var artist = edit.Artist.Trim();
-                    tag.Performers = artist.Length == 0 || MetadataCleanerService.IsUnknownArtist(artist)
+                    tag.Performers = targetArtist.Length == 0 || MetadataCleanerService.IsUnknownArtist(targetArtist)
                         ? Array.Empty<string>()
-                        : new[] { artist };
+                        : new[] { targetArtist };
                 }
-                if (edit.Album != null)
-                {
-                    var album = edit.Album.Trim();
-                    tag.Album = album.Equals("Unknown Album", StringComparison.OrdinalIgnoreCase) ? string.Empty : album;
-                }
-                if (edit.TrackNumber.HasValue)
-                    tag.Track = (uint)Math.Clamp(edit.TrackNumber.Value, 0, 9999);
+                if (targetAlbum != null)
+                    tag.Album = targetAlbum;
+                if (targetTrack.HasValue)
+                    tag.Track = targetTrack.Value;
 
                 if (edit.RemoveCover)
                 {
@@ -79,23 +98,40 @@ namespace Needle.Services
                 }
 
                 file.Save();
-                return (true, null);
+                return (true, true, null);
             }
             catch (UnauthorizedAccessException)
             {
-                return (false, "Permission denied — the file or folder is read-only.");
+                return (false, false, "Permission denied — the file or folder is read-only.");
             }
             catch (IOException)
             {
-                return (false, "The file is locked by another program.");
+                return (false, false, "The file is locked by another program.");
             }
             catch (Exception ex)
             {
                 var msg = ex.Message;
                 if (string.IsNullOrWhiteSpace(msg))
                     msg = ex.GetType().Name;
-                return (false, msg.Length > 180 ? msg[..180] : msg);
+                return (false, false, msg.Length > 180 ? msg[..180] : msg);
             }
+        }
+
+        private static bool PerformersMatch(TagLib.Tag tag, string targetArtist)
+        {
+            if (targetArtist.Length == 0 || MetadataCleanerService.IsUnknownArtist(targetArtist))
+                return tag.Performers == null || tag.Performers.Length == 0 || tag.Performers.All(string.IsNullOrWhiteSpace);
+            return tag.Performers is { Length: 1 }
+                && string.Equals(tag.Performers[0]?.Trim() ?? string.Empty, targetArtist, StringComparison.Ordinal);
+        }
+
+        private static bool CoverMatches(TagLib.Tag tag, byte[] jpeg)
+        {
+            var pic = tag.Pictures?.FirstOrDefault(p => p.Type == PictureType.FrontCover) ?? tag.Pictures?.FirstOrDefault();
+            var existing = pic?.Data?.Data;
+            if (existing == null || existing.Length == 0)
+                return false;
+            return SHA256.HashData(existing).AsSpan().SequenceEqual(SHA256.HashData(jpeg));
         }
 
         /// <summary>Decodes an image file and re-encodes it as JPEG (upright, max ~1000px, quality 92)

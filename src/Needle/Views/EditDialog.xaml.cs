@@ -26,7 +26,8 @@ namespace Needle.Views
             bool WriteToFiles,
             bool Reset,
             string? RenamePattern,
-            string? CustomFileName);
+            string? CustomFileName,
+            bool CoverChanged = false);
 
         public sealed record RenameChoice(string Label, string Pattern);
 
@@ -46,6 +47,7 @@ namespace Needle.Views
         private readonly IReadOnlyList<Track>? _tracks;
         private string? _coverPath;
         private bool _removeCover;
+        private bool _coverModified;
         private bool _updatingName;
 
         public event Action? OnlineRequested;
@@ -104,6 +106,7 @@ namespace Needle.Views
             };
             RenamePatternBox.SelectedIndex = 0;
 
+            _coverPath = coverPath;
             ShowCoverPreview(coverPath);
             CoverHintText.Text = !string.IsNullOrEmpty(coverPath)
                 ? "Current cover"
@@ -145,6 +148,7 @@ namespace Needle.Views
                 return;
             _coverPath = coverPath;
             _removeCover = false;
+            _coverModified = true;
             ShowCoverPreview(coverPath);
             CoverHintText.Text = "New cover ready";
             CoverHintText.Foreground = (Brush)FindResource("Accent");
@@ -171,6 +175,7 @@ namespace Needle.Views
 
             _coverPath = dialog.FileName;
             _removeCover = false;
+            _coverModified = true;
             ShowCoverPreview(dialog.FileName);
             CoverHintText.Text = "New cover ready";
             CoverHintText.Foreground = (Brush)FindResource("Accent");
@@ -181,6 +186,7 @@ namespace Needle.Views
         {
             _coverPath = null;
             _removeCover = true;
+            _coverModified = true;
             ShowCoverPreview(null);
             CoverHintText.Text = "Cover will be removed on Save";
             CoverHintText.Foreground = (Brush)FindResource("Accent");
@@ -367,8 +373,13 @@ namespace Needle.Views
         internal Outcome? BuildOutcome()
         {
             int? trackOut = null;
-            if (_single && TrackBox.Text.Trim() != _initialTrackText)
+            string? titleOut = null;
+            string? artistOut = null;
+            string? albumOut = null;
+            if (_single)
             {
+                // Single-song fields carry their full displayed value so Save to files writes what Needle shows,
+                // including values that came from cleaning or an earlier library-only edit.
                 var raw = TrackBox.Text.Trim();
                 if (raw.Length == 0)
                     trackOut = 0;
@@ -381,20 +392,9 @@ namespace Needle.Views
                     TrackBox.SelectAll();
                     return null;
                 }
-            }
-
-            string? titleOut = null;
-            string? artistOut = null;
-            string? albumOut = null;
-            if (_single)
-            {
-                var t = TitleBox.Text.Trim();
-                if (t.Length > 0 && t != (_title ?? string.Empty))
-                    titleOut = t;
-                if (ArtistBox.Text.Trim() != _artist)
-                    artistOut = ArtistBox.Text.Trim();
-                if (AlbumBox.Text.Trim() != _album)
-                    albumOut = AlbumBox.Text.Trim();
+                titleOut = TitleBox.Text.Trim();
+                artistOut = ArtistBox.Text.Trim();
+                albumOut = AlbumBox.Text.Trim();
             }
             else
             {
@@ -403,7 +403,7 @@ namespace Needle.Views
             }
 
             var pattern = SelectedRenamePattern();
-            string? renamePattern = pattern == TrackFileEditorService.RenameKeep ? null : pattern;
+            string? renamePattern = WriteBox.IsChecked == true && pattern != TrackFileEditorService.RenameKeep ? pattern : null;
             string? customName = renamePattern != null && _single ? FileNameBox.Text.Trim() : null;
 
             return new Outcome(
@@ -416,7 +416,8 @@ namespace Needle.Views
                 WriteBox.IsChecked == true,
                 Reset: false,
                 renamePattern,
-                customName);
+                customName,
+                CoverChanged: _coverModified);
         }
 
         private void Reset_Click(object sender, RoutedEventArgs e)

@@ -113,7 +113,13 @@ namespace Needle.Checks
 
             var editResult = TrackFileEditorService.WriteTags(mp3Path,
                 new TrackFileEditorService.TagEdit("Black Magic", "Little Mix", "Get Weird", 4, jpegBytes, RemoveCover: false));
-            Check(editResult.Ok, "tags and embedded cover write into an MP3 file");
+            Check(editResult.Ok && editResult.Changed, "tags and embedded cover write into an MP3 file");
+
+            var mtimeBeforeNoOp = File.GetLastWriteTimeUtc(mp3Path);
+            var noOpResult = TrackFileEditorService.WriteTags(mp3Path,
+                new TrackFileEditorService.TagEdit("Black Magic", "Little Mix", "Get Weird", 4, jpegBytes, RemoveCover: false));
+            Check(noOpResult.Ok && !noOpResult.Changed && File.GetLastWriteTimeUtc(mp3Path) == mtimeBeforeNoOp,
+                "writing identical tags and cover is a no-op that leaves file timestamp untouched");
 
             using (var reopened = TagLib.File.Create(mp3Path))
             {
@@ -147,8 +153,11 @@ namespace Needle.Checks
             File.SetAttributes(mp3Path, FileAttributes.ReadOnly);
             var readOnlyResult = TrackFileEditorService.WriteTags(mp3Path,
                 new TrackFileEditorService.TagEdit("Should Fail", null, null, null, null, false));
+            var readOnlyNoOp = TrackFileEditorService.WriteTags(mp3Path,
+                new TrackFileEditorService.TagEdit("Black Magic", "Little Mix", "Salute", 4, null, false));
             File.SetAttributes(mp3Path, FileAttributes.Normal);
             Check(!readOnlyResult.Ok && !string.IsNullOrWhiteSpace(readOnlyResult.Error), "read-only file fails gracefully with a message");
+            Check(readOnlyNoOp.Ok && !readOnlyNoOp.Changed, "read-only file that already matches is reported as unchanged, not failed");
 
             var unsupportedPath = Path.Combine(folder, "unsupported.bin");
             File.WriteAllBytes(unsupportedPath, new byte[64]);

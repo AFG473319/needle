@@ -156,6 +156,23 @@ namespace Needle.Services
             }
         }
 
+        /// <summary>Reads one file's raw tags and cover from disk for a targeted database refresh
+        /// after an explicit file edit, without scanning or adopting anything else in the folder.</summary>
+        public Track? ReadTrackFromDisk(string filePath)
+        {
+            try
+            {
+                if (_disposed || string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+                    return null;
+                var fi = new FileInfo(filePath);
+                return ReadMetadata(filePath, fi, fi.LastWriteTimeUtc, out _);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         public void ConfigureWatcher(string? folder, bool enabled)
         {
             if (_disposed)
