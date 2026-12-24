@@ -223,6 +223,43 @@ namespace Needle.Checks
                 Execute(dbPath, "DELETE FROM track_overrides;", Array.Empty<(string, object)>());
                 db.ClearOverrideFields(moveB.NewPath, true, true, true);
                 Check(!db.GetOverrides().ContainsKey(moveB.NewPath), "clearing all override fields removes the override row");
+
+                // Track number and cover overrides are separate from raw track columns and survive partial saves and recasing.
+                var coverOverride = Path.Combine(folder, "library-only-cover.jpg");
+                db.SaveOverride(moveB.NewPath, new DatabaseService.Override(null, null, null, TrackNumber: 7, CoverPath: coverOverride));
+                db.SaveOverride(moveB.NewPath, new DatabaseService.Override("Partial Title", null, null));
+                var freshOv = new DatabaseService(dbPath).GetOverrides()[moveB.NewPath];
+                Check(freshOv.Title == "Partial Title" && freshOv.TrackNumber == 7 && freshOv.CoverPath == coverOverride,
+                    "track number and cover overrides persist and survive partial saves");
+
+                db.SaveOverride(moveB.NewPath, new DatabaseService.Override(null, null, null, TrackNumber: null, CoverPath: ""));
+                var removedCoverOv = new DatabaseService(dbPath).GetOverrides()[moveB.NewPath];
+                Check(removedCoverOv.CoverPath == "" && removedCoverOv.TrackNumber == 7,
+                    "empty cover override string marks a removed cover without touching track number");
+
+                db.ClearOverrideFields(moveB.NewPath, title: true, artist: false, album: false, trackNumber: true, cover: true);
+                Check(!db.GetOverrides().ContainsKey(moveB.NewPath), "clearing track number and cover overrides prunes an otherwise empty override row");
+
+                db.SaveOverride(moveB.NewPath, new DatabaseService.Override("Recase Title", null, null, TrackNumber: 4, CoverPath: coverOverride));
+                var recasedPath = moveB.NewPath.ToUpperInvariant();
+                db.UpdateTrackPathCasing(rowB.Id, moveB.NewPath, recasedPath);
+                var recasedAll = db.GetOverrides();
+                Check(recasedAll.TryGetValue(recasedPath, out var recaseOv) && recaseOv.TrackNumber == 4 && recaseOv.CoverPath == coverOverride
+                      && recasedAll.Keys.Count(k => k.Equals(moveB.NewPath, StringComparison.OrdinalIgnoreCase)) == 1,
+                    "path recasing carries track number and cover overrides");
+
+                // Simulate an older database created before track_number / cover_path columns existed.
+                var legacyPath = Path.Combine(folder, "legacy-overrides.db");
+                var seedDb = new DatabaseService(legacyPath);
+                seedDb.SaveOverride("legacy.mp3", new DatabaseService.Override("Legacy Title", null, null));
+                Execute(legacyPath, "ALTER TABLE track_overrides DROP COLUMN cover_path;", Array.Empty<(string, object)>());
+                Execute(legacyPath, "ALTER TABLE track_overrides DROP COLUMN track_number;", Array.Empty<(string, object)>());
+                var migratedDb = new DatabaseService(legacyPath);
+                var migrated = migratedDb.GetOverrides();
+                migratedDb.SaveOverride("legacy.mp3", new DatabaseService.Override(null, null, null, TrackNumber: 2, CoverPath: "c.jpg"));
+                Check(migrated.TryGetValue("legacy.mp3", out var legacyRow) && legacyRow.Title == "Legacy Title"
+                      && migratedDb.GetOverrides()["legacy.mp3"].TrackNumber == 2,
+                    "older track_overrides tables migrate in place and keep existing rows");
             }
         }
 

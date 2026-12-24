@@ -249,11 +249,15 @@ namespace Needle.ViewModels
         {
             _allTracks.Clear();
             _rawTags.Clear();
+            _rawTrackNumbers.Clear();
+            _rawArtworkPaths.Clear();
             var tracks = _db.GetAllTracks();
             foreach (var t in tracks)
             {
                 // The database holds the raw tags; keep them so overrides and cleaning can be redone.
                 _rawTags[t.FilePath] = (t.Title, t.Artist, t.Album);
+                _rawTrackNumbers[t.FilePath] = t.TrackNumber;
+                _rawArtworkPaths[t.FilePath] = t.ArtworkPath;
                 _allTracks.Add(t);
             }
 

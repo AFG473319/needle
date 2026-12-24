@@ -306,7 +306,9 @@ CREATE TABLE IF NOT EXISTS track_overrides (
     track_path TEXT PRIMARY KEY,
     title TEXT,
     artist TEXT,
-    album TEXT
+    album TEXT,
+    track_number INTEGER,
+    cover_path TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_tracks_album ON tracks(album);
@@ -335,6 +337,27 @@ CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
                 })
                 {
                     if (columns.Contains(name))
+                        continue;
+                    using var alter = conn.CreateCommand();
+                    alter.CommandText = ddl;
+                    alter.ExecuteNonQuery();
+                }
+
+                var overrideColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                using (var overrideProbe = conn.CreateCommand())
+                {
+                    overrideProbe.CommandText = "PRAGMA table_info(track_overrides);";
+                    using var reader = overrideProbe.ExecuteReader();
+                    while (reader.Read())
+                        overrideColumns.Add(reader.GetString(1));
+                }
+                foreach (var (name, ddl) in new[]
+                {
+                    ("track_number", "ALTER TABLE track_overrides ADD COLUMN track_number INTEGER"),
+                    ("cover_path", "ALTER TABLE track_overrides ADD COLUMN cover_path TEXT")
+                })
+                {
+                    if (overrideColumns.Contains(name))
                         continue;
                     using var alter = conn.CreateCommand();
                     alter.CommandText = ddl;
@@ -409,21 +432,21 @@ CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
             var mergedFav = rows.Any(r => r.Fav);
             var mergedPlays = rows.Max(r => r.Plays);
 
-            string?[]? keeperOverride = null;
-            string?[]? spareOverride = null;
+            Override? keeperOverride = null;
+            Override? spareOverride = null;
             using (var cmd = conn.CreateCommand())
             {
                 cmd.Transaction = tx;
-                cmd.CommandText = "SELECT track_path, title, artist, album FROM track_overrides WHERE track_path = $path COLLATE UNICASE;";
+                cmd.CommandText = "SELECT " + OverrideSelectColumns + " FROM track_overrides WHERE track_path = $path COLLATE UNICASE;";
                 cmd.Parameters.AddWithValue("$path", keeper.Path);
                 using var r = cmd.ExecuteReader();
                 // Capture every override in the group up front, in priority order: the keeper's
                 // own casing, then each duplicate's own casing, then any remaining row. The
                 // in-loop UNICASE deletes below would otherwise destroy later duplicates' rows
                 // before they could be considered.
-                var groupOverrides = new List<(string Path, string?[] Values)>();
+                var groupOverrides = new List<(string Path, Override Values)>();
                 while (r.Read())
-                    groupOverrides.Add((DbStr(r, 0), new[] { DbNullableStr(r, 1), DbNullableStr(r, 2), DbNullableStr(r, 3) }));
+                    groupOverrides.Add((DbStr(r, 0), ReadOverrideRow(r, 1)));
 
                 keeperOverride = groupOverrides.FirstOrDefault(o => string.Equals(o.Path, keeper.Path, StringComparison.Ordinal)).Values;
                 if (keeperOverride == null)
@@ -530,12 +553,7 @@ CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
             {
                 using var ins = conn.CreateCommand();
                 ins.Transaction = tx;
-                ins.CommandText = "INSERT OR REPLACE INTO track_overrides (track_path, title, artist, album) VALUES ($path, $title, $artist, $album);";
-                ins.Parameters.AddWithValue("$path", keeper.Path);
-                ins.Parameters.AddWithValue("$title", (object?)overrideToKeep[0] ?? DBNull.Value);
-                ins.Parameters.AddWithValue("$artist", (object?)overrideToKeep[1] ?? DBNull.Value);
-                ins.Parameters.AddWithValue("$album", (object?)overrideToKeep[2] ?? DBNull.Value);
-                ins.ExecuteNonQuery();
+                InsertOverrideRow(conn, tx, keeper.Path, overrideToKeep, replaceExisting: true);
             }
         }
 
@@ -678,13 +696,13 @@ ORDER BY title COLLATE UNICASE ASC;";
                 using (var findOverrides = conn.CreateCommand())
                 {
                     findOverrides.Transaction = tx;
-                    findOverrides.CommandText = "SELECT track_path, title, artist, album FROM track_overrides WHERE track_path = $old COLLATE UNICASE;";
+                    findOverrides.CommandText = "SELECT " + OverrideSelectColumns + " FROM track_overrides WHERE track_path = $old COLLATE UNICASE;";
                     findOverrides.Parameters.AddWithValue("$old", oldPath);
-                    var casingOverrides = new List<(string Path, string?[] Values)>();
+                    var casingOverrides = new List<(string Path, Override Values)>();
                     using (var ordr = findOverrides.ExecuteReader())
                     {
                         while (ordr.Read())
-                            casingOverrides.Add((DbStr(ordr, 0), new[] { DbNullableStr(ordr, 1), DbNullableStr(ordr, 2), DbNullableStr(ordr, 3) }));
+                            casingOverrides.Add((DbStr(ordr, 0), ReadOverrideRow(ordr, 1)));
                     }
 
                     if (casingOverrides.Count > 0)
@@ -704,12 +722,7 @@ ORDER BY title COLLATE UNICASE ASC;";
 
                         using var insOverride = conn.CreateCommand();
                         insOverride.Transaction = tx;
-                        insOverride.CommandText = "INSERT INTO track_overrides (track_path, title, artist, album) VALUES ($path, $title, $artist, $album);";
-                        insOverride.Parameters.AddWithValue("$path", newPath);
-                        insOverride.Parameters.AddWithValue("$title", (object?)chosen[0] ?? DBNull.Value);
-                        insOverride.Parameters.AddWithValue("$artist", (object?)chosen[1] ?? DBNull.Value);
-                        insOverride.Parameters.AddWithValue("$album", (object?)chosen[2] ?? DBNull.Value);
-                        insOverride.ExecuteNonQuery();
+                        InsertOverrideRow(conn, tx, newPath, chosen, replaceExisting: false);
                     }
                 }
 
@@ -1288,36 +1301,26 @@ WHERE $dur > 0 AND ABS(duration_seconds - $dur) < 2.0;";
                     foreach (var playlistId in affectedPlaylists)
                         RenumberPlaylist(conn, tx, playlistId);
 
-                    string? overrideTitle = null;
-                    string? overrideArtist = null;
-                    string? overrideAlbum = null;
+                    Override? chosenOverride = null;
+                    Override? fallbackOverride = null;
                     using (var findOverride = conn.CreateCommand())
                     {
                         findOverride.Transaction = tx;
-                        findOverride.CommandText = "SELECT track_path, title, artist, album FROM track_overrides WHERE track_path = $path COLLATE UNICASE;";
+                        findOverride.CommandText = "SELECT " + OverrideSelectColumns + " FROM track_overrides WHERE track_path = $path COLLATE UNICASE;";
                         findOverride.Parameters.AddWithValue("$path", oldPath);
                         using var r = findOverride.ExecuteReader();
-                        string?[]? fallbackOverride = null;
                         while (r.Read())
                         {
-                            var values = new[] { DbNullableStr(r, 1), DbNullableStr(r, 2), DbNullableStr(r, 3) };
+                            var values = ReadOverrideRow(r, 1);
                             if (string.Equals(DbStr(r, 0), oldPath, StringComparison.Ordinal))
-                            {
-                                overrideTitle = values[0];
-                                overrideArtist = values[1];
-                                overrideAlbum = values[2];
-                            }
+                                chosenOverride = values;
                             fallbackOverride ??= values;
                         }
-                        if (overrideTitle == null && fallbackOverride != null)
-                        {
-                            overrideTitle = fallbackOverride[0];
-                            overrideArtist = fallbackOverride[1];
-                            overrideAlbum = fallbackOverride[2];
-                        }
+                        chosenOverride ??= fallbackOverride;
                     }
 
-                    if (overrideTitle != null || overrideArtist != null || overrideAlbum != null)
+                    if (chosenOverride != null && (chosenOverride.Title != null || chosenOverride.Artist != null || chosenOverride.Album != null
+                        || chosenOverride.TrackNumber != null || chosenOverride.CoverPath != null))
                     {
                         // The candidate's own override (under any casing) wins over the
                         // transferred one; INSERT OR IGNORE alone would miss casing variants.
@@ -1331,16 +1334,7 @@ WHERE $dur > 0 AND ABS(duration_seconds - $dur) < 2.0;";
                         }
 
                         if (!candidateHasOverride)
-                        {
-                            using var moveOverride = conn.CreateCommand();
-                            moveOverride.Transaction = tx;
-                            moveOverride.CommandText = "INSERT INTO track_overrides (track_path, title, artist, album) VALUES ($path, $title, $artist, $album);";
-                            moveOverride.Parameters.AddWithValue("$path", newPath);
-                            moveOverride.Parameters.AddWithValue("$title", (object?)overrideTitle ?? DBNull.Value);
-                            moveOverride.Parameters.AddWithValue("$artist", (object?)overrideArtist ?? DBNull.Value);
-                            moveOverride.Parameters.AddWithValue("$album", (object?)overrideAlbum ?? DBNull.Value);
-                            moveOverride.ExecuteNonQuery();
-                        }
+                            InsertOverrideRow(conn, tx, newPath, chosenOverride, replaceExisting: false);
                     }
         }
 
@@ -1922,9 +1916,36 @@ VALUES (
 
         #region Metadata overrides
 
-        /// <summary>Null fields are untouched: raw/cleaned tags apply to them, so saving an edit
-        /// never freezes unchanged fields as permanent overrides.</summary>
-        public sealed record Override(string? Title, string? Artist, string? Album);
+        private const string OverrideSelectColumns = "track_path, title, artist, album, track_number, cover_path";
+
+        /// <summary>Null fields are untouched: raw/cleaned tags apply to them. TrackNumber uses null
+        /// for untouched (0 means cleared track number). CoverPath uses null for untouched, "" for a
+        /// cover explicitly removed in the library, and a file path for a library-only cover.</summary>
+        public sealed record Override(string? Title, string? Artist, string? Album, int? TrackNumber = null, string? CoverPath = null);
+
+        private static Override ReadOverrideRow(SqliteDataReader r, int start)
+            => new(
+                DbNullableStr(r, start),
+                DbNullableStr(r, start + 1),
+                DbNullableStr(r, start + 2),
+                r.IsDBNull(start + 3) ? null : (int)r.GetInt64(start + 3),
+                DbNullableStr(r, start + 4));
+
+        private static void InsertOverrideRow(SqliteConnection conn, SqliteTransaction tx, string path, Override value, bool replaceExisting)
+        {
+            using var ins = conn.CreateCommand();
+            ins.Transaction = tx;
+            ins.CommandText = (replaceExisting
+                ? "INSERT OR REPLACE INTO track_overrides (track_path, title, artist, album, track_number, cover_path) VALUES ($path, $title, $artist, $album, $track_number, $cover_path);"
+                : "INSERT INTO track_overrides (track_path, title, artist, album, track_number, cover_path) VALUES ($path, $title, $artist, $album, $track_number, $cover_path);");
+            ins.Parameters.AddWithValue("$path", path);
+            ins.Parameters.AddWithValue("$title", (object?)value.Title ?? DBNull.Value);
+            ins.Parameters.AddWithValue("$artist", (object?)value.Artist ?? DBNull.Value);
+            ins.Parameters.AddWithValue("$album", (object?)value.Album ?? DBNull.Value);
+            ins.Parameters.AddWithValue("$track_number", value.TrackNumber.HasValue ? (object)value.TrackNumber.Value : DBNull.Value);
+            ins.Parameters.AddWithValue("$cover_path", (object?)value.CoverPath ?? DBNull.Value);
+            ins.ExecuteNonQuery();
+        }
 
         public Dictionary<string, Override> GetOverrides()
         {
@@ -1933,22 +1954,17 @@ VALUES (
             {
                 using var conn = OpenConnection();
                 using var cmd = conn.CreateCommand();
-                cmd.CommandText = "SELECT track_path, title, artist, album FROM track_overrides;";
+                cmd.CommandText = "SELECT " + OverrideSelectColumns + " FROM track_overrides;";
                 using var reader = cmd.ExecuteReader();
                 while (reader.Read())
-                {
-                    var path = reader.IsDBNull(0) ? string.Empty : reader.GetString(0);
-                    dict[path] = new Override(
-                        reader.IsDBNull(1) ? null : reader.GetString(1),
-                        reader.IsDBNull(2) ? null : reader.GetString(2),
-                        reader.IsDBNull(3) ? null : reader.GetString(3));
-                }
+                    dict[DbStr(reader, 0)] = ReadOverrideRow(reader, 1);
             }
             return dict;
         }
 
         /// <summary>Saves only the non-null fields for one track; a null row removes the whole
-        /// override. Null fields leave any existing override for that field intact.</summary>
+        /// override. Null fields leave any existing override for that field intact. Pass an empty
+        /// CoverPath string to mark the cover removed in the library.</summary>
         public void SaveOverride(string trackPath, Override? value)
         {
             lock (_lock)
@@ -1969,15 +1985,20 @@ VALUES (
                     var title = (object?)value.Title ?? DBNull.Value;
                     var artist = (object?)value.Artist ?? DBNull.Value;
                     var album = (object?)value.Album ?? DBNull.Value;
+                    var trackNumber = value.TrackNumber.HasValue ? (object)value.TrackNumber.Value : DBNull.Value;
+                    var coverPath = (object?)value.CoverPath ?? DBNull.Value;
                     using (var upd = conn.CreateCommand())
                     {
                         upd.Transaction = tx;
                         upd.CommandText = @"UPDATE track_overrides
-SET title = COALESCE($title, title), artist = COALESCE($artist, artist), album = COALESCE($album, album)
+SET title = COALESCE($title, title), artist = COALESCE($artist, artist), album = COALESCE($album, album),
+    track_number = COALESCE($track_number, track_number), cover_path = COALESCE($cover_path, cover_path)
 WHERE track_path = $path COLLATE UNICASE;";
                         upd.Parameters.AddWithValue("$title", title);
                         upd.Parameters.AddWithValue("$artist", artist);
                         upd.Parameters.AddWithValue("$album", album);
+                        upd.Parameters.AddWithValue("$track_number", trackNumber);
+                        upd.Parameters.AddWithValue("$cover_path", coverPath);
                         upd.Parameters.AddWithValue("$path", path);
                         upd.ExecuteNonQuery();
                     }
@@ -1985,13 +2006,15 @@ WHERE track_path = $path COLLATE UNICASE;";
                     using (var ins = conn.CreateCommand())
                     {
                         ins.Transaction = tx;
-                        ins.CommandText = @"INSERT INTO track_overrides (track_path, title, artist, album)
-SELECT $path, $title, $artist, $album
+                        ins.CommandText = @"INSERT INTO track_overrides (track_path, title, artist, album, track_number, cover_path)
+SELECT $path, $title, $artist, $album, $track_number, $cover_path
 WHERE NOT EXISTS (SELECT 1 FROM track_overrides WHERE track_path = $path COLLATE UNICASE);";
                         ins.Parameters.AddWithValue("$path", path);
                         ins.Parameters.AddWithValue("$title", title);
                         ins.Parameters.AddWithValue("$artist", artist);
                         ins.Parameters.AddWithValue("$album", album);
+                        ins.Parameters.AddWithValue("$track_number", trackNumber);
+                        ins.Parameters.AddWithValue("$cover_path", coverPath);
                         ins.ExecuteNonQuery();
                     }
                 }
@@ -2001,10 +2024,10 @@ WHERE NOT EXISTS (SELECT 1 FROM track_overrides WHERE track_path = $path COLLATE
 
         /// <summary>Clears only the chosen override fields after those tags were written into the
         /// audio file itself, so the file's real tags (now matching the edit) drive the library.
-        /// Removes the override row entirely once all three fields are null.</summary>
-        public void ClearOverrideFields(string trackPath, bool title, bool artist, bool album)
+        /// Removes the override row entirely once all fields are null.</summary>
+        public void ClearOverrideFields(string trackPath, bool title, bool artist, bool album, bool trackNumber = false, bool cover = false)
         {
-            if (!title && !artist && !album)
+            if (!title && !artist && !album && !trackNumber && !cover)
                 return;
             lock (_lock)
             {
@@ -2013,16 +2036,20 @@ WHERE NOT EXISTS (SELECT 1 FROM track_overrides WHERE track_path = $path COLLATE
                 cmd.CommandText = @"UPDATE track_overrides
 SET title = CASE WHEN $t THEN NULL ELSE title END,
     artist = CASE WHEN $a THEN NULL ELSE artist END,
-    album = CASE WHEN $b THEN NULL ELSE album END
+    album = CASE WHEN $b THEN NULL ELSE album END,
+    track_number = CASE WHEN $n THEN NULL ELSE track_number END,
+    cover_path = CASE WHEN $c THEN NULL ELSE cover_path END
 WHERE track_path = $path COLLATE UNICASE;";
                 cmd.Parameters.AddWithValue("$t", title ? 1 : 0);
                 cmd.Parameters.AddWithValue("$a", artist ? 1 : 0);
                 cmd.Parameters.AddWithValue("$b", album ? 1 : 0);
+                cmd.Parameters.AddWithValue("$n", trackNumber ? 1 : 0);
+                cmd.Parameters.AddWithValue("$c", cover ? 1 : 0);
                 cmd.Parameters.AddWithValue("$path", trackPath ?? string.Empty);
                 cmd.ExecuteNonQuery();
 
                 using var prune = conn.CreateCommand();
-                prune.CommandText = "DELETE FROM track_overrides WHERE track_path = $path COLLATE UNICASE AND title IS NULL AND artist IS NULL AND album IS NULL;";
+                prune.CommandText = "DELETE FROM track_overrides WHERE track_path = $path COLLATE UNICASE AND title IS NULL AND artist IS NULL AND album IS NULL AND track_number IS NULL AND cover_path IS NULL;";
                 prune.Parameters.AddWithValue("$path", trackPath ?? string.Empty);
                 prune.ExecuteNonQuery();
             }

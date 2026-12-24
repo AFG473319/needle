@@ -14,6 +14,8 @@ namespace Needle.ViewModels
         private readonly MetadataCleanerService _cleaner = new();
         private Dictionary<string, DatabaseService.Override> _overrides = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, (string Title, string Artist, string Album)> _rawTags = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, int> _rawTrackNumbers = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, string?> _rawArtworkPaths = new(StringComparer.OrdinalIgnoreCase);
 
         public bool CleanMetadata
         {
@@ -93,6 +95,23 @@ namespace Needle.ViewModels
                 t.Title = ov?.Title ?? title;
                 t.Artist = ov?.Artist ?? artist;
                 t.Album = ov?.Album ?? album;
+
+                // Explicitly cleared overrides match how an empty tag reads back from disk.
+                if (ov?.Title != null && string.IsNullOrWhiteSpace(t.Title))
+                    t.Title = System.IO.Path.GetFileNameWithoutExtension(t.FilePath);
+                if (ov?.Artist != null && string.IsNullOrWhiteSpace(ov.Artist))
+                    t.Artist = "Unknown Artist";
+                if (ov?.Album != null && string.IsNullOrWhiteSpace(ov.Album))
+                    t.Album = "Unknown Album";
+
+                t.TrackNumber = ov?.TrackNumber ?? (_rawTrackNumbers.TryGetValue(t.FilePath, out var rawNum) ? rawNum : t.TrackNumber);
+                var rawArt = _rawArtworkPaths.TryGetValue(t.FilePath, out var art) ? art : t.ArtworkPath;
+                var effectiveArt = ov?.CoverPath != null ? (ov.CoverPath.Length > 0 ? ov.CoverPath : null) : rawArt;
+                if (!string.Equals(t.ArtworkPath, effectiveArt, StringComparison.OrdinalIgnoreCase))
+                {
+                    t.ArtworkPath = effectiveArt;
+                    try { t.Thumbnail = _artwork.LoadImage(effectiveArt, 96); } catch { }
+                }
             }
 
             OnPropertyChanged(nameof(MissingInfoText));
