@@ -25,6 +25,15 @@ namespace Needle.Views
             DataContextChanged += OnDataContextChanged;
         }
 
+        private void SongInfo_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+        {
+            e.Handled = true;
+            if (Vm?.CurrentTrack == null) return;
+            var menu = AppMenus.CurrentTrackMenu(Vm);
+            menu.PlacementTarget = SongInfoGroup;
+            menu.IsOpen = true;
+        }
+
         private void OnDataContextChanged(object sender, System.Windows.DependencyPropertyChangedEventArgs e)
         {
             if (_vm != null)

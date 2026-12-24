@@ -10,6 +10,9 @@
         <Grid Margin="24,14,48,30">
             <Button Style="{StaticResource IconButton}" Tag="{StaticResource I.ChevronDown}" ToolTip="Back (Esc)" AutomationProperties.Name="Close Now Playing" Command="{Binding ToggleNowPlayingCommand}"
                     HorizontalAlignment="Left" VerticalAlignment="Top" />
+            <Button x:Name="MoreButton" Style="{StaticResource IconButton}" c:IconState.Filled="True" Tag="{StaticResource I.More}"
+                    ToolTip="Song options" AutomationProperties.Name="Song options" Click="MoreButton_Click"
+                    HorizontalAlignment="Right" VerticalAlignment="Top" Panel.ZIndex="2" />
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <Grid MinHeight="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}"
                       VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="1000" Margin="40,40,40,0">

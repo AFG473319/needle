@@ -36,6 +36,8 @@ namespace Needle.Checks
             Check(DownloadPageLoadsCleanly(), "DownloadPage XAML loads with cover thumbnail template");
             Check(HomePageLoadsCleanly(), "HomePage XAML loads with shelf context menu handlers");
             Check(ListPageLoadsCleanly(), "ListPage XAML loads with Edit buttons and context menu");
+            Check(PageLoads(() => new PlayerBarView()) && PageLoads(() => new NowPlayingView()) && PageLoads(() => new DetailPanelView()),
+                "player bar, Now Playing and detail panel XAML load with song options");
 
             using var service = new OnlineMetadataService(Path.Combine(outputDirectory, "preview-covers"));
 

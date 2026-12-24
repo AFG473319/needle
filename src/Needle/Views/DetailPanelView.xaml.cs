@@ -22,6 +22,14 @@ namespace Needle.Views
             DataContextChanged += OnDataContextChanged;
         }
 
+        private void MoreButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (Vm == null) return;
+            var menu = AppMenus.CurrentTrackMenu(Vm);
+            menu.PlacementTarget = (Button)sender;
+            menu.IsOpen = true;
+        }
+
         private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
         {
             if (_vm != null)

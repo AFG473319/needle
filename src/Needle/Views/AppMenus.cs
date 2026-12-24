@@ -24,6 +24,13 @@ namespace Needle.Views
             return item;
         }
 
+        private static MenuItem GestureItem(string header, string iconKey, string gesture, Action action)
+        {
+            var item = Item(header, iconKey, action);
+            item.InputGestureText = gesture;
+            return item;
+        }
+
         public static Icon MenuIcon(string geometryKey)
             => new()
             {
@@ -32,18 +39,34 @@ namespace Needle.Views
                 Height = 16
             };
 
-        /// <summary>One grouped place for editing tags and cover, copying what Needle shows into
-        /// the original files, quick renaming and online lookup — consistent across every menu.</summary>
-        public static MenuItem InfoMenu(MainViewModel vm, IReadOnlyList<Track> tracks, bool includeRename = false)
+        /// <summary>One grouped place for applying what Needle shows to the original files and
+        /// running online lookup. Editing and quick renaming live one click away on the menu itself.</summary>
+        public static MenuItem InfoMenu(MainViewModel vm, IReadOnlyList<Track> tracks)
         {
-            var one = tracks.Count == 1;
             var menu = new MenuItem { Header = "Tags, cover & file", Icon = MenuIcon("I.Tag") };
-            menu.Items.Add(Item("Edit info & cover…", "I.Edit", () => vm.EditTracks(tracks)));
             menu.Items.Add(Item("Copy library tags & cover to files…", "I.Tag", () => vm.OpenApplyToFiles(tracks)));
-            if (includeRename && one)
-                menu.Items.Add(Item("Rename file…", "I.Tag", () => vm.RenameTrackFile(tracks[0])));
-            menu.Items.Add(new Separator());
             menu.Items.Add(Item("Fill album & cover online…", "I.Globe", () => vm.FillAlbumsOnline(tracks)));
+            return menu;
+        }
+
+        /// <summary>Direct editing actions shown on the context menu itself, with their shortcuts.</summary>
+        public static void AddEditItems(ContextMenu menu, MainViewModel vm, IReadOnlyList<Track> tracks, bool includeRename = true)
+        {
+            menu.Items.Add(GestureItem("Edit info & cover…", "I.Edit", "Ctrl+E", () => vm.EditTracks(tracks)));
+            if (includeRename && tracks.Count == 1)
+                menu.Items.Add(GestureItem("Rename file…", "I.FileDoc", "F2", () => vm.RenameTrackFile(tracks[0])));
+            menu.Items.Add(InfoMenu(vm, tracks));
+        }
+
+        /// <summary>Edit actions for the currently playing song from the player bar, Now Playing
+        /// screen, and detail panel, where its tags are otherwise hardest to reach.</summary>
+        public static ContextMenu CurrentTrackMenu(MainViewModel vm)
+        {
+            var menu = new ContextMenu();
+            if (vm.CurrentTrack == null) return menu;
+            var track = vm.CurrentTrack;
+            menu.Items.Add(GestureItem("Edit info & cover…", "I.Edit", "Ctrl+E", () => vm.EditTracks(new[] { track })));
+            menu.Items.Add(Item("Show in folder", "I.FolderOpen", () => ShowInFolder(track)));
             return menu;
         }
 
@@ -59,7 +82,7 @@ namespace Needle.Views
             menu.Items.Add(Item(one ? "Add to queue" : $"Add {tracks.Count} tracks to queue", "I.AddToQueue", () => vm.AddTracksToQueue(tracks)));
             menu.Items.Add(PlaylistMenu(vm, tracks));
             menu.Items.Add(new Separator());
-            menu.Items.Add(InfoMenu(vm, tracks, includeRename: true));
+            AddEditItems(menu, vm, tracks, includeRename: true);
             menu.Items.Add(new Separator());
             menu.Items.Add(Item(allFavorite ? "Remove from Favorites" : "Add to Favorites", "I.Heart", () => vm.SetTracksFavorite(tracks, !allFavorite)));
             menu.Items.Add(new Separator());
@@ -121,6 +144,8 @@ namespace Needle.Views
             else
                 menu.Items.Add(Item(label, "I.Minus", () => vm.RemoveTracksFromQueue(tracks)));
 
+            menu.Items.Add(new Separator());
+            menu.Items.Add(GestureItem("Edit info & cover…", "I.Edit", "Ctrl+E", () => vm.EditTracks(tracks)));
             menu.Items.Add(new Separator());
             menu.Items.Add(Item("Clear queue", "I.Trash", () => vm.ClearQueueCommand.Execute(null)));
             return menu;
@@ -201,13 +226,16 @@ namespace Needle.Views
             var menu = new ContextMenu();
             menu.Items.Add(Item("Play", "I.Play", () => vm.PlayPlaylistCommand.Execute(playlist)));
             menu.Items.Add(new Separator());
+            AddEditItems(menu, vm, vm.DisplayedTracks.ToList(), includeRename: false);
+            menu.Items.Add(new Separator());
             menu.Items.Add(Item("Rename", "I.Edit", () => vm.RenamePlaylistCommand.Execute(playlist)));
             menu.Items.Add(Item("Delete", "I.Trash", () => ConfirmDeletePlaylist(vm, playlist, owner)));
             return menu;
         }
 
-        /// <summary>The "more" button on an album, artist, folder, library or favorites page.</summary>
-        public static ContextMenu PageMenu(MainViewModel vm, IReadOnlyList<Track>? tracks, UIElement target, IReadOnlyList<Track>? selected = null)
+        /// <summary>The "more" button on an album, artist, folder, library, favorites or search page.
+        /// Every item here acts on the same set: all tracks on that page.</summary>
+        public static ContextMenu PageMenu(MainViewModel vm, IReadOnlyList<Track>? tracks, UIElement target)
         {
             var menu = new ContextMenu { PlacementTarget = target, Placement = PlacementMode.Bottom };
             if (tracks == null || tracks.Count == 0)
@@ -217,8 +245,7 @@ namespace Needle.Views
             menu.Items.Add(Item($"Add {tracks.Count} tracks to queue", "I.AddToQueue", () => vm.AddTracksToQueue(tracks)));
             menu.Items.Add(PlaylistMenu(vm, tracks));
             menu.Items.Add(new Separator());
-            var infoTracks = selected is { Count: > 0 } ? selected : tracks;
-            menu.Items.Add(InfoMenu(vm, infoTracks));
+            AddEditItems(menu, vm, tracks, includeRename: false);
             return menu;
         }
 
@@ -255,7 +282,7 @@ namespace Needle.Views
             menu.Items.Add(new Separator());
             if (tracks.Count > 0)
             {
-                menu.Items.Add(InfoMenu(vm, tracks));
+                AddEditItems(menu, vm, tracks, includeRename: false);
                 menu.Items.Add(new Separator());
                 menu.Items.Add(Item("Show in folder", "I.FolderOpen", () => ShowInFolder(tracks[0])));
             }

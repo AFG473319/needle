@@ -40,11 +40,34 @@ namespace Needle.Views.Pages
 
         private void TrackList_PreviewKeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key != Key.Enter)
-                return;
-
             var selected = SelectedTracks();
-            if (selected.Count == 0)
+            var ctrl = (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;
+
+            if (e.Key == Key.Escape && selected.Count > 0)
+            {
+                TrackList.SelectedItems.Clear();
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Key.F2 && selected.Count > 0)
+            {
+                e.Handled = true;
+                if (selected.Count == 1)
+                    Vm.RenameTrackFile(selected[0]);
+                else
+                    Vm.EditTracks(selected);
+                return;
+            }
+
+            if (ctrl && e.Key == Key.E && selected.Count > 0)
+            {
+                e.Handled = true;
+                Vm.EditTracks(selected);
+                return;
+            }
+
+            if (e.Key != Key.Enter || selected.Count == 0)
                 return;
 
             e.Handled = true;
@@ -74,14 +97,6 @@ namespace Needle.Views.Pages
         private bool _pageMenuOpenAtPress;
         private bool _pageMenuMousePressed;
 
-        private void EditList_Click(object sender, RoutedEventArgs e)
-        {
-            var selected = SelectedTracks();
-            var target = selected.Count > 0 ? selected : TrackList.Items.Cast<Track>().ToList();
-            if (target.Count > 0)
-                Vm.EditTracks(target);
-        }
-
         private void PageMoreButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
             _pageMenuOpenAtPress = _pageMenu?.IsOpen == true;
@@ -98,15 +113,15 @@ namespace Needle.Views.Pages
                 return;
             }
 
-            var playlist = Vm.SelectedPlaylist;
+            var anchor = (Button)sender;
             var menu = Vm.IsPlaylistPage
-                ? AppMenus.PlaylistMenu(Vm, playlist!, Window.GetWindow(this))
+                ? AppMenus.PlaylistMenu(Vm, Vm.SelectedPlaylist!, Window.GetWindow(this))
                 : AppMenus.PageMenu(Vm, Vm.IsAlbumPage ? Vm.SelectedAlbum?.Tracks
                     : Vm.IsArtistPage ? Vm.SelectedArtist?.Tracks
                     : Vm.IsFolderPage ? Vm.SelectedFolder?.Tracks
-                    : TrackList.Items.Cast<Track>().ToList(), PageMoreButton, SelectedTracks());
+                    : TrackList.Items.Cast<Track>().ToList(), anchor);
 
-            menu.PlacementTarget = PageMoreButton;
+            menu.PlacementTarget = anchor;
             _pageMenu = menu;
             menu.IsOpen = true;
         }

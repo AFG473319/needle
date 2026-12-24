@@ -83,7 +83,8 @@
                 </Grid.ColumnDefinitions>
 
                 <!-- What is playing -->
-                <StackPanel Orientation="Horizontal" Grid.Column="0" VerticalAlignment="Center">
+                <StackPanel x:Name="SongInfoGroup" Orientation="Horizontal" Grid.Column="0" VerticalAlignment="Center"
+                            ContextMenuOpening="SongInfo_ContextMenuOpening">
                     <Button Command="{Binding ToggleNowPlayingCommand}" ToolTip="Now Playing" AutomationProperties.Name="Now Playing" Cursor="Hand" Focusable="False">
                         <Button.Template>
                             <ControlTemplate TargetType="{x:Type Button}">

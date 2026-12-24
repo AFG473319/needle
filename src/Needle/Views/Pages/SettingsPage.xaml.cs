@@ -24,6 +24,8 @@ namespace Needle.Views.Pages
                 new Shortcut("S", "Shuffle on or off"),
                 new Shortcut("R", "Repeat off, all, one"),
                 new Shortcut("Enter", "Play the selected tracks"),
+                new Shortcut("F2", "Rename the selected file (or edit multiple songs)"),
+                new Shortcut("Ctrl E", "Edit the selected songs' info & cover"),
                 new Shortcut("Ctrl F", "Search your library"),
                 new Shortcut("Esc", "Close the open panel")
             };
