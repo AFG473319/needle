@@ -116,6 +116,56 @@ namespace Needle.Checks
                 "batch outcome applies typed album to all, leaves blank artist per-track, and keeps batch title per-track");
             batchEdit.Close();
 
+            // Batch save stays disabled until the user actually edits a field, clears one, or picks a tool.
+            var untouchedBatch = new EditDialog("Edit 3 songs", null, "Alpha", "Shared", tracks: sampleTracks);
+            var batchSave = FindByName<Button>((DependencyObject)untouchedBatch.Content, "SaveButton");
+            Check(batchSave != null && !batchSave.IsEnabled,
+                "batch Save is disabled when no field has been changed");
+            Check(FindByName<Button>((DependencyObject)untouchedBatch.Content, "ResetButton") is { Visibility: Visibility.Collapsed },
+                "Revert to file tags is hidden when selected songs have no library overrides");
+
+            var clearAlbumBtn = FindByName<Button>((DependencyObject)untouchedBatch.Content, "ClearAlbumButton");
+            clearAlbumBtn?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(untouchedBatch.BuildOutcome() is { Album: "", Artist: null } && batchSave?.IsEnabled == true,
+                "Clear toggle explicitly clears album while leaving artist untouched");
+
+            FindByName<Button>((DependencyObject)untouchedBatch.Content, "BatchToolsButton")?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var findBox = FindByName<TextBox>((DependencyObject)untouchedBatch.Content, "FindTitleBox");
+            if (findBox != null) findBox.Text = "One";
+            if (FindByName<CheckBox>((DependencyObject)untouchedBatch.Content, "RenumberBox") is { } rnBox)
+                rnBox.IsChecked = true;
+            var batchToolsOutcome = untouchedBatch.BuildOutcome();
+            Check(batchToolsOutcome != null && batchToolsOutcome.TitleFind == "One" && batchToolsOutcome.TitleReplace == ""
+                  && batchToolsOutcome.RenumberStart == 1,
+                "batch find/replace and renumber settings flow into outcome");
+
+            // Invalid track numbers fail inline in the Danger brush, never amber, and block Save.
+            var invalidTrackEdit = new EditDialog("Edit song", "Title", "Artist", "Album", trackNumber: 2, hasOverrides: true);
+            var tBox = FindByName<TextBox>((DependencyObject)invalidTrackEdit.Content, "TrackBox");
+            if (tBox != null) tBox.Text = "abc";
+            var trackError = FindByName<TextBlock>((DependencyObject)invalidTrackEdit.Content, "TrackErrorText");
+            Check(invalidTrackEdit.BuildOutcome() == null && trackError?.Visibility == Visibility.Visible
+                  && trackError.Foreground is SolidColorBrush tc && tc.Color == ((SolidColorBrush)Application.Current.FindResource("DangerBrush")).Color,
+                "invalid Track # shows an inline error in DangerBrush and blocks BuildOutcome");
+            Check(FindByName<Button>((DependencyObject)invalidTrackEdit.Content, "SaveButton") is { IsEnabled: false },
+                "Save button disables live while Track # is invalid");
+            Check(FindByName<Button>((DependencyObject)invalidTrackEdit.Content, "ResetButton") is { Visibility: Visibility.Visible },
+                "Revert to file tags appears when overrides exist");
+            if (tBox != null) tBox.Text = "5";
+            Check(invalidTrackEdit.BuildOutcome() is { TrackNumber: 5 }, "correcting Track # clears error and saves typed track number");
+
+            // Manual custom filename is not overwritten by subsequent title edits; rename preview is collision-aware.
+            var renameEdit = new EditDialog("Edit song", "Old Title", "Artist", "Album", trackNumber: 1,
+                tracks: new List<Needle.Models.Track> { new() { FilePath = @"Z://nonexistent-preview-folder//old.mp3", Title = "Old Title", Artist = "Artist" } });
+            if (FindByName<ComboBox>((DependencyObject)renameEdit.Content, "RenamePatternBox") is { } rCombo)
+                rCombo.SelectedIndex = 1;
+            var customBox = FindByName<TextBox>((DependencyObject)renameEdit.Content, "FileNameBox");
+            if (customBox != null) customBox.Text = "My Custom Name";
+            if (FindByName<TextBox>((DependencyObject)renameEdit.Content, "TitleBox") is { } titleBox2)
+                titleBox2.Text = "Changed Title";
+            Check(customBox?.Text == "My Custom Name",
+                "typing a custom filename is not overwritten when title changes afterwards");
+
             foreach (var (name, song, artist) in new[]
             {
                 ("lookup.png", "Glass Harbour", "Harbor Lights"),
@@ -306,8 +356,8 @@ namespace Needle.Checks
         private static void CheckOverlapsDoNotHappen(EditDialog dialog, Action<bool, string> check, string label)
         {
             var root = (FrameworkElement)dialog.Content;
-            root.Measure(new Size(600, double.PositiveInfinity));
-            root.Arrange(new Rect(0, 0, 600, root.DesiredSize.Height));
+            root.Measure(new Size(620, double.PositiveInfinity));
+            root.Arrange(new Rect(0, 0, 620, root.DesiredSize.Height));
             root.UpdateLayout();
 
             var resetBtn = FindByName<Button>(root, "ResetButton");
@@ -315,7 +365,7 @@ namespace Needle.Checks
             var cancelBtn = FindByName<Button>(root, "CancelButton");
             var saveBtn = FindByName<Button>(root, "SaveButton");
             check(resetBtn != null && onlineBtn != null && cancelBtn != null && saveBtn != null,
-                $"{label}: all four footer buttons found");
+                $"{label}: all four footer/header action buttons found");
             if (resetBtn == null || onlineBtn == null || cancelBtn == null || saveBtn == null) return;
 
             Rect Box(FrameworkElement b)
@@ -324,18 +374,21 @@ namespace Needle.Checks
                 return new Rect(p.X, p.Y, b.ActualWidth, b.ActualHeight);
             }
 
-            var reset = Box(resetBtn);
             var online = Box(onlineBtn);
             var cancel = Box(cancelBtn);
             var save = Box(saveBtn);
-            check(reset.Right <= online.Left + 1 && online.Right <= cancel.Left + 1 && cancel.Right <= save.Left + 1,
-                $"{label}: footer buttons do not overlap ({reset.Right:F0}/{online.Left:F0}, {online.Right:F0}/{cancel.Left:F0}, {cancel.Right:F0}/{save.Left:F0})");
-            check(save.Right <= root.ActualWidth, $"{label}: Save button fits inside window ({save.Right:F0}/{root.ActualWidth:F0})");
+            check(cancel.Right <= save.Left + 1 && save.Right <= root.ActualWidth + 1 && save.Bottom <= root.ActualHeight + 1,
+                $"{label}: Cancel and Save sit side by side inside window ({cancel.Right:F0}/{save.Left:F0}, {save.Right:F0}/{root.ActualWidth:F0})");
+            if (resetBtn.Visibility == Visibility.Visible)
+                check(Box(resetBtn).Right <= cancel.Left, $"{label}: Revert button never overlaps Cancel");
 
             var cover = FindByName<System.Windows.Controls.Image>(root, "CoverImage")?.Parent as FrameworkElement;
+            if (cover != null)
+                check(online.Bottom <= Box(cover).Top + 1, $"{label}: Look up online sits in header above cover");
+
             var fields = FindByName<TextBox>(root, "AlbumBox");
             if (fields != null)
-                check(Box(fields).Bottom <= Box(onlineBtn).Top, $"{label}: album field sits above footer buttons");
+                check(Box(fields).Bottom <= Box(cancelBtn).Top, $"{label}: album field sits above footer buttons");
         }
 
         private static bool PageLoads(Func<System.Windows.UIElement> factory)
@@ -404,12 +457,23 @@ namespace Needle.Checks
 
         private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
         {
-            var count = VisualTreeHelper.GetChildrenCount(root);
+            var seen = new HashSet<DependencyObject>();
+            return Walk(root, seen);
+        }
+
+        private static IEnumerable<DependencyObject> Walk(DependencyObject node, HashSet<DependencyObject> seen)
+        {
+            if (!seen.Add(node)) yield break;
+            yield return node;
+            var count = node is Visual ? VisualTreeHelper.GetChildrenCount(node) : 0;
             for (var i = 0; i < count; i++)
             {
-                var child = VisualTreeHelper.GetChild(root, i);
-                yield return child;
-                foreach (var nested in Descendants(child))
+                foreach (var nested in Walk(VisualTreeHelper.GetChild(node, i), seen))
+                    yield return nested;
+            }
+            foreach (var logical in LogicalTreeHelper.GetChildren(node).OfType<DependencyObject>())
+            {
+                foreach (var nested in Walk(logical, seen))
                     yield return nested;
             }
         }

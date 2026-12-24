@@ -359,9 +359,15 @@ namespace Needle.ViewModels
         public async void EditTracks(IReadOnlyList<Track> tracks)
         {
             if (tracks == null || tracks.Count == 0) return;
+            var byId = new Dictionary<long, Track>();
+            var byPath = new Dictionary<string, Track>(StringComparer.OrdinalIgnoreCase);
+            foreach (var t in _allTracks)
+            {
+                byId[t.Id] = t;
+                byPath[t.FilePath] = t;
+            }
             var liveTracks = tracks
-                .Select(original => _allTracks.FirstOrDefault(x => x.Id == original.Id)
-                                    ?? _allTracks.FirstOrDefault(x => string.Equals(x.FilePath, original.FilePath, StringComparison.OrdinalIgnoreCase)))
+                .Select(original => byId.TryGetValue(original.Id, out var a) ? a : (byPath.TryGetValue(original.FilePath, out var b) ? b : null))
                 .Where(t => t != null)
                 .Cast<Track>()
                 .GroupBy(t => t.FilePath, StringComparer.OrdinalIgnoreCase)
@@ -370,6 +376,19 @@ namespace Needle.ViewModels
             if (liveTracks.Count == 0)
                 return;
 
+            // Follow the visible list order so "number tracks in list order" matches what the user sees.
+            if (liveTracks.Count > 1 && DisplayedTracks.Count > 0)
+            {
+                var order = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                for (var i = 0; i < DisplayedTracks.Count; i++)
+                    order.TryAdd(DisplayedTracks[i].FilePath, i);
+                liveTracks = liveTracks.Select((t, idx) => (t, idx))
+                    .OrderBy(x => order.TryGetValue(x.t.FilePath, out var pos) ? pos : 1000000 + x.idx)
+                    .Select(x => x.t)
+                    .ToList();
+            }
+
+            _overrides = _db.GetOverrides();
             var first = liveTracks[0];
             var one = liveTracks.Count == 1;
             var commonArtist = one || liveTracks.All(t => string.Equals(t.Artist, first.Artist, StringComparison.OrdinalIgnoreCase))
@@ -379,11 +398,27 @@ namespace Needle.ViewModels
             var commonArtwork = one || liveTracks.All(t => string.Equals(t.ArtworkPath, first.ArtworkPath, StringComparison.OrdinalIgnoreCase))
                 ? first.ArtworkPath : null;
 
+            var hasOverrides = liveTracks.Any(t => HasEffectiveOverrides(t.FilePath));
+            string? contextNote = null;
+            if (one && _rawTags.TryGetValue(first.FilePath, out var raw))
+            {
+                bool differsFromDisk = !string.Equals(raw.Title?.Trim(), first.Title.Trim(), StringComparison.Ordinal)
+                    || !string.Equals(raw.Artist?.Trim(), first.Artist.Trim(), StringComparison.Ordinal)
+                    || !string.Equals(raw.Album?.Trim(), first.Album.Trim(), StringComparison.Ordinal);
+                if (differsFromDisk)
+                    contextNote = "Needle shows cleaned or edited tags for this song. Saving to files updates the tags inside the audio file itself.";
+            }
+            else if (!one && hasOverrides)
+            {
+                contextNote = "Some selected songs have edits saved only in Needle. Any field you change here applies to all selected songs.";
+            }
+
             _deferredOnlineLookup = null;
             var dialog = new Views.EditDialog(
-                one ? "Edit song info" : $"Edit info & cover for {liveTracks.Count} songs",
+                one ? "Edit song" : $"Edit {liveTracks.Count} songs",
                 one ? first.Title : null, commonArtist, commonAlbum,
-                first.TrackNumber, commonArtwork, liveTracks);
+                first.TrackNumber, commonArtwork, liveTracks,
+                hasOverrides: hasOverrides, contextNote: contextNote);
             if (Application.Current?.MainWindow is Window mainWindow)
                 dialog.Owner = mainWindow;
             dialog.OnlineRequested += () => LookUpOnline(dialog, liveTracks);
@@ -391,14 +426,13 @@ namespace Needle.ViewModels
             var deferred = _deferredOnlineLookup;
             _deferredOnlineLookup = null;
 
-            // A multi-track lookup is library-wide and modeless. Starting it here would leave it
-            // behind this modal dialog, so open it only after the dialog has closed.
+            // Online lookup in batch opens as soon as the modal edit window closes so it is never
+            // hidden behind it, and it starts immediately on the button click.
             if (deferred != null)
             {
                 if (accepted && dialog.Choice != null)
                     await ApplyEditResultAsync(liveTracks, dialog.Choice);
-                if (accepted)
-                    FillAlbumsOnline(deferred);
+                FillAlbumsOnline(deferred);
                 return;
             }
 
@@ -413,6 +447,13 @@ namespace Needle.ViewModels
             {
                 StatusMessage = "Couldn't finish saving: " + ShortReason(ex.Message);
             }
+        }
+
+        private bool HasEffectiveOverrides(string path)
+        {
+            if (!_overrides.TryGetValue(path, out var ov) || ov == null)
+                return false;
+            return ov.Title != null || ov.Artist != null || ov.Album != null || ov.TrackNumber != null || ov.CoverPath != null;
         }
 
         private async Task ApplyEditResultAsync(IReadOnlyList<Track> tracks, Views.EditDialog.Outcome result)
@@ -464,10 +505,21 @@ namespace Needle.ViewModels
             // the same path and no rename ever overwrites an existing file.
             var plannedTargets = new Dictionary<Track, string>();
             var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string? TitleForTrack(Track live, int index)
+            {
+                if (result.Title != null) return result.Title;
+                if (!string.IsNullOrEmpty(result.TitleFind))
+                    return Views.EditDialog.ApplyTitleFindReplace(live.Title, result.TitleFind, result.TitleReplace);
+                return null;
+            }
+            int? TrackNumberForTrack(Track live, int index)
+                => result.RenumberStart.HasValue ? Math.Clamp(result.RenumberStart.Value + index, 0, 9999) : result.TrackNumber;
+
             if (writeToFiles && !string.IsNullOrEmpty(result.RenamePattern))
             {
-                foreach (var live in targets)
+                for (var ti = 0; ti < targets.Count; ti++)
                 {
+                    var live = targets[ti];
                     var currentPath = live.FilePath;
                     var dir = System.IO.Path.GetDirectoryName(currentPath) ?? string.Empty;
                     var ext = System.IO.Path.GetExtension(currentPath);
@@ -477,9 +529,9 @@ namespace Needle.ViewModels
                     else
                         stem = TrackFileEditorService.BuildFileStem(
                             result.RenamePattern,
-                            result.Title ?? live.Title,
+                            TitleForTrack(live, ti) ?? live.Title,
                             result.Artist ?? live.Artist,
-                            result.TrackNumber ?? live.TrackNumber);
+                            TrackNumberForTrack(live, ti) ?? live.TrackNumber);
                     var target = TrackFileEditorService.ResolveCollisionFreeTarget(dir, stem, ext, currentPath, reserved);
                     if (!string.Equals(System.IO.Path.GetFullPath(target), System.IO.Path.GetFullPath(currentPath), StringComparison.OrdinalIgnoreCase)
                         || !string.Equals(target, currentPath, StringComparison.Ordinal))
@@ -505,8 +557,9 @@ namespace Needle.ViewModels
 
             await Task.Run(() =>
             {
-                foreach (var live in targets)
+                for (var ti = 0; ti < targets.Count; ti++)
                 {
+                    var live = targets[ti];
                     var path = live.FilePath;
                     // Cover bytes are written when the user chose/removed a cover here, or when the
                     // library's cover differs from the file's own cover (flushes library-only covers).
@@ -521,7 +574,7 @@ namespace Needle.ViewModels
                     }
 
                     var tagEdit = new TrackFileEditorService.TagEdit(
-                        result.Title, result.Artist, result.Album, result.TrackNumber,
+                        TitleForTrack(live, ti), result.Artist, result.Album, TrackNumberForTrack(live, ti),
                         coverForWrite, result.RemoveCover);
                     var hasTagEdit = TrackFileEditorService.HasAnyTagChange(tagEdit);
                     var coverOverrideForEdit = result.RemoveCover
@@ -534,7 +587,7 @@ namespace Needle.ViewModels
                         if (!writeToFiles)
                         {
                             // Library-only: store every changed field (including track number and cover) as overrides.
-                            var titleOv = result.Title != null && !string.Equals(result.Title, live.Title, StringComparison.Ordinal) ? result.Title : null;
+                            var titleOv = tagEdit.Title != null && !string.Equals(tagEdit.Title, live.Title, StringComparison.Ordinal) ? tagEdit.Title : null;
                             var artistOv = result.Artist != null && !string.Equals(result.Artist, live.Artist, StringComparison.Ordinal) ? result.Artist : null;
                             var albumOv = result.Album != null && !string.Equals(result.Album, live.Album, StringComparison.Ordinal) ? result.Album : null;
                             var trackOv = result.TrackNumber.HasValue && result.TrackNumber.Value != live.TrackNumber ? result.TrackNumber : (int?)null;
@@ -798,6 +851,7 @@ namespace Needle.ViewModels
             if (seed.Count != 1)
             {
                 _deferredOnlineLookup = seed.ToList();
+                dialog.CloseForOnlineLookup();
                 return;
             }
 
