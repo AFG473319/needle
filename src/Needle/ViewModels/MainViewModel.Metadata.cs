@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
@@ -180,7 +181,8 @@ namespace Needle.ViewModels
                 .GroupBy(t => t.FilePath, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
             if (live.Count == 0) return;
 
-            var dialog = new Views.ApplyToFilesDialog(live.Count, wholeLibrary, live);
+            var previewItems = BuildBulkWriteItems(live);
+            var dialog = new Views.ApplyToFilesDialog(live.Count, wholeLibrary, live, previewItems);
             if (Application.Current?.MainWindow is Window owner) dialog.Owner = owner;
             if (dialog.ShowDialog() != true) return;
 
@@ -192,6 +194,70 @@ namespace Needle.ViewModels
             {
                 StatusMessage = "Couldn't finish writing to files: " + ShortReason(ex.Message);
             }
+        }
+
+        private static string NormalizeArtistForWrite(string? value)
+            => MetadataCleanerService.IsUnknownArtist(value) ? string.Empty : value!.Trim();
+
+        private static string NormalizeAlbumForWrite(string? value)
+            => string.IsNullOrWhiteSpace(value) || value.Trim().Equals("Unknown Album", StringComparison.OrdinalIgnoreCase)
+                ? string.Empty : value.Trim();
+
+        private static string ShortForSummary(string? value, int max = 28)
+        {
+            var text = (value ?? string.Empty).Trim();
+            if (text.Length == 0) return "(blank)";
+            return text.Length <= max ? text : text[..(max - 1)].TrimEnd() + "…";
+        }
+
+        /// <summary>Compares each song's shown tags and cover with the raw values cached from disk
+        /// so the review window can show honest before/after counts before anything is written.</summary>
+        private IReadOnlyList<BulkWriteItemInfo> BuildBulkWriteItems(IReadOnlyList<Track> live)
+        {
+            _overrides = _db.GetOverrides();
+            var playing = _player.HasLoadedTrack ? _player.CurrentFilePath : null;
+            var items = new List<BulkWriteItemInfo>(live.Count);
+            foreach (var t in live)
+            {
+                var path = t.FilePath;
+                var exists = File.Exists(path);
+                var isPlaying = playing != null && string.Equals(path, playing, StringComparison.OrdinalIgnoreCase);
+                var readOnly = false;
+                if (exists)
+                {
+                    try { readOnly = (File.GetAttributes(path) & FileAttributes.ReadOnly) != 0; }
+                    catch { }
+                }
+                var skipped = !exists || isPlaying;
+                var skipReason = !exists ? "missing" : (isPlaying ? "playing now" : null);
+
+                _rawTags.TryGetValue(path, out var raw);
+                var rawTitle = raw.Title?.Trim() ?? string.Empty;
+                var rawArtist = NormalizeArtistForWrite(raw.Artist);
+                var rawAlbum = NormalizeAlbumForWrite(raw.Album);
+                var libArtist = NormalizeArtistForWrite(t.Artist);
+                var libAlbum = NormalizeAlbumForWrite(t.Album);
+                _rawTrackNumbers.TryGetValue(path, out var rawTrack);
+                _rawArtworkPaths.TryGetValue(path, out var rawArt);
+
+                var titleDiffers = !string.Equals(rawTitle, t.Title.Trim(), StringComparison.Ordinal);
+                var artistDiffers = !string.Equals(rawArtist, libArtist, StringComparison.Ordinal);
+                var albumDiffers = !string.Equals(rawAlbum, libAlbum, StringComparison.Ordinal);
+                var trackDiffers = rawTrack != t.TrackNumber;
+                var coverDiffers = !string.IsNullOrEmpty(t.ArtworkPath)
+                    && !string.Equals(rawArt, t.ArtworkPath, StringComparison.OrdinalIgnoreCase);
+
+                var changes = new List<string>();
+                if (titleDiffers) changes.Add($"title: “{ShortForSummary(rawTitle)}” → “{ShortForSummary(t.Title)}”");
+                if (artistDiffers) changes.Add($"artist: {ShortForSummary(rawArtist)} → {ShortForSummary(libArtist)}");
+                if (albumDiffers) changes.Add($"album: {ShortForSummary(rawAlbum)} → {ShortForSummary(libAlbum)}");
+                if (trackDiffers) changes.Add($"track #: {rawTrack} → {t.TrackNumber}");
+
+                items.Add(new BulkWriteItemInfo(t.Title, t.Artist, t.TrackNumber, path,
+                    titleDiffers || artistDiffers || albumDiffers || trackDiffers,
+                    coverDiffers, string.Join(" · ", changes), skipped, skipReason, readOnly));
+            }
+            return items;
         }
 
         private async Task ApplyLibraryInfoToFilesAsync(IReadOnlyList<Track> tracks, bool writeTags, bool writeCovers, string? renamePattern)
@@ -222,7 +288,10 @@ namespace Needle.ViewModels
             foreach (var t in liveList)
             {
                 byte[]? coverBytes = null;
-                if (writeCovers && !string.IsNullOrEmpty(t.ArtworkPath))
+                var coverDiffersFromRaw = !string.IsNullOrEmpty(t.ArtworkPath)
+                    && (!_rawArtworkPaths.TryGetValue(t.FilePath, out var rawArt)
+                        || !string.Equals(rawArt, t.ArtworkPath, StringComparison.OrdinalIgnoreCase));
+                if (writeCovers && coverDiffersFromRaw && !string.IsNullOrEmpty(t.ArtworkPath))
                     coverCache.TryGetValue(t.ArtworkPath, out coverBytes);
                 var edit = new TrackFileEditorService.TagEdit(
                     writeTags ? t.Title : null,
@@ -349,7 +418,9 @@ namespace Needle.ViewModels
             RefreshCurrentTrackAfterEdit();
 
             var totalPlanned = plans.Count;
-            var summary = $"Updated {writtenFiles} of {totalPlanned} file(s) on disk.";
+            var summary = writtenFiles == 0 && unchangedFiles > 0 && skippedPlaying == 0 && failedPaths.Count == 0
+                ? $"Already up to date — all {unchangedFiles} file(s) match Needle."
+                : $"Updated {writtenFiles} of {totalPlanned} file(s) on disk.";
             if (unchangedFiles > 0) summary += $" {unchangedFiles} already matched.";
             if (skippedPlaying > 0) summary += $" {skippedPlaying} playing file(s) left unchanged.";
             if (failedPaths.Count > 0) summary += $" {failedPaths.Count} failed" + (string.IsNullOrWhiteSpace(firstError) ? "." : $" ({ShortReason(firstError)}).");

@@ -159,6 +159,8 @@ namespace Needle.Views
             Toast.Opacity = 0;
             Toast.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(160)));
             _toastTimer.Stop();
+            // Longer summaries (skips, failures) need time to read instead of vanishing after 2.6s.
+            _toastTimer.Interval = TimeSpan.FromMilliseconds(Math.Clamp(2600 + message.Length * 35, 2600, 9000));
             _toastTimer.Start();
         }
 

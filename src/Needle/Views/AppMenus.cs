@@ -39,8 +39,7 @@ namespace Needle.Views
             var one = tracks.Count == 1;
             var menu = new MenuItem { Header = "Tags, cover & file", Icon = MenuIcon("I.Tag") };
             menu.Items.Add(Item("Edit info & cover…", "I.Edit", () => vm.EditTracks(tracks)));
-            menu.Items.Add(Item(one ? "Copy library tags & cover to file…" : $"Copy library tags & cover to {tracks.Count} files…",
-                "I.Tag", () => vm.OpenApplyToFiles(tracks)));
+            menu.Items.Add(Item("Copy library tags & cover to files…", "I.Tag", () => vm.OpenApplyToFiles(tracks)));
             if (includeRename && one)
                 menu.Items.Add(Item("Rename file…", "I.Tag", () => vm.RenameTrackFile(tracks[0])));
             menu.Items.Add(new Separator());

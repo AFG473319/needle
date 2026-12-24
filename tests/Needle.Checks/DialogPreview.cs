@@ -216,6 +216,33 @@ namespace Needle.Checks
                 "bulk apply-to-files previews the actual library tags that will be written");
             applyDialog.Close();
 
+            var bulkItems = new List<Needle.Models.BulkWriteItemInfo>
+            {
+                new("One", "Alpha", 1, @"C:\music\a.mp3", true, true, "title: “01 - One” → “One”", false, null, false),
+                new("Two", "Beta", 2, @"C:\music\b.mp3", true, false, "album: Old B → New B", false, null, true),
+                new("Three", "Beta", 3, @"C:\music\c.mp3", false, false, "", true, "playing now", false)
+            };
+            var review = new ApplyToFilesDialog(3, wholeLibrary: false, sampleTracks: sampleTracks, items: bulkItems);
+            var reviewPreview = FindByName<TextBlock>((DependencyObject)review.Content, "PreviewText");
+            var reviewApply = FindByName<Button>((DependencyObject)review.Content, "ApplyButton");
+            var reviewSkip = FindByName<TextBlock>((DependencyObject)review.Content, "SkipNoteText");
+            var tagsBox = FindByName<CheckBox>((DependencyObject)review.Content, "WriteTagsBox");
+            var coversBox = FindByName<CheckBox>((DependencyObject)review.Content, "WriteCoversBox");
+            Check(reviewApply?.IsEnabled == true && reviewApply.Content?.ToString() == "Write 1 file"
+                  && reviewPreview?.Text.Contains("01 - One") == true && reviewPreview.Text.Contains("cover art")
+                  && reviewSkip?.Text.Contains("playing") == true && reviewSkip.Text.Contains("read-only"),
+                "bulk review previews real before/after diffs and counts only writable changing files");
+            SaveContent(review, Path.Combine(outputDirectory, "apply-review.png"));
+            if (tagsBox != null) tagsBox.IsChecked = false;
+            Check(reviewPreview?.Text.Contains("01 - One") == false && reviewPreview?.Text.Contains("cover art") == true
+                  && reviewApply?.IsEnabled == true,
+                "unticking tags removes tag diffs from the live preview while keeping cover art");
+            if (coversBox != null) coversBox.IsChecked = false;
+            Check(reviewApply?.IsEnabled == false && FindByName<TextBlock>((DependencyObject)review.Content, "SafetyText")?.Text.Contains("Select") == true,
+                "unchecking all write options disables Apply with an honest reason");
+            SaveContent(review, Path.Combine(outputDirectory, "apply-review-empty.png"));
+            review.Close();
+
             RenderAboutCard(outputDirectory, Check);
             RenderDownloadResults(outputDirectory, Check);
 
