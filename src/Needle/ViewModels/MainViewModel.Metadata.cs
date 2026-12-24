@@ -161,7 +161,7 @@ namespace Needle.ViewModels
                 .GroupBy(t => t.FilePath, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
             if (live.Count == 0) return;
 
-            var dialog = new Views.ApplyToFilesDialog(live.Count, wholeLibrary);
+            var dialog = new Views.ApplyToFilesDialog(live.Count, wholeLibrary, live);
             if (Application.Current?.MainWindow is Window owner) dialog.Owner = owner;
             if (dialog.ShowDialog() != true) return;
 
@@ -328,12 +328,14 @@ namespace Needle.ViewModels
                 ? first.Artist : string.Empty;
             var commonAlbum = one || liveTracks.All(t => string.Equals(t.Album, first.Album, StringComparison.OrdinalIgnoreCase))
                 ? first.Album : string.Empty;
+            var commonArtwork = one || liveTracks.All(t => string.Equals(t.ArtworkPath, first.ArtworkPath, StringComparison.OrdinalIgnoreCase))
+                ? first.ArtworkPath : null;
 
             _deferredOnlineLookup = null;
             var dialog = new Views.EditDialog(
-                one ? "Edit song & file" : $"Edit {liveTracks.Count} tracks & files",
+                one ? "Edit song info" : $"Edit info & cover for {liveTracks.Count} songs",
                 one ? first.Title : null, commonArtist, commonAlbum,
-                first.TrackNumber, first.ArtworkPath, liveTracks);
+                first.TrackNumber, commonArtwork, liveTracks);
             if (Application.Current?.MainWindow is Window mainWindow)
                 dialog.Owner = mainWindow;
             dialog.OnlineRequested += () => LookUpOnline(dialog, liveTracks);

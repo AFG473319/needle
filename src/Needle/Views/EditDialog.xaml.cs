@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 using Needle.Models;
@@ -69,25 +70,22 @@ namespace Needle.Views
             _tracks = tracks;
 
             Heading.Text = heading;
-            Note.Text = _single
-                ? "Writes tags, cover art and the file name straight to your audio file."
-                : "Type a value to set it for all selected tracks; leave a box blank to keep each track's own value.";
 
             var pair = MetadataCleanerService.CleanArtistAndTitle(title ?? string.Empty, artist ?? string.Empty);
             TitleBox.Text = title != null ? pair.Title : string.Empty;
-            TitleBox.IsEnabled = _single;
-            TitleWatermark.Text = _single ? "Title" : "Each track keeps its title";
-
             ArtistBox.Text = _single
                 ? (pair.Artist.Length > 0 ? pair.Artist : _artist)
                 : artist ?? string.Empty;
             AlbumBox.Text = _album;
-            ArtistWatermark.Text = _single ? "Artist" : "Leave blank to keep each artist";
-            AlbumWatermark.Text = _single ? "Album" : "Leave blank to keep each album";
+
+            // Batch mode edits only fields that make sense for many songs; titles and track numbers stay put.
+            SingleOnlyRow.Visibility = _single ? Visibility.Visible : Visibility.Collapsed;
+            BatchHintText.Visibility = _single ? Visibility.Collapsed : Visibility.Visible;
+            ArtistWatermark.Text = _single ? "Artist" : "Leave blank to keep each song's artist";
+            AlbumWatermark.Text = _single ? "Album" : "Leave blank to keep each song's album";
 
             _initialTrackText = _single && trackNumber > 0 ? trackNumber.ToString(CultureInfo.InvariantCulture) : string.Empty;
             TrackBox.Text = _initialTrackText;
-            TrackBox.IsEnabled = _single;
 
             var currentPath = tracks is { Count: > 0 } ? tracks[0].FilePath : string.Empty;
             _extension = !string.IsNullOrEmpty(currentPath) ? Path.GetExtension(currentPath) : ".mp3";
@@ -95,9 +93,11 @@ namespace Needle.Views
                 ? Path.GetFileNameWithoutExtension(currentPath)
                 : (title != null ? pair.Title : "Track");
 
+            RenameLabel.Text = _single ? "FILE NAME (OPTIONAL)" : "FILE NAMES (OPTIONAL)";
+            NewFileNameLabel.Text = $"NEW FILE NAME (WITHOUT {_extension.ToUpperInvariant()})";
             RenamePatternBox.ItemsSource = new List<RenameChoice>
             {
-                new("Keep current file name" + (_single ? string.Empty : "s"), TrackFileEditorService.RenameKeep),
+                new(_single ? "Keep current file name" : "Keep current file names", TrackFileEditorService.RenameKeep),
                 new("Artist - Title", TrackFileEditorService.RenameArtistTitle),
                 new("Title", TrackFileEditorService.RenameTitleOnly),
                 new("Track number - Title", TrackFileEditorService.RenameTrackTitle)
@@ -105,13 +105,24 @@ namespace Needle.Views
             RenamePatternBox.SelectedIndex = 0;
 
             ShowCoverPreview(coverPath);
-            CoverHintText.Text = string.IsNullOrEmpty(coverPath) ? string.Empty : "Current cover";
-            RemoveCoverButton.IsEnabled = !_single || !string.IsNullOrEmpty(coverPath);
+            CoverHintText.Text = !string.IsNullOrEmpty(coverPath)
+                ? "Current cover"
+                : (_single ? "No cover" : "No shared cover");
+            RemoveCoverButton.IsEnabled = !string.IsNullOrEmpty(coverPath);
+
+            UpdateDestinationState();
 
             Loaded += (_, _) =>
             {
-                (TitleBox.IsEnabled ? TitleBox : ArtistBox).Focus();
-                (TitleBox.IsEnabled ? TitleBox : ArtistBox).SelectAll();
+                if (_single)
+                {
+                    TitleBox.Focus();
+                    TitleBox.SelectAll();
+                }
+                else
+                {
+                    ArtistBox.Focus();
+                }
             };
             PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { DialogResult = false; Close(); } };
         }
@@ -120,9 +131,9 @@ namespace Needle.Views
         {
             ArtistBox.Text = artist;
             AlbumBox.Text = album;
-            if (title != null && TitleBox.IsEnabled)
+            if (title != null && _single)
                 TitleBox.Text = title;
-            if (trackNumber is > 0 && TrackBox.IsEnabled)
+            if (trackNumber is > 0 && _single)
                 TrackBox.Text = trackNumber.Value.ToString(CultureInfo.InvariantCulture);
             RefreshStemFromPattern();
         }
@@ -136,7 +147,7 @@ namespace Needle.Views
             _removeCover = false;
             ShowCoverPreview(coverPath);
             CoverHintText.Text = "New cover ready";
-            CoverHintText.Foreground = (System.Windows.Media.Brush)FindResource("Accent");
+            CoverHintText.Foreground = (Brush)FindResource("Accent");
             RemoveCoverButton.IsEnabled = true;
         }
 
@@ -154,15 +165,15 @@ namespace Needle.Views
             if (jpeg == null)
             {
                 CoverHintText.Text = "That image couldn't be read — pick a JPG or PNG.";
-                CoverHintText.Foreground = (System.Windows.Media.Brush)FindResource("Accent");
+                CoverHintText.Foreground = (Brush)FindResource("Accent");
                 return;
             }
 
             _coverPath = dialog.FileName;
             _removeCover = false;
             ShowCoverPreview(dialog.FileName);
-            CoverHintText.Text = "New cover ready (embedded on Save)";
-            CoverHintText.Foreground = (System.Windows.Media.Brush)FindResource("Accent");
+            CoverHintText.Text = "New cover ready";
+            CoverHintText.Foreground = (Brush)FindResource("Accent");
             RemoveCoverButton.IsEnabled = true;
         }
 
@@ -172,7 +183,8 @@ namespace Needle.Views
             _removeCover = true;
             ShowCoverPreview(null);
             CoverHintText.Text = "Cover will be removed on Save";
-            CoverHintText.Foreground = (System.Windows.Media.Brush)FindResource("Accent");
+            CoverHintText.Foreground = (Brush)FindResource("Accent");
+            RemoveCoverButton.IsEnabled = false;
         }
 
         private void ShowCoverPreview(string? path)
@@ -204,7 +216,7 @@ namespace Needle.Views
         }
 
         private string SelectedRenamePattern()
-            => RenamePatternBox.SelectedItem is RenameChoice choice ? choice.Pattern : TrackFileEditorService.RenameKeep;
+            => RenamePatternBox?.SelectedItem is RenameChoice choice ? choice.Pattern : TrackFileEditorService.RenameKeep;
 
         private int PreviewTrackNumber()
         {
@@ -222,7 +234,7 @@ namespace Needle.Views
 
         private void RefreshStemFromPattern()
         {
-            if (FileNameBox == null)
+            if (FileNameBox == null || RenamePreviewText == null || NewFileNameLabel == null)
                 return;
             var pattern = SelectedRenamePattern();
             _updatingName = true;
@@ -230,25 +242,23 @@ namespace Needle.Views
             {
                 if (pattern == TrackFileEditorService.RenameKeep)
                 {
-                    FileNameBox.IsEnabled = false;
+                    NewFileNameLabel.Visibility = Visibility.Collapsed;
+                    FileNameBox.Visibility = Visibility.Collapsed;
                     FileNameBox.Text = _currentFileStem;
+                }
+                else if (_single)
+                {
+                    NewFileNameLabel.Visibility = Visibility.Visible;
+                    FileNameBox.Visibility = Visibility.Visible;
+                    FileNameBox.IsReadOnly = false;
+                    var title = string.IsNullOrWhiteSpace(TitleBox.Text) ? _currentFileStem : TitleBox.Text.Trim();
+                    FileNameBox.Text = TrackFileEditorService.BuildFileStem(pattern, title, ArtistBox.Text.Trim(), PreviewTrackNumber());
                 }
                 else
                 {
-                    FileNameBox.IsEnabled = true;
-                    FileNameBox.IsReadOnly = !_single;
-                    if (_single)
-                    {
-                        var title = string.IsNullOrWhiteSpace(TitleBox.Text) ? _currentFileStem : TitleBox.Text.Trim();
-                        FileNameBox.Text = TrackFileEditorService.BuildFileStem(pattern, title, ArtistBox.Text.Trim(), PreviewTrackNumber());
-                    }
-                    else
-                    {
-                        var first = _tracks is { Count: > 0 } ? _tracks[0] : null;
-                        var firstTitle = first?.Title ?? _currentFileStem;
-                        var firstArtist = string.IsNullOrWhiteSpace(ArtistBox.Text) ? first?.Artist : ArtistBox.Text.Trim();
-                        FileNameBox.Text = TrackFileEditorService.BuildFileStem(pattern, firstTitle, firstArtist, PreviewTrackNumber());
-                    }
+                    // Batch renames build each stem from its own track, never from one shared text box.
+                    NewFileNameLabel.Visibility = Visibility.Collapsed;
+                    FileNameBox.Visibility = Visibility.Collapsed;
                 }
             }
             finally
@@ -260,7 +270,7 @@ namespace Needle.Views
 
         private void TagField_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
         {
-            if (!IsLoaded && RenamePatternBox == null)
+            if (RenamePatternBox == null || FileNameBox == null)
                 return;
             if (SelectedRenamePattern() != TrackFileEditorService.RenameKeep)
                 RefreshStemFromPattern();
@@ -276,33 +286,70 @@ namespace Needle.Views
         {
             if (RenamePreviewText == null)
                 return;
-            if (SelectedRenamePattern() == TrackFileEditorService.RenameKeep)
+            var pattern = SelectedRenamePattern();
+            if (pattern == TrackFileEditorService.RenameKeep)
             {
-                RenamePreviewText.Text = "Each file keeps its current name on disk.";
+                RenamePreviewText.Text = _single
+                    ? "The file name stays as it is on disk."
+                    : "Every file keeps its current name on disk.";
                 return;
             }
-            var stem = TrackFileEditorService.SanitizeFileStem(FileNameBox.Text);
-            var count = _tracks?.Count ?? 1;
-            RenamePreviewText.Text = _single || count <= 1
-                ? $"New file name: {stem}{_extension}"
-                : $"First file: {stem}{_extension}   ·   {count} files total (duplicates get \" (2)\")";
+            if (WriteBox?.IsChecked != true)
+            {
+                RenamePreviewText.Text = "Renaming needs “Apply changes to the original audio files” turned on.";
+                return;
+            }
+            if (_single)
+            {
+                var stem = TrackFileEditorService.SanitizeFileStem(FileNameBox.Text);
+                RenamePreviewText.Text = $"New file name: {stem}{_extension}";
+                return;
+            }
+
+            if (_tracks == null || _tracks.Count == 0)
+            {
+                RenamePreviewText.Text = "Each file is renamed to the chosen pattern; names that already exist get a \" (2)\" suffix.";
+                return;
+            }
+            var examples = _tracks.Take(2).Select(t =>
+            {
+                var title = string.IsNullOrWhiteSpace(t.Title) ? "Track" : t.Title;
+                var artist = string.IsNullOrWhiteSpace(t.Artist) ? "Artist" : t.Artist;
+                return TrackFileEditorService.BuildFileStem(pattern, title, artist, t.TrackNumber) + _extension;
+            }).ToList();
+            RenamePreviewText.Text = _tracks.Count == 1
+                ? $"New file name: {examples[0]}"
+                : $"Examples: {string.Join(", ", examples.Select(x => $"\"{x}\""))}. Duplicate names get a \" (2)\" suffix — no file is overwritten.";
         }
 
-        private void WriteBox_Changed(object sender, RoutedEventArgs e)
+        private void WriteBox_Changed(object sender, RoutedEventArgs e) => UpdateDestinationState();
+
+        private void SetNote(string text, bool warning = false)
         {
-            if (SaveButton == null)
+            if (Note == null) return;
+            Note.Text = text;
+            Note.Foreground = (Brush)FindResource(warning ? "Accent" : "TextSecondary");
+        }
+
+        private void UpdateDestinationState()
+        {
+            if (SaveButton == null || WriteBox == null)
                 return;
             var write = WriteBox.IsChecked == true;
-            SaveButton.Content = write ? "Save to files" : "Save to library";
+            SaveButton.Content = write ? "Save to files" : "Save to library only";
             WriteNoteText.Text = write
-                ? "Writes tags, cover art and the new file name onto disk. Audio data is never altered."
-                : "Keeps your files on disk unchanged and stores the edits only in Needle's library.";
-            RenamePatternBox.IsEnabled = write;
-            FileNameBox.IsEnabled = write && SelectedRenamePattern() != TrackFileEditorService.RenameKeep;
-            if (!write && SelectedRenamePattern() != TrackFileEditorService.RenameKeep)
-                RenamePreviewText.Text = "Renaming applies only when “Apply changes to the original audio files” is ticked.";
-            else
-                UpdateRenamePreview();
+                ? "Writes tags, cover art and the new file name into the audio files. Audio data is never altered."
+                : "Keeps your files on disk untouched and stores the edits only in Needle's library.";
+            SetNote(_single
+                ? (write
+                    ? "Changes are written into the audio file's tags and cover art. The sound itself is never changed."
+                    : "Files on disk stay untouched — changes are shown only inside Needle.")
+                : (write
+                    ? "Filled-in boxes are written to every selected file; blank boxes keep each song's own value."
+                    : "Files on disk stay untouched — changes are shown only inside Needle; blank boxes keep each song's own value."));
+            RenameCard.IsEnabled = write;
+            RenameCard.Opacity = write ? 1 : 0.45;
+            RefreshStemFromPattern();
         }
 
         private void Save_Click(object sender, RoutedEventArgs e)
@@ -329,8 +376,7 @@ namespace Needle.Views
                     trackOut = n;
                 else
                 {
-                    Note.Text = "Track # must be a whole number between 0 and 9999 (or left blank).";
-                    Note.Foreground = (System.Windows.Media.Brush)FindResource("Accent");
+                    SetNote("Track # must be a whole number between 0 and 9999 (or left blank).", warning: true);
                     TrackBox.Focus();
                     TrackBox.SelectAll();
                     return null;

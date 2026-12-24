@@ -29,7 +29,7 @@ namespace Needle.Views.Pages
             }
             menu.Items.Add(new Separator());
             if (artist.Tracks.Count > 0)
-                menu.Items.Add(AppMenus.Item($"Edit {artist.Tracks.Count} tracks' tags, cover & files…", "I.Edit", () => vm.EditTracks(artist.Tracks)));
+                menu.Items.Add(AppMenus.InfoMenu(vm, artist.Tracks));
             menu.Items.Add(new Separator());
             menu.Items.Add(AppMenus.Item("Choose image…", "I.Image", () => vm.ChooseArtistImageCommand.Execute(artist)));
             if (artist.HasImage)

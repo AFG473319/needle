@@ -41,6 +41,19 @@ namespace Needle.Checks
 
             var cleanEdit = new EditDialog("Edit info", "Glass Harbour", "Harbor Lights", "Unknown Album");
             CheckOverlapsDoNotHappen(cleanEdit, Check, "edit dialog buttons");
+            var titleBox = FindByName<TextBox>((DependencyObject)cleanEdit.Content, "TitleBox");
+            Check(titleBox != null && titleBox.ActualHeight <= 38,
+                $"single-line input keeps one padding pass ({titleBox?.ActualHeight:F0}px)");
+            var libraryOnly = FindByName<CheckBox>((DependencyObject)cleanEdit.Content, "WriteBox");
+            var saveBtn = FindByName<Button>((DependencyObject)cleanEdit.Content, "SaveButton");
+            if (libraryOnly != null && saveBtn != null)
+            {
+                libraryOnly.IsChecked = false;
+                cleanEdit.UpdateLayout();
+                Check(saveBtn.Content?.ToString() == "Save to library only",
+                    "unticking original files shows a clear library-only save label");
+                CheckOverlapsDoNotHappen(cleanEdit, Check, "library-only edit dialog buttons");
+            }
             SaveContent(cleanEdit, Path.Combine(outputDirectory, "edit-clean.png"));
             cleanEdit.Close();
 
@@ -83,6 +96,10 @@ namespace Needle.Checks
             };
             var batchEdit = new EditDialog("Edit 3 tracks & files", null, "", "", tracks: sampleTracks);
             CheckOverlapsDoNotHappen(batchEdit, Check, "batch edit dialog buttons");
+            var singleRow = FindByName<FrameworkElement>((DependencyObject)batchEdit.Content, "SingleOnlyRow");
+            var batchNameBox = FindByName<TextBox>((DependencyObject)batchEdit.Content, "FileNameBox");
+            Check(singleRow?.Visibility == Visibility.Collapsed && batchNameBox?.Visibility == Visibility.Collapsed,
+                "batch edit hides disabled title/track boxes and the single-file name box");
             var albumBox = FindByName<TextBox>((DependencyObject)batchEdit.Content, "AlbumBox");
             var artistBox = FindByName<TextBox>((DependencyObject)batchEdit.Content, "ArtistBox");
             if (albumBox != null) albumBox.Text = "Shared Album";
@@ -140,16 +157,63 @@ namespace Needle.Checks
                 lookup.Close();
             }
 
-            var applyDialog = new ApplyToFilesDialog(120, wholeLibrary: true);
+            var applyDialog = new ApplyToFilesDialog(120, wholeLibrary: true, sampleTracks: sampleTracks);
             Check(applyDialog.WriteTags && applyDialog.WriteCovers && applyDialog.RenamePattern == null,
                 "bulk apply-to-files defaults to writing tags and covers, keeping file names");
             SaveContent(applyDialog, Path.Combine(outputDirectory, "apply-to-files.png"));
+            var preview = FindByName<TextBlock>((DependencyObject)applyDialog.Content, "PreviewText");
+            Check(preview?.Text.Contains("One") == true && preview.Text.Contains("Alpha"),
+                "bulk apply-to-files previews the actual library tags that will be written");
             applyDialog.Close();
 
+            RenderAboutCard(outputDirectory, Check);
             RenderDownloadResults(outputDirectory, Check);
 
             Console.WriteLine(failures == 0 ? "DIALOG CHECKS PASSED" : $"{failures} DIALOG CHECK(S) FAILED");
             return failures == 0 ? 0 : 1;
+        }
+
+        private static void RenderAboutCard(string outputDirectory, Action<bool, string> check)
+        {
+            var page = new Needle.Views.Pages.SettingsPage
+            {
+                DataContext = new { AppVersion = "Needle 1.2.3", ShowSettings = true }
+            };
+            page.Measure(new Size(1200, 900));
+            page.Arrange(new Rect(0, 0, 1200, 900));
+            page.UpdateLayout();
+            var navAbout = FindByName<RadioButton>(page, "NavAbout");
+            if (navAbout != null) { navAbout.CommandParameter = "about"; navAbout.IsChecked = true; }
+            page.UpdateLayout();
+            var about = FindByName<StackPanel>(page, "SectionAbout");
+            if (about == null) { check(false, "Settings About section exists"); return; }
+
+            const double width = 900;
+            const double height = 150;
+            about.Measure(new Size(width, height));
+            about.Arrange(new Rect(0, 0, width, height));
+            about.UpdateLayout();
+
+            var version = Descendants(about).OfType<TextBlock>().FirstOrDefault(t => t.Text == "Needle 1.2.3");
+            var subtitle = Descendants(about).OfType<TextBlock>().FirstOrDefault(t => t.Text == "An offline music player for Windows.");
+            check(version != null && subtitle != null
+                  && Math.Abs(RectOf(version, about).Left - RectOf(subtitle, about).Left) <= 1,
+                "About version and subtitle share the same left edge");
+            check(about.Children.Count > 0 && Descendants(about).OfType<Viewbox>().Any(v => v.Width == 56),
+                "About card shows the Needle mark rather than a generic vinyl icon");
+
+            var visual = new DrawingVisual();
+            using (var dc = visual.RenderOpen())
+            {
+                dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0x1A, 0x17, 0x15)), null, new Rect(0, 0, width, height));
+                dc.DrawRectangle(new VisualBrush(about) { Stretch = Stretch.None }, null, new Rect(0, 0, width, height));
+            }
+            var bitmap = new RenderTargetBitmap((int)width * 2, (int)height * 2, 192, 192, PixelFormats.Pbgra32);
+            bitmap.Render(visual);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            using var stream = File.Create(Path.Combine(outputDirectory, "about-card.png"));
+            encoder.Save(stream);
         }
 
         /// <summary>Offline preview of the Download search-result rows (the list from the user's

@@ -32,6 +32,22 @@ namespace Needle.Views
                 Height = 16
             };
 
+        /// <summary>One grouped place for editing tags and cover, copying what Needle shows into
+        /// the original files, quick renaming and online lookup — consistent across every menu.</summary>
+        public static MenuItem InfoMenu(MainViewModel vm, IReadOnlyList<Track> tracks, bool includeRename = false)
+        {
+            var one = tracks.Count == 1;
+            var menu = new MenuItem { Header = "Tags, cover & file", Icon = MenuIcon("I.Tag") };
+            menu.Items.Add(Item("Edit info & cover…", "I.Edit", () => vm.EditTracks(tracks)));
+            menu.Items.Add(Item(one ? "Copy library tags & cover to file…" : $"Copy library tags & cover to {tracks.Count} files…",
+                "I.Tag", () => vm.OpenApplyToFiles(tracks)));
+            if (includeRename && one)
+                menu.Items.Add(Item("Rename file…", "I.Tag", () => vm.RenameTrackFile(tracks[0])));
+            menu.Items.Add(new Separator());
+            menu.Items.Add(Item("Fill album & cover online…", "I.Globe", () => vm.FillAlbumsOnline(tracks)));
+            return menu;
+        }
+
         /// <summary>Play, queue, playlist, favorite and folder actions for the selected tracks.</summary>
         public static ContextMenu TrackMenu(MainViewModel vm, IReadOnlyList<Track> tracks, Track anchor)
         {
@@ -44,11 +60,7 @@ namespace Needle.Views
             menu.Items.Add(Item(one ? "Add to queue" : $"Add {tracks.Count} tracks to queue", "I.AddToQueue", () => vm.AddTracksToQueue(tracks)));
             menu.Items.Add(PlaylistMenu(vm, tracks));
             menu.Items.Add(new Separator());
-            menu.Items.Add(Item(one ? "Edit tags, cover & file…" : $"Edit {tracks.Count} tracks (tags, cover, files)…", "I.Edit", () => vm.EditTracks(tracks)));
-            if (one)
-                menu.Items.Add(Item("Rename file…", "I.Tag", () => vm.RenameTrackFile(anchor)));
-            menu.Items.Add(Item("Fill album & cover online…", "I.Globe", () => vm.FillAlbumsOnline(tracks)));
-            menu.Items.Add(Item(one ? "Write library info to file…" : $"Write library info to {tracks.Count} files…", "I.Tag", () => vm.OpenApplyToFiles(tracks)));
+            menu.Items.Add(InfoMenu(vm, tracks, includeRename: true));
             menu.Items.Add(new Separator());
             menu.Items.Add(Item(allFavorite ? "Remove from Favorites" : "Add to Favorites", "I.Heart", () => vm.SetTracksFavorite(tracks, !allFavorite)));
             menu.Items.Add(new Separator());
@@ -206,17 +218,8 @@ namespace Needle.Views
             menu.Items.Add(Item($"Add {tracks.Count} tracks to queue", "I.AddToQueue", () => vm.AddTracksToQueue(tracks)));
             menu.Items.Add(PlaylistMenu(vm, tracks));
             menu.Items.Add(new Separator());
-            if (selected is { Count: > 0 } && selected.Count != tracks.Count)
-            {
-                menu.Items.Add(Item($"Edit {selected.Count} selected tracks…", "I.Edit", () => vm.EditTracks(selected)));
-                menu.Items.Add(Item($"Edit all {tracks.Count} tracks on this page…", "I.Sliders", () => vm.EditTracks(tracks)));
-            }
-            else
-            {
-                menu.Items.Add(Item($"Edit tags, cover & files ({tracks.Count})…", "I.Edit", () => vm.EditTracks(tracks)));
-            }
-            menu.Items.Add(Item($"Write library info to files ({(selected is { Count: > 0 } ? selected.Count : tracks.Count)})…", "I.Tag",
-                () => vm.OpenApplyToFiles(selected is { Count: > 0 } ? selected : tracks)));
+            var infoTracks = selected is { Count: > 0 } ? selected : tracks;
+            menu.Items.Add(InfoMenu(vm, infoTracks));
             return menu;
         }
 
@@ -253,9 +256,7 @@ namespace Needle.Views
             menu.Items.Add(new Separator());
             if (tracks.Count > 0)
             {
-                menu.Items.Add(Item("Edit album tags, cover & files…", "I.Edit", () => vm.EditTracks(tracks)));
-                menu.Items.Add(Item("Fill album & cover online…", "I.Globe", () => vm.FillAlbumsOnline(tracks)));
-                menu.Items.Add(Item("Write album info to files…", "I.Tag", () => vm.OpenApplyToFiles(tracks)));
+                menu.Items.Add(InfoMenu(vm, tracks));
                 menu.Items.Add(new Separator());
                 menu.Items.Add(Item("Show in folder", "I.FolderOpen", () => ShowInFolder(tracks[0])));
             }

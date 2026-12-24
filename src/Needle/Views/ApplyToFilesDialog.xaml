@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:c="clr-namespace:Needle.Controls"
         Title="Needle"
-        Width="560"
+        Width="580"
         SizeToContent="Height"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
@@ -15,48 +15,56 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <StackPanel>
-            <TextBlock x:Name="Heading" FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="25" Text="Write library info to files" />
+            <TextBlock x:Name="Heading" FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="25" Text="Copy library tags &amp; cover to files" />
             <TextBlock x:Name="Note" Style="{StaticResource Caption}" FontSize="12.5" Margin="0,5,0,0" TextWrapping="Wrap" LineHeight="18"
-                       Text="Copies what Needle shows — cleaned tags, your edits and cover art — into the original audio files. Audio data is never altered." />
+                       Text="Writes the title, artist, album, track number and cover you currently see in Needle into the original audio files. Audio is never altered." />
             <TextBlock x:Name="CountText" FontSize="13.5" Foreground="{StaticResource TextPrimary}" Margin="0,10,0,0" />
         </StackPanel>
 
         <Border Grid.Row="1" Background="{StaticResource BgBase}" BorderBrush="{StaticResource BorderHairline}"
                 BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,16,0,0">
             <StackPanel>
-                <CheckBox x:Name="WriteTagsBox" Content="Write title, artist, album and track number" FontSize="13" IsChecked="True" />
-                <CheckBox x:Name="WriteCoversBox" Content="Embed the cover art Needle shows" FontSize="13" IsChecked="True" Margin="0,8,0,0" />
-                <TextBlock Text="Currently playing files are skipped on disk (their library info still updates). Read-only or unsupported files are reported, not forced."
-                           Style="{StaticResource Caption}" FontSize="11.5" Margin="28,8,0,0" TextWrapping="Wrap" />
+                <TextBlock Text="WHAT WILL BE WRITTEN" Style="{StaticResource Eyebrow}" />
+                <TextBlock x:Name="PreviewText" Style="{StaticResource Caption}" FontSize="12.5" TextWrapping="Wrap"
+                           LineHeight="19" Margin="0,6,0,0" />
             </StackPanel>
         </Border>
 
         <Border Grid.Row="2" Background="{StaticResource BgBase}" BorderBrush="{StaticResource BorderHairline}"
+                BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,10,0,0">
+            <StackPanel>
+                <CheckBox x:Name="WriteTagsBox" Content="Tags (title, artist, album and track number)" FontSize="13" IsChecked="True" />
+                <CheckBox x:Name="WriteCoversBox" Content="Cover art (the cover shown in Needle)" FontSize="13" IsChecked="True" Margin="0,8,0,0" />
+                <TextBlock Text="A song that is playing, read-only or unsupported is left alone on disk and reported in the summary afterwards."
+                           Style="{StaticResource Caption}" FontSize="11.5" Margin="28,8,0,0" TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="3" Background="{StaticResource BgBase}" BorderBrush="{StaticResource BorderHairline}"
                 BorderThickness="1" CornerRadius="10" Padding="14,10" Margin="0,10,0,0">
             <StackPanel>
-                <Grid>
-                    <TextBlock Text="FILE NAMES" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" />
-                    <ComboBox x:Name="RenameBox" HorizontalAlignment="Right" Width="224" FontSize="12" Padding="10,5"
-                              DisplayMemberPath="Label" SelectionChanged="RenameBox_SelectionChanged" />
-                </Grid>
+                <TextBlock x:Name="RenameLabel" Text="FILE NAMES (OPTIONAL)" Style="{StaticResource Eyebrow}" />
+                <ComboBox x:Name="RenameBox" Margin="0,7,0,0" FontSize="13"
+                          DisplayMemberPath="Label" SelectionChanged="RenameBox_SelectionChanged" />
                 <TextBlock x:Name="RenamePreviewText" Style="{StaticResource Caption}" FontSize="11.5"
                            Foreground="{StaticResource TextTertiary}" Margin="1,6,0,0" TextWrapping="Wrap" />
             </StackPanel>
         </Border>
 
-        <Grid Grid.Row="3" Margin="0,16,0,0">
+        <Grid Grid.Row="4" Margin="0,16,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBlock x:Name="SafetyText" Style="{StaticResource Caption}" FontSize="11.5" VerticalAlignment="Center"
-                       Text="Renames never overwrite an existing file." TextWrapping="Wrap" Margin="0,0,12,0" />
+                       Text="Existing files are never overwritten or deleted." TextWrapping="Wrap" Margin="0,0,12,0" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                 <Button Content="Cancel" Style="{StaticResource SecondaryButton}" Click="Cancel_Click" Margin="0,0,8,0" MinWidth="74" />
-                <Button x:Name="ApplyButton" Content="Apply" Style="{StaticResource PrimaryButton}" MinWidth="120" IsDefault="True" Click="Apply_Click" />
+                <Button x:Name="ApplyButton" Content="Write to files" Style="{StaticResource PrimaryButton}" MinWidth="120" IsDefault="True" Click="Apply_Click" />
             </StackPanel>
         </Grid>
     </Grid>
