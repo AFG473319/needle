@@ -29,6 +29,7 @@ namespace Needle.Checks
                 QueueChecks();
                 LyricsChecks(tempRoot);
                 CleanerChecks();
+                OnlineFixChecks();
                 LoudnessChecks(tempRoot);
                 DownloadChecks();
                 DownloadThumbnailChecks();
@@ -397,6 +398,17 @@ namespace Needle.Checks
 
         private static bool Near(double actual, double expected, double tolerance)
             => Math.Abs(actual - expected) <= tolerance;
+
+        private static void OnlineFixChecks()
+        {
+            var release = new OnlineRelease { Title = "Found Album", Artist = "Artist" };
+            var missing = new OnlineFixItem { Title = "Song A", Artist = "Artist", HasAlbum = false };
+            missing.SetResult(release, OnlineFixState.Found);
+            var existing = new OnlineFixItem { Title = "Song B", Artist = "Artist", HasAlbum = true, Album = "Keep Me" };
+            existing.SetResult(release, OnlineFixState.Found);
+            Check(missing.Checked && !existing.Checked && existing.AlbumDetail.Contains("Current: Keep Me"),
+                "online lookup ticks only missing-album matches and shows the current album when one exists");
+        }
 
         private static void LoudnessChecks(string tempRoot)
         {

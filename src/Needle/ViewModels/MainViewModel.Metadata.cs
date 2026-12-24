@@ -1090,6 +1090,7 @@ namespace Needle.ViewModels
             var changed = 0;
             var wroteTags = 0;
             var failedTags = 0;
+            var skippedPlaying = 0;
             var playingPath = _player.HasLoadedTrack ? _player.CurrentFilePath : null;
             var writesToRun = new List<(Track Live, string? Artist, string? Album)>();
             var uncovered = new Dictionary<string, (OnlineRelease Release, List<Track> Tracks)>(StringComparer.OrdinalIgnoreCase);
@@ -1137,7 +1138,7 @@ namespace Needle.ViewModels
                         {
                             // The file is open in the player: keep the library override for now.
                             try { _db.SaveOverride(live.FilePath, new DatabaseService.Override(null, artist, album)); } catch { }
-                            bad++;
+                            skippedPlaying++;
                             continue;
                         }
                         var edit = new TrackFileEditorService.TagEdit(null, artist, album, null, null, RemoveCover: false);
@@ -1167,7 +1168,12 @@ namespace Needle.ViewModels
             RefreshDisplayedTracks();
             var baseMessage = $"Album names filled in for {changed} track" + (changed == 1 ? "." : "s.");
             if (writeToFiles)
-                baseMessage = $"Album names written to {wroteTags} file(s)" + (failedTags > 0 ? $"; {failedTags} couldn't be written on disk (kept in the library)." : ".");
+            {
+                baseMessage = $"Album names written to {wroteTags} file(s)";
+                if (skippedPlaying > 0) baseMessage += $"; {skippedPlaying} playing file(s) kept in Needle only";
+                if (failedTags > 0) baseMessage += $"; {failedTags} couldn't be written (kept in Needle)";
+                baseMessage += ".";
+            }
             StatusMessage = baseMessage;
             if (uncovered.Count > 0) _ = FetchCoversAsync(uncovered, writeToFiles);
         }

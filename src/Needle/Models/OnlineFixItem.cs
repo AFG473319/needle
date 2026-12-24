@@ -52,7 +52,8 @@ namespace Needle.Models
             _ => "Not checked"
         };
         public string AlbumDetail => Release == null ? string.Empty
-            : (State == OnlineFixState.Possible ? "Possible match  ·  " : string.Empty)
+            : (HasAlbum ? "Current: " + Album + "  →  " : string.Empty)
+              + (State == OnlineFixState.Possible ? "Possible match  ·  " : string.Empty)
               + Release.Artist + "  ·  " + Release.Detail
               + (Release.Source == "MusicBrainz" ? string.Empty : "  ·  " + Release.Source);
 
@@ -60,7 +61,9 @@ namespace Needle.Models
         {
             Release = release;
             State = state;
-            _checked = state == OnlineFixState.Found;
+            // Only songs missing an album are ticked automatically; replacing an existing
+            // album name requires the user to tick that row explicitly in the review.
+            _checked = state == OnlineFixState.Found && !HasAlbum;
             foreach (var name in new[] { nameof(Release), nameof(State), nameof(Checked), nameof(CanTick), nameof(AlbumLine), nameof(AlbumDetail) })
                 OnPropertyChanged(name);
         }
