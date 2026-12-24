@@ -102,6 +102,7 @@
 
         <Style x:Key="RowDescription" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource SettingDescription}">
             <Setter Property="MaxWidth" Value="540" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
             <Setter Property="Margin" Value="0,3,0,0" />
         </Style>
 
@@ -384,11 +385,11 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,20,0">
-                                        <TextBlock Text="Write library info to audio files" Style="{StaticResource SettingTitle}" />
-                                        <TextBlock Text="Copies the tags and cover art Needle shows into the original files for the whole library at once. Audio is never altered."
+                                        <TextBlock Text="Write library tags &amp; covers to files" Style="{StaticResource SettingTitle}" />
+                                        <TextBlock Text="Copies the tags and cover art shown in Needle into the original audio files on disk. You review what will be written before anything changes."
                                                    Style="{StaticResource RowDescription}" />
                                     </StackPanel>
-                                    <Button Grid.Column="1" Content="Write to files…" Tag="{StaticResource I.Tag}"
+                                    <Button Grid.Column="1" Content="Review &amp; write…" Tag="{StaticResource I.Tag}"
                                             Style="{StaticResource SecondaryButton}" Command="{Binding ApplyLibraryToFilesCommand}" VerticalAlignment="Center" />
                                 </Grid>
                             </StackPanel>
@@ -711,19 +712,35 @@
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <Border Width="56" Height="56" CornerRadius="14" Background="{StaticResource AccentSoft}">
-                                        <c:Icon Data="{StaticResource I.Vinyl}" Width="28" Height="28" Foreground="{StaticResource Accent}"
-                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-                                    <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding AppVersion}" Style="{StaticResource SectionTitle}" FontSize="20" />
-                                        <TextBlock Text="An offline music player for Windows." Style="{StaticResource RowDescription}" Margin="0,2,0,0" />
+                                    <!-- The Needle mark: amber tile, ink record and tonearm, matching the app icon -->
+                                    <Viewbox Width="56" Height="56" VerticalAlignment="Center" IsHitTestVisible="False">
+                                        <Canvas Width="24" Height="24">
+                                            <Border Width="24" Height="24" CornerRadius="5.6">
+                                                <Border.Background>
+                                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                        <GradientStop Color="#E6A23C" Offset="0" />
+                                                        <GradientStop Color="#D08A26" Offset="1" />
+                                                    </LinearGradientBrush>
+                                                </Border.Background>
+                                            </Border>
+                                            <Ellipse Canvas.Left="3.96" Canvas.Top="4.68" Width="16.08" Height="16.08" Fill="#1A1408" />
+                                            <Ellipse Canvas.Left="6" Canvas.Top="6.72" Width="12" Height="12" Stroke="#E6A23C" StrokeThickness="1.15" />
+                                            <Ellipse Canvas.Left="9.48" Canvas.Top="10.2" Width="5.04" Height="5.04" Fill="#E6A23C" />
+                                            <Ellipse Canvas.Left="11.04" Canvas.Top="11.76" Width="1.92" Height="1.92" Fill="#1A1408" />
+                                            <Line X1="20.64" Y1="3.12" X2="13.44" Y2="11.28" Stroke="#1A1408" StrokeThickness="2.3"
+                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                        </Canvas>
+                                    </Viewbox>
+                                    <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center" HorizontalAlignment="Left">
+                                        <TextBlock Text="{Binding AppVersion}" Style="{StaticResource SectionTitle}" FontSize="20" HorizontalAlignment="Left" />
+                                        <TextBlock Text="An offline music player for Windows." Style="{StaticResource RowDescription}"
+                                                   HorizontalAlignment="Left" Margin="0,3,0,0" />
                                     </StackPanel>
                                 </Grid>
 
                                 <Border Style="{StaticResource RowDivider}" />
 
-                                <TextBlock Margin="0,16,0,14" MaxWidth="560"
+                                <TextBlock Margin="0,16,0,14" MaxWidth="560" HorizontalAlignment="Left"
                                            Text="Playback, indexing, playlists, lyrics and Wrapped all work with no connection, and nothing about you or your library ever leaves this computer."
                                            Style="{StaticResource RowDescription}" />
 

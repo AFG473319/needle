@@ -162,8 +162,8 @@
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
                             CornerRadius="8">
+                        <!-- TextBox applies Padding to its own text view, so the host takes no extra margin. -->
                         <ScrollViewer x:Name="PART_ContentHost"
-                                      Margin="{TemplateBinding Padding}"
                                       VerticalAlignment="Stretch"
                                       Focusable="False" />
                     </Border>
@@ -200,8 +200,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type TextBox}">
                     <ScrollViewer x:Name="PART_ContentHost"
-                                  Margin="{TemplateBinding Padding}"
-                                  VerticalAlignment="Center"
+                                  VerticalAlignment="Stretch"
                                   Focusable="False" />
                 </ControlTemplate>
             </Setter.Value>
