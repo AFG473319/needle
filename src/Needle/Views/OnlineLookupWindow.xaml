@@ -3,14 +3,14 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:c="clr-namespace:Needle.Controls"
         xmlns:s="clr-namespace:Needle.Services"
-        Title="Needle"
+        Title="Find online"
         Width="660"
         Height="560"
         MinWidth="540"
         MinHeight="440"
         Style="{StaticResource AppDialog}"
         WindowStartupLocation="CenterOwner"
-        ResizeMode="NoResize"
+        ResizeMode="CanResize"
         ShowInTaskbar="False"
         PreviewKeyDown="Window_PreviewKeyDown">
     <Window.Resources>
@@ -91,7 +91,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel>
-                    <TextBlock Text="SINGER" Style="{StaticResource Eyebrow}" />
+                    <TextBlock Text="ARTIST" Style="{StaticResource Eyebrow}" />
                     <Border Background="{StaticResource BgBase}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" CornerRadius="8" Padding="11,8" Margin="0,5,0,0">
                         <TextBox x:Name="ArtistBox" Style="{StaticResource SearchTextBox}" FontSize="14" />
                     </Border>
@@ -103,7 +103,7 @@
         <!-- The releases found -->
         <Grid Grid.Row="2" Margin="0,14,0,0">
             <TextBlock x:Name="Status" Style="{StaticResource Caption}" FontSize="13" VerticalAlignment="Center" HorizontalAlignment="Center" TextWrapping="Wrap" Margin="20" />
-            <ListBox x:Name="Releases" Visibility="Collapsed" SelectionMode="Single" SelectionChanged="Releases_SelectionChanged">
+            <ListBox x:Name="Releases" Visibility="Collapsed" SelectionMode="Single" SelectionChanged="Releases_SelectionChanged" MouseDoubleClick="Releases_MouseDoubleClick">
                 <ListBox.ItemTemplate>
                     <DataTemplate DataType="{x:Type s:OnlineRelease}">
                         <Grid Margin="4,6">

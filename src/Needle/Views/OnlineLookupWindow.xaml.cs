@@ -165,7 +165,7 @@ namespace Needle.Views
                 ShowResults(list.GroupBy(r => r.Title + r.Artist, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList());
                 if (list.Count == 0)
                     ShowMessage(_bySong
-                        ? $"Nothing matched on {_source}. Try another spelling of the song or the singer."
+                        ? $"Nothing matched on {_source}. Try another spelling of the song or the artist."
                         : $"Nothing matched on {_source}. Try a shorter or differently spelled album name.");
             }
             catch (OnlineLookupFailed ex)
@@ -237,6 +237,16 @@ namespace Needle.Views
                 if (!token.IsCancellationRequested && ReferenceEquals(Releases.SelectedItem, release))
                     TrackPreview.Text = "The track list could not be loaded. The release can still be used.";
             }
+        }
+
+        private void Releases_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+        {
+            if (Releases.SelectedItem is not OnlineRelease || !ConfirmButton.IsEnabled)
+                return;
+            if (AppMenus.FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject) == null)
+                return;
+            e.Handled = true;
+            Confirm_Click(sender, e);
         }
 
         private async void Confirm_Click(object sender, RoutedEventArgs e)
