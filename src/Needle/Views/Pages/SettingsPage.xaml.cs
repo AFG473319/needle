@@ -3,7 +3,9 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
+using Needle.Services;
 using Needle.ViewModels;
 using Needle.Views;
 
@@ -13,6 +15,8 @@ namespace Needle.Views.Pages
     public partial class SettingsPage : UserControl
     {
         private DispatcherTimer? _savedTimer;
+        private string? _blocklistAtFocus;
+        private string? _proxyAtFocus;
 
         private MainViewModel? Vm => DataContext as MainViewModel;
 
@@ -66,26 +70,53 @@ namespace Needle.Views.Pages
         private void ProxyBox_TextChanged(object sender, TextChangedEventArgs e)
             => UpdatePlaceholder(ProxyBox, ProxyPlaceholder);
 
+        private void BlocklistBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+            => _blocklistAtFocus = BlocklistBox.Text;
+
+        private void ProxyBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+            => _proxyAtFocus = ProxyBox.Text;
+
         private void BlocklistBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
         {
+            var before = _blocklistAtFocus ?? BlocklistBox.Text;
+            _blocklistAtFocus = null;
             BlocklistBox.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
-            ShowSaved(BlocklistSavedText);
+            var after = Vm?.BlocklistDraft ?? BlocklistBox.Text;
+            if (!string.Equals(before, after, StringComparison.Ordinal))
+                ShowSaved(BlocklistSavedText);
+            else
+                BlocklistSavedText.Visibility = Visibility.Collapsed;
         }
 
         private void ProxyBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
         {
+            var before = (_proxyAtFocus ?? ProxyBox.Text).Trim();
+            _proxyAtFocus = null;
             ProxyBox.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
-            ShowSaved(ProxySavedText);
+            var after = (Vm?.ProxyAddress ?? ProxyBox.Text).Trim();
+            if (after.Length > 0 && !OnlineMetadataService.IsValidProxyAddress(after))
+            {
+                ShowMessage(ProxySavedText, "Not a valid proxy address. Using the system default.", isError: true);
+                return;
+            }
+            if (!string.Equals(before, after, StringComparison.Ordinal))
+                ShowSaved(ProxySavedText);
+            else
+                ProxySavedText.Visibility = Visibility.Collapsed;
         }
 
-        private void ShowSaved(TextBlock label)
+        private void ShowSaved(TextBlock label) => ShowMessage(label, "Saved.", isError: false);
+
+        private void ShowMessage(TextBlock label, string text, bool isError)
         {
             BlocklistSavedText.Visibility = Visibility.Collapsed;
             ProxySavedText.Visibility = Visibility.Collapsed;
+            label.Text = text;
+            label.Foreground = (Brush)FindResource(isError ? "Danger" : "Accent");
             label.Visibility = Visibility.Visible;
 
             _savedTimer?.Stop();
-            _savedTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) };
+            _savedTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(isError ? 4.0 : 2.5) };
             _savedTimer.Tick += (_, _) =>
             {
                 _savedTimer?.Stop();

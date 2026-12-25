@@ -124,7 +124,6 @@ namespace Needle.ViewModels
         public RelayCommand ExitAppCommand { get; }
         public RelayCommand GoBackCommand { get; }
         public RelayCommand GoForwardCommand { get; }
-        public RelayCommand ToggleQueueCommand { get; }
         public RelayCommand ToggleDetailPanelCommand { get; }
         public RelayCommand<LyricLine?> SeekToLyricCommand { get; }
         public RelayCommand FetchLyricsCommand { get; }
@@ -252,7 +251,6 @@ namespace Needle.ViewModels
             ExitAppCommand = new RelayCommand(() => RequestPromptExit?.Invoke(this, EventArgs.Empty));
             GoBackCommand = new RelayCommand(GoBack);
             GoForwardCommand = new RelayCommand(GoForward);
-            ToggleQueueCommand = new RelayCommand(() => IsQueueOpen = !IsQueueOpen);
             ToggleDetailPanelCommand = new RelayCommand(() => IsDetailPanelOpen = !IsDetailPanelOpen);
             SeekToLyricCommand = new RelayCommand<LyricLine?>(line =>
             {

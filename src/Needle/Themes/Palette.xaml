@@ -14,7 +14,7 @@
     <Color x:Key="BorderHairlineColor">#2E2923</Color>
     <Color x:Key="TextPrimaryColor">#F3EEE5</Color>
     <Color x:Key="TextSecondaryColor">#A99F92</Color>
-    <Color x:Key="TextTertiaryColor">#9A9182</Color>
+    <Color x:Key="TextTertiaryColor">#A09889</Color>
     <Color x:Key="AccentColor">#E6A23C</Color>
     <Color x:Key="AccentHoverColor">#F2B85A</Color>
     <Color x:Key="AccentSoftColor">#3A2C17</Color>

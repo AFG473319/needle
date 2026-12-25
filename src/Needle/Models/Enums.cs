@@ -14,7 +14,8 @@ namespace Needle.Models
         Album = 2,
         Duration = 3,
         DateAdded = 4,
-        PlayCount = 5
+        PlayCount = 5,
+        TrackOrder = 6
     }
 
     public enum NavPage

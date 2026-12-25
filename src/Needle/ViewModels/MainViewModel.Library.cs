@@ -40,6 +40,7 @@ namespace Needle.ViewModels
 
         public IReadOnlyList<SortChoice> SortChoices { get; } = new[]
         {
+            new SortChoice("Default order", SortField.TrackOrder),
             new SortChoice("Title", SortField.Title),
             new SortChoice("Artist", SortField.Artist),
             new SortChoice("Album", SortField.Album),
@@ -726,6 +727,10 @@ namespace Needle.ViewModels
 
         private IEnumerable<Track> ApplySort(IEnumerable<Track> tracks)
         {
+            // Track order means the order the library or folder was read in, with no column sort.
+            if (SortField == SortField.TrackOrder)
+                return SortAscending ? tracks : tracks.Reverse();
+
             Func<Track, object> keySelector = SortField switch
             {
                 SortField.Artist => t => t.Artist,

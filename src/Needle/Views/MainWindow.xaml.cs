@@ -412,7 +412,7 @@ namespace Needle.Views
             if (e.Key == Key.OemQuestion && (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift)
             {
                 e.Handled = true;
-                ShowShortcuts();
+                OpenShortcuts();
                 return;
             }
 
@@ -511,12 +511,6 @@ namespace Needle.Views
 
         private bool CloseTopPanel()
         {
-            if (_vm.IsQueueOpen)
-            {
-                _vm.IsQueueOpen = false;
-                return true;
-            }
-
             if (_vm.CurrentPage == Models.NavPage.NowPlaying)
             {
                 _vm.ToggleNowPlayingCommand.Execute(null);
@@ -548,7 +542,8 @@ namespace Needle.Views
             return dialog.ShowDialog() == true ? dialog.ResponseText : null;
         }
 
-        private void ShowShortcuts()
+        /// <summary>Opens the keyboard shortcut list, from the ? key or the info button in the top bar.</summary>
+        public void OpenShortcuts()
         {
             var dialog = new ShortcutsDialog { Owner = this };
             dialog.ShowDialog();

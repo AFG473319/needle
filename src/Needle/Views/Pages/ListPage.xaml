@@ -196,8 +196,8 @@
                     <ColumnDefinition Width="36" />
                 </Grid.ColumnDefinitions>
                 <Button Grid.Column="0" Style="{StaticResource HeaderSortButton}" HorizontalAlignment="Center"
-                        Command="{Binding SortByCommand}" CommandParameter="{x:Static m:SortField.Title}"
-                        ToolTip="Sort by title" AutomationProperties.Name="Sort by title">
+                        Command="{Binding SortByCommand}" CommandParameter="{x:Static m:SortField.TrackOrder}"
+                        ToolTip="Default order (track number in albums and playlists)" AutomationProperties.Name="Default order">
                     <TextBlock Text="#" Style="{StaticResource ListHeader}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                 </Button>
                 <Button Grid.Column="2" Style="{StaticResource HeaderSortButton}"

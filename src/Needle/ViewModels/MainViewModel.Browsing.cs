@@ -21,7 +21,6 @@ namespace Needle.ViewModels
         // Pages, navigation, search and the home shelves
         private NavPage _currentPage = NavPage.Home;
         private NavPage _pageBeforeNowPlaying = NavPage.Home;
-        private bool _isQueueOpen;
         private string _searchQuery = string.Empty;
         private SortField _sortField = SortField.Title;
         private bool _sortAscending = true;
@@ -107,12 +106,6 @@ namespace Needle.ViewModels
         public bool HasRecentlyPlayed => RecentlyPlayed.Count > 0;
         public bool HasRecentlyAdded => RecentlyAdded.Count > 0;
         public bool HasPlaylistArtwork => PlaylistCovers.Any(c => c != null);
-
-        public bool IsQueueOpen
-        {
-            get => _isQueueOpen;
-            set => SetProperty(ref _isQueueOpen, value);
-        }
 
         private bool _isDetailPanelOpen;
 

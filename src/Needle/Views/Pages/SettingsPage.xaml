@@ -161,7 +161,7 @@
                             <Grid>
                                 <TextBox x:Name="BlocklistBox" Text="{Binding BlocklistDraft, UpdateSourceTrigger=LostFocus}" Style="{StaticResource SearchTextBox}" AcceptsReturn="True"
                                          MinHeight="56" MaxHeight="120" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" Padding="0,2,8,0"
-                                         TextChanged="BlocklistBox_TextChanged" LostKeyboardFocus="BlocklistBox_LostKeyboardFocus"
+                                         TextChanged="BlocklistBox_TextChanged" GotKeyboardFocus="BlocklistBox_GotKeyboardFocus" LostKeyboardFocus="BlocklistBox_LostKeyboardFocus"
                                          AutomationProperties.Name="Extra words to strip" ToolTip="Extra site names or notes to strip from titles, one per line" />
                                 <TextBlock x:Name="BlocklistPlaceholder" Text="One word or phrase per line" FontSize="13" Foreground="{StaticResource TextTertiary}"
                                            IsHitTestVisible="False" VerticalAlignment="Top" Margin="0,2,8,0" />
@@ -234,7 +234,7 @@
                     <Border Background="{StaticResource BgBase}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="58,0,0,0">
                         <Grid>
                             <TextBox x:Name="ProxyBox" Text="{Binding ProxyAddress, UpdateSourceTrigger=LostFocus}" Style="{StaticResource SearchTextBox}" FontSize="13"
-                                     TextChanged="ProxyBox_TextChanged" LostKeyboardFocus="ProxyBox_LostKeyboardFocus"
+                                     TextChanged="ProxyBox_TextChanged" GotKeyboardFocus="ProxyBox_GotKeyboardFocus" LostKeyboardFocus="ProxyBox_LostKeyboardFocus"
                                      AutomationProperties.Name="Proxy address for online lookups" ToolTip="Proxy used only for online lookups, for example http://127.0.0.1:8080" />
                             <TextBlock x:Name="ProxyPlaceholder" Text="http://127.0.0.1:8080 (optional)" FontSize="13" Foreground="{StaticResource TextTertiary}"
                                        IsHitTestVisible="False" VerticalAlignment="Center" />
