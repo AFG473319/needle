@@ -51,7 +51,7 @@
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
                         Visibility="{Binding ShowSearchTools, Converter={StaticResource BoolToVis}}">
                 <Border x:Name="SearchPill" Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1"
-                        CornerRadius="8" Height="34" Padding="9,0,3,0" MinWidth="250" MaxWidth="340">
+                        CornerRadius="8" Height="34" Padding="9,0,3,0" MinWidth="170" MaxWidth="340">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -85,7 +85,7 @@
                     </Button.Style>
                 </Button>
 
-                <ComboBox ItemsSource="{Binding SortChoices}" SelectedItem="{Binding SelectedSortChoice}" Width="136" Margin="6,0,0,0" ToolTip="Sort by" AutomationProperties.Name="Sort by"
+                <ComboBox ItemsSource="{Binding SortChoices}" SelectedItem="{Binding SelectedSortChoice}" Width="120" Margin="6,0,0,0" ToolTip="Sort by" AutomationProperties.Name="Sort by"
                           Visibility="{Binding ShowSortControls, Converter={StaticResource BoolToVis}}">
                     <ComboBox.ItemTemplate>
                         <DataTemplate>

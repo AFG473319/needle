@@ -339,6 +339,11 @@
                             <Border Style="{StaticResource KeyChip}" HorizontalAlignment="Left"><TextBlock Text="Esc" /></Border>
                             <TextBlock Grid.Column="1" Text="Close the open panel" Style="{StaticResource Caption}" VerticalAlignment="Center" />
                         </Grid>
+                        <Grid Style="{StaticResource ShortcutRow}">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="130" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                            <Border Style="{StaticResource KeyChip}" HorizontalAlignment="Left"><TextBlock Text="?" /></Border>
+                            <TextBlock Grid.Column="1" Text="Show the shortcut list" Style="{StaticResource Caption}" VerticalAlignment="Center" />
+                        </Grid>
                     </StackPanel>
                 </Grid>
             </Border>

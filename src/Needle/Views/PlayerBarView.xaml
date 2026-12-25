@@ -77,13 +77,18 @@
         <Border x:Name="PlayerBar" Grid.Row="1" Background="{StaticResource BgSidebar}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="0,1,0,0" Padding="14,10,12,10">
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" MinWidth="300" />
+                    <ColumnDefinition Width="1.4*" MinWidth="200" />
+                    <ColumnDefinition Width="2*" MinWidth="170" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
                 <!-- What is playing -->
-                <StackPanel Orientation="Horizontal" Grid.Column="0" VerticalAlignment="Center">
+                <Grid Grid.Column="0" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
                     <Button Command="{Binding ToggleNowPlayingCommand}" ToolTip="Now Playing" AutomationProperties.Name="Now Playing" Cursor="Hand" Focusable="False">
                         <Button.Template>
                             <ControlTemplate TargetType="{x:Type Button}">
@@ -97,7 +102,7 @@
                             </Grid>
                         </Border>
                     </Button>
-                    <StackPanel Margin="12,0,4,0" VerticalAlignment="Center" MaxWidth="280">
+                    <StackPanel Grid.Column="1" Margin="12,0,4,0" VerticalAlignment="Center">
                         <Button Content="{Binding CurrentTitle}" Style="{StaticResource LinkButton}" Foreground="{StaticResource TextPrimary}" FontSize="13.5"
                                 HorizontalAlignment="Left" ToolTip="{Binding CurrentTitle}" AutomationProperties.Name="Open Now Playing"
                                 Command="{Binding ToggleNowPlayingCommand}" />
@@ -105,7 +110,7 @@
                                 ToolTip="{Binding CurrentArtist}" AutomationProperties.Name="Open artist" Command="{Binding OpenArtistNamedCommand}" CommandParameter="{Binding CurrentArtist}"
                                 Visibility="{Binding HasCurrentTrack, Converter={StaticResource BoolToVis}}" />
                     </StackPanel>
-                    <Button Width="30" Height="30" Padding="0" Command="{Binding ToggleCurrentFavoriteCommand}" VerticalAlignment="Center"
+                    <Button Grid.Column="2" Width="30" Height="30" Padding="0" Command="{Binding ToggleCurrentFavoriteCommand}" VerticalAlignment="Center"
                             Visibility="{Binding HasCurrentTrack, Converter={StaticResource BoolToVis}}">
                         <Button.Style>
                             <Style TargetType="{x:Type Button}" BasedOn="{StaticResource IconButton}">
@@ -124,10 +129,10 @@
                             </Style>
                         </Button.Style>
                     </Button>
-                </StackPanel>
+                </Grid>
 
                 <!-- Transport -->
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" MinWidth="300" MaxWidth="600" Margin="12,0">
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" MinWidth="170" MaxWidth="600" Margin="12,0">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                         <Button Style="{StaticResource ShuffleButton}" Command="{Binding ToggleShuffleCommand}" Width="32" Height="32" Padding="0" VerticalAlignment="Center" />
                         <Button Style="{StaticResource TransportButton}" Tag="{StaticResource I.Prev}" Command="{Binding PreviousCommand}" ToolTip="Previous (Ctrl+←)" AutomationProperties.Name="Previous" Margin="10,0,0,0" />

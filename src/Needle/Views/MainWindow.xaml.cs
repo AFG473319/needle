@@ -409,6 +409,13 @@ namespace Needle.Views
             if (Keyboard.FocusedElement is TextBox && e.Key != Key.Escape)
                 return;
 
+            if (e.Key == Key.OemQuestion && (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift)
+            {
+                e.Handled = true;
+                ShowShortcuts();
+                return;
+            }
+
             if (e.Key == Key.Escape)
             {
                 if (CloseTopPanel())
@@ -539,6 +546,12 @@ namespace Needle.Views
         {
             var dialog = new PromptDialog(title, label, defaultValue, confirmText) { Owner = this };
             return dialog.ShowDialog() == true ? dialog.ResponseText : null;
+        }
+
+        private void ShowShortcuts()
+        {
+            var dialog = new ShortcutsDialog { Owner = this };
+            dialog.ShowDialog();
         }
 
         #endregion
