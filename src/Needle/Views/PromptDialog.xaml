@@ -2,17 +2,15 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Needle"
-        Width="380"
-        Height="185"
+        Width="420"
+        SizeToContent="Height"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
-        Background="{StaticResource BgSurface}"
-        Foreground="{StaticResource TextPrimary}">
-    <Grid Margin="22">
+        Style="{StaticResource AppDialog}">
+    <Grid Margin="22,20,22,20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
@@ -33,14 +31,17 @@
                      KeyDown="InputBox_KeyDown" />
         </Border>
 
-        <StackPanel Grid.Row="3"
+        <StackPanel Grid.Row="2"
                     Orientation="Horizontal"
-                    HorizontalAlignment="Right">
+                    HorizontalAlignment="Right"
+                    Margin="0,18,0,0">
             <Button Content="Cancel"
                     Style="{StaticResource SecondaryButton}"
+                    IsCancel="True"
                     Click="Cancel_Click"
                     Margin="0,0,8,0" />
-            <Button Content="Save"
+            <Button x:Name="OkButton"
+                    Content="Save"
                     Style="{StaticResource PrimaryButton}"
                     IsDefault="True"
                     Click="Ok_Click" />

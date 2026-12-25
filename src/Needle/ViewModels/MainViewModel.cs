@@ -42,7 +42,7 @@ namespace Needle.ViewModels
         public event EventHandler? PlaybackVisualStateChanged;
         public event EventHandler<int>? ActiveLyricChanged;
         public event EventHandler? RequestPromptExit;
-        public event Func<string, string, string, string?>? RequestTextPrompt;
+        public event Func<string, string, string, string, string?>? RequestTextPrompt;
         public ObservableCollection<Track> DisplayedTracks { get; } = new ObservableCollection<Track>();
         public ObservableCollection<AlbumGroup> Albums { get; } = new ObservableCollection<AlbumGroup>();
         public ObservableCollection<ArtistGroup> Artists { get; } = new ObservableCollection<ArtistGroup>();

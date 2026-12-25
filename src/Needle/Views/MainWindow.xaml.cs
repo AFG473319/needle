@@ -535,9 +535,9 @@ namespace Needle.Views
 
         #region Dialogs
 
-        private string? ShowTextPrompt(string title, string label, string defaultValue)
+        private string? ShowTextPrompt(string title, string label, string defaultValue, string confirmText)
         {
-            var dialog = new PromptDialog(title, label, defaultValue) { Owner = this };
+            var dialog = new PromptDialog(title, label, defaultValue, confirmText) { Owner = this };
             return dialog.ShowDialog() == true ? dialog.ResponseText : null;
         }
 
