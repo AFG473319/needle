@@ -219,7 +219,7 @@
                        HorizontalAlignment="Right" Margin="0,0,6,0" />
 
             <Button x:Name="Heart" Grid.Column="5" Style="{StaticResource IconButton}" Width="30" Height="30" Padding="0" Visibility="Hidden"
-                    Tag="{StaticResource I.Heart}" Foreground="{StaticResource TextTertiary}" ToolTip="Favorite"
+                    Tag="{StaticResource I.Heart}" Foreground="{StaticResource TextTertiary}" ToolTip="Add to Favorites (F)" AutomationProperties.Name="Add to Favorites"
                     Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=ListView}}"
                     CommandParameter="{Binding}" />
         </Grid>
@@ -242,6 +242,8 @@
                 <Setter TargetName="Heart" Property="Visibility" Value="Visible" />
                 <Setter TargetName="Heart" Property="Foreground" Value="{StaticResource Accent}" />
                 <Setter TargetName="Heart" Property="c:IconState.Filled" Value="True" />
+                <Setter TargetName="Heart" Property="ToolTip" Value="Remove from Favorites (F)" />
+                <Setter TargetName="Heart" Property="AutomationProperties.Name" Value="Remove from Favorites" />
             </DataTrigger>
             <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
                 <Setter TargetName="Heart" Property="Visibility" Value="Visible" />

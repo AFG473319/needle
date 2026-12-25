@@ -33,8 +33,8 @@
 
         <Style x:Key="DetailPanelButton" TargetType="{x:Type Button}" BasedOn="{StaticResource IconButton}">
             <Setter Property="Tag" Value="{StaticResource I.PanelRight}" />
-            <Setter Property="ToolTip" Value="Now playing panel" />
-            <Setter Property="AutomationProperties.Name" Value="Now playing panel" />
+            <Setter Property="ToolTip" Value="Lyrics &amp; queue panel" />
+            <Setter Property="AutomationProperties.Name" Value="Lyrics and queue panel" />
             <Setter Property="Width" Value="32" />
             <Setter Property="Height" Value="32" />
             <Setter Property="Padding" Value="0" />
@@ -97,22 +97,28 @@
                             </Grid>
                         </Border>
                     </Button>
-                    <StackPanel Margin="12,0,4,0" VerticalAlignment="Center" Width="172">
-                        <TextBlock Text="{Binding CurrentTitle}" FontSize="13.5" TextTrimming="CharacterEllipsis" />
+                    <StackPanel Margin="12,0,4,0" VerticalAlignment="Center" MaxWidth="280">
+                        <Button Content="{Binding CurrentTitle}" Style="{StaticResource LinkButton}" Foreground="{StaticResource TextPrimary}" FontSize="13.5"
+                                HorizontalAlignment="Left" ToolTip="{Binding CurrentTitle}" AutomationProperties.Name="Open Now Playing"
+                                Command="{Binding ToggleNowPlayingCommand}" />
                         <Button Content="{Binding CurrentArtist}" Style="{StaticResource LinkButton}" FontSize="12" Margin="0,2,0,0" HorizontalAlignment="Left"
-                                AutomationProperties.Name="Open artist" Command="{Binding OpenArtistNamedCommand}" CommandParameter="{Binding CurrentArtist}"
+                                ToolTip="{Binding CurrentArtist}" AutomationProperties.Name="Open artist" Command="{Binding OpenArtistNamedCommand}" CommandParameter="{Binding CurrentArtist}"
                                 Visibility="{Binding HasCurrentTrack, Converter={StaticResource BoolToVis}}" />
                     </StackPanel>
-                    <Button Width="30" Height="30" Padding="0" ToolTip="Favorite" AutomationProperties.Name="Favorite" Command="{Binding ToggleCurrentFavoriteCommand}" VerticalAlignment="Center"
+                    <Button Width="30" Height="30" Padding="0" Command="{Binding ToggleCurrentFavoriteCommand}" VerticalAlignment="Center"
                             Visibility="{Binding HasCurrentTrack, Converter={StaticResource BoolToVis}}">
                         <Button.Style>
                             <Style TargetType="{x:Type Button}" BasedOn="{StaticResource IconButton}">
                                 <Setter Property="Tag" Value="{StaticResource I.Heart}" />
                                 <Setter Property="Foreground" Value="{StaticResource TextTertiary}" />
+                                <Setter Property="ToolTip" Value="Add to Favorites (F)" />
+                                <Setter Property="AutomationProperties.Name" Value="Add to Favorites" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding CurrentTrack.IsFavorite}" Value="True">
                                         <Setter Property="Foreground" Value="{StaticResource Accent}" />
                                         <Setter Property="c:IconState.Filled" Value="True" />
+                                        <Setter Property="ToolTip" Value="Remove from Favorites (F)" />
+                                        <Setter Property="AutomationProperties.Name" Value="Remove from Favorites" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -124,9 +130,9 @@
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" MinWidth="300" MaxWidth="600" Margin="12,0">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                         <Button Style="{StaticResource ShuffleButton}" Command="{Binding ToggleShuffleCommand}" Width="32" Height="32" Padding="0" VerticalAlignment="Center" />
-                        <Button Style="{StaticResource TransportButton}" Tag="{StaticResource I.Prev}" Command="{Binding PreviousCommand}" ToolTip="Previous" AutomationProperties.Name="Previous" Margin="10,0,0,0" />
+                        <Button Style="{StaticResource TransportButton}" Tag="{StaticResource I.Prev}" Command="{Binding PreviousCommand}" ToolTip="Previous (Ctrl+←)" AutomationProperties.Name="Previous" Margin="10,0,0,0" />
                         <Button Style="{StaticResource PlayPauseButton}" Command="{Binding PlayPauseCommand}" Margin="8,0,0,0" />
-                        <Button Style="{StaticResource TransportButton}" Tag="{StaticResource I.Next}" Command="{Binding NextCommand}" ToolTip="Next" AutomationProperties.Name="Next" Margin="8,0,0,0" />
+                        <Button Style="{StaticResource TransportButton}" Tag="{StaticResource I.Next}" Command="{Binding NextCommand}" ToolTip="Next (Ctrl+→)" AutomationProperties.Name="Next" Margin="8,0,0,0" />
                         <Button Style="{StaticResource RepeatButton}" Command="{Binding CycleRepeatCommand}" Width="32" Height="32" Padding="0" VerticalAlignment="Center" Margin="10,0,0,0" />
                     </StackPanel>
                     <Grid Margin="0,4,0,0">
@@ -146,9 +152,6 @@
                 <!-- Queue, sleep timer, volume, now playing -->
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Style="{StaticResource DetailPanelButton}" Command="{Binding ToggleDetailPanelCommand}" Margin="0,0,2,0" VerticalAlignment="Center" />
-
-                    <Button x:Name="QueueButton" Style="{StaticResource IconButton}" Tag="{StaticResource I.Queue}" ToolTip="Up next" AutomationProperties.Name="Up next" Margin="0,0,2,0"
-                            PreviewMouseLeftButtonDown="QueueButton_PreviewMouseLeftButtonDown" Click="QueueButton_Click" />
 
                     <Button x:Name="SleepButton" Click="SleepButton_Click" PreviewMouseLeftButtonDown="SleepButton_PreviewMouseLeftButtonDown" AutomationProperties.Name="Sleep timer">
                         <Button.Style>
@@ -207,12 +210,13 @@
                     </Button>
 
                     <Button Style="{StaticResource VolumeButton}" Command="{Binding ToggleMuteCommand}" Margin="2,0,0,0" />
-                    <c:MediaSlider Width="88" Height="24" Minimum="0" Maximum="1" SmallChange="0.05" LargeChange="0.1" Value="{Binding Volume, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <c:MediaSlider Width="88" Height="24" Minimum="0" Maximum="1" SmallChange="0.05" LargeChange="0.1" Value="{Binding Volume, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,6,0"
+                                  ToolTip="Volume" AutomationProperties.Name="Volume" />
                     <Button Command="{Binding ToggleNowPlayingCommand}">
                         <Button.Style>
                             <Style TargetType="{x:Type Button}" BasedOn="{StaticResource IconButton}">
                                 <Setter Property="Tag" Value="{StaticResource I.Expand}" />
-                                <Setter Property="ToolTip" Value="Now Playing" />
+                                <Setter Property="ToolTip" Value="Now Playing (full screen)" />
                                 <Setter Property="AutomationProperties.Name" Value="Open Now Playing" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding ShowNowPlaying}" Value="True">
@@ -227,39 +231,6 @@
                 </StackPanel>
             </Grid>
         </Border>
-
-        <!-- Up next -->
-        <Popup x:Name="QueuePopup" Placement="Custom" PlacementTarget="{Binding ElementName=PlayerBar}" IsOpen="{Binding IsQueueOpen, Mode=TwoWay}"
-               StaysOpen="False" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
-            <Border Width="364" Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" CornerRadius="12"
-                    Padding="14,12,10,10" Style="{StaticResource DialogHost}">
-                <Border.Effect>
-                    <DropShadowEffect BlurRadius="28" ShadowDepth="8" Opacity="0.55" RenderingBias="Performance" />
-                </Border.Effect>
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <Grid Margin="6,2,8,8">
-                        <TextBlock Text="Up Next" FontSize="15" VerticalAlignment="Center" />
-                        <Button Content="Clear" Style="{StaticResource GhostButton}" HorizontalAlignment="Right" Padding="10,5" MinHeight="0"
-                                Command="{Binding ClearQueueCommand}" Visibility="{Binding HasQueueItems, Converter={StaticResource BoolToVis}}" />
-                    </Grid>
-                    <ListView x:Name="QueueList" Grid.Row="1" ItemsSource="{Binding QueueTracks}" ItemTemplate="{StaticResource QueueRowTemplate}"
-                              Height="336" SelectionMode="Single" BorderThickness="0" Background="Transparent" VirtualizingPanel.ScrollUnit="Pixel"
-                              PreviewMouseLeftButtonDown="QueueList_PreviewMouseLeftButtonDown"
-                               MouseDoubleClick="QueueList_MouseDoubleClick" ContextMenuOpening="QueueList_ContextMenuOpening"
-                              Visibility="{Binding HasQueueItems, Converter={StaticResource BoolToVis}}" />
-                    <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,20,0,20"
-                                Visibility="{Binding HasQueueItems, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
-                        <c:Icon Data="{StaticResource I.Queue}" Width="32" Height="32" StrokeThickness="1.4" Foreground="{StaticResource TextTertiary}" HorizontalAlignment="Center" />
-                        <TextBlock Text="Up next is empty" FontFamily="{StaticResource DisplayFont}" FontSize="18" TextAlignment="Center" Margin="0,12,0,0" />
-                        <TextBlock Text="Right-click any track and choose Play next or Add to queue." Style="{StaticResource EmptyHint}" Margin="0,6,0,0" />
-                    </StackPanel>
-                </Grid>
-            </Border>
-        </Popup>
     </Grid>
 
 </UserControl>

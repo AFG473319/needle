@@ -67,6 +67,7 @@ namespace Needle.ViewModels
             OnPropertyChanged(nameof(CurrentArtist));
             OnPropertyChanged(nameof(CurrentAlbum));
             FetchLyricsCommand?.RaiseCanExecuteChanged();
+            ReloadLyricsCommand?.RaiseCanExecuteChanged();
             PlaybackVisualStateChanged?.Invoke(this, EventArgs.Empty);
         }
 
@@ -122,6 +123,7 @@ namespace Needle.ViewModels
         public RelayCommand ToggleDetailPanelCommand { get; }
         public RelayCommand<LyricLine?> SeekToLyricCommand { get; }
         public RelayCommand FetchLyricsCommand { get; }
+        public RelayCommand ReloadLyricsCommand { get; }
         public RelayCommand CacheLyricsCommand { get; }
         public RelayCommand AnalyzeLoudnessCommand { get; }
         public RelayCommand SearchDownloadsCommand { get; }
@@ -245,6 +247,8 @@ namespace Needle.ViewModels
             });
             FetchLyricsCommand = new RelayCommand(() => _ = FetchLyricsOnlineAsync(),
                 () => CurrentTrack != null && !HasLyrics && !IsFetchingLyrics);
+            ReloadLyricsCommand = new RelayCommand(() => _ = FetchLyricsOnlineAsync(),
+                () => CurrentTrack != null && !IsFetchingLyrics);
             CacheLyricsCommand = new RelayCommand(() => _ = CacheMissingLyricsAsync(), () => _lyricsCacheWindow == null);
             AnalyzeLoudnessCommand = new RelayCommand(() => _ = AnalyzeLoudnessAsync(), () => !IsAnalyzingLoudness);
             SearchDownloadsCommand = new RelayCommand(() => _ = SearchDownloadsAsync(), CanSearchDownloads);

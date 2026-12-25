@@ -8,69 +8,89 @@
     <Grid>
         <Border x:Name="NowPlayingBackdrop" Background="{StaticResource BgBase}" />
         <Grid Margin="24,14,48,30">
-            <Button Style="{StaticResource IconButton}" Tag="{StaticResource I.ChevronDown}" ToolTip="Back (Esc)" AutomationProperties.Name="Close Now Playing" Command="{Binding ToggleNowPlayingCommand}"
+            <Button Style="{StaticResource SecondaryButton}" Tag="{StaticResource I.ChevronDown}" Content="Back" Padding="10,6" MinHeight="32"
+                    ToolTip="Back (Esc)" AutomationProperties.Name="Close Now Playing" Command="{Binding ToggleNowPlayingCommand}"
                     HorizontalAlignment="Left" VerticalAlignment="Top" />
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <Grid MinHeight="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}"
                       VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="1000" Margin="40,40,40,0">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" MinWidth="320" />
-                </Grid.ColumnDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="0.42*" />
+                        <ColumnDefinition Width="0.58*" MinWidth="320" />
+                    </Grid.ColumnDefinitions>
 
-                <Border Width="380" Height="380" VerticalAlignment="Center">
-                    <Border.Effect>
-                        <DropShadowEffect BlurRadius="48" ShadowDepth="14" Opacity="0.6" RenderingBias="Performance" />
-                    </Border.Effect>
-                    <Border Style="{StaticResource CoverTile}" CornerRadius="10">
-                        <Grid>
-                            <c:Icon Data="{StaticResource I.Note}" Width="110" Height="110" StrokeThickness="1" Foreground="{StaticResource TextTertiary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            <Image Source="{Binding CurrentArtwork}" />
+                    <!-- Artwork scales with the viewport, up to 460 px, while staying square -->
+                    <Viewbox Grid.Column="0" Stretch="Uniform" StretchDirection="Both" MaxWidth="460" MaxHeight="460"
+                             HorizontalAlignment="Stretch" VerticalAlignment="Center">
+                        <Border Width="380" Height="380" VerticalAlignment="Center">
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="48" ShadowDepth="14" Opacity="0.6" RenderingBias="Performance" />
+                            </Border.Effect>
+                            <Border Style="{StaticResource CoverTile}" CornerRadius="10">
+                                <Grid>
+                                    <c:Icon Data="{StaticResource I.Note}" Width="110" Height="110" StrokeThickness="1" Foreground="{StaticResource TextTertiary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <Image Source="{Binding CurrentArtwork}" />
+                                </Grid>
+                            </Border>
+                        </Border>
+                    </Viewbox>
+
+                    <StackPanel Grid.Column="1" Margin="48,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="NOW PLAYING" Style="{StaticResource Eyebrow}" />
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding CurrentTitle}" FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="36" TextWrapping="Wrap" MaxHeight="190" Margin="0,0,12,0" />
+                            <Button Grid.Column="1" Width="36" Height="36" Padding="0" VerticalAlignment="Top" Margin="0,8,0,0"
+                                    Command="{Binding ToggleCurrentFavoriteCommand}" Visibility="{Binding HasCurrentTrack, Converter={StaticResource BoolToVis}}">
+                                <Button.Style>
+                                    <Style TargetType="{x:Type Button}" BasedOn="{StaticResource IconButton}">
+                                        <Setter Property="Tag" Value="{StaticResource I.Heart}" />
+                                        <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+                                        <Setter Property="ToolTip" Value="Add to Favorites (F)" />
+                                        <Setter Property="AutomationProperties.Name" Value="Add to Favorites" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding CurrentTrack.IsFavorite}" Value="True">
+                                                <Setter Property="Foreground" Value="{StaticResource Accent}" />
+                                                <Setter Property="c:IconState.Filled" Value="True" />
+                                                <Setter Property="ToolTip" Value="Remove from Favorites (F)" />
+                                                <Setter Property="AutomationProperties.Name" Value="Remove from Favorites" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
                         </Grid>
-                    </Border>
-                </Border>
+                        <Button Content="{Binding CurrentArtist}" Style="{StaticResource LinkButton}" FontSize="17" Margin="0,6,0,0" HorizontalAlignment="Left" MaxWidth="480"
+                                AutomationProperties.Name="Open artist" Command="{Binding OpenArtistNamedCommand}" CommandParameter="{Binding CurrentArtist}"
+                                Visibility="{Binding HasCurrentTrack, Converter={StaticResource BoolToVis}}" />
+                        <Button Content="{Binding CurrentAlbum}" FontSize="13" Style="{StaticResource LinkButton}" Foreground="{StaticResource TextTertiary}" HorizontalAlignment="Left" Margin="0,10,0,0" MaxWidth="420"
+                                AutomationProperties.Name="Open album" Command="{Binding OpenAlbumNamedCommand}" CommandParameter="{Binding CurrentTrack}"
+                                Visibility="{Binding HasCurrentTrack, Converter={StaticResource BoolToVis}}" />
 
-                <StackPanel Grid.Column="1" Margin="48,0,0,0" VerticalAlignment="Center">
-                    <TextBlock Text="NOW PLAYING" Style="{StaticResource Eyebrow}" />
-                    <TextBlock Text="{Binding CurrentTitle}" FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="36" TextWrapping="Wrap" MaxHeight="190" Margin="0,8,0,0" />
-                    <Button Content="{Binding CurrentArtist}" Style="{StaticResource LinkButton}" FontSize="17" Margin="0,6,0,0" HorizontalAlignment="Left" MaxWidth="480"
-                    AutomationProperties.Name="Open artist" Command="{Binding OpenArtistNamedCommand}" CommandParameter="{Binding CurrentArtist}"
-                    Visibility="{Binding HasCurrentTrack, Converter={StaticResource BoolToVis}}" />
-                    <StackPanel Orientation="Horizontal" Margin="0,16,0,0" Visibility="{Binding HasCurrentTrack, Converter={StaticResource BoolToVis}}">
-                        <Button Width="36" Height="36" Padding="0" ToolTip="Favorite" Command="{Binding ToggleCurrentFavoriteCommand}">
-                            <Button.Style>
-                                <Style TargetType="{x:Type Button}" BasedOn="{StaticResource IconButton}">
-                                    <Setter Property="Tag" Value="{StaticResource I.Heart}" />
-                                    <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding CurrentTrack.IsFavorite}" Value="True">
-                                            <Setter Property="Foreground" Value="{StaticResource Accent}" />
-                                            <Setter Property="c:IconState.Filled" Value="True" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-                        <Button Content="{Binding CurrentAlbum}" FontSize="13" Style="{StaticResource LinkButton}" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" Margin="8,0,0,0" MaxWidth="420"
-                                    AutomationProperties.Name="Open album" Command="{Binding OpenAlbumNamedCommand}" CommandParameter="{Binding CurrentTrack}" />
-                    </StackPanel>
+                        <ScrollViewer x:Name="LyricsScroller" Margin="-8,22,0,0" MinHeight="180" MaxHeight="520"
+                                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                      Visibility="{Binding HasLyrics, Converter={StaticResource BoolToVis}}">
+                            <ScrollViewer.OpacityMask>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                    <GradientStop Color="#FFFFFFFF" Offset="0" />
+                                    <GradientStop Color="#FFFFFFFF" Offset="0.92" />
+                                    <GradientStop Color="#00000000" Offset="1" />
+                                </LinearGradientBrush>
+                            </ScrollViewer.OpacityMask>
+                            <ItemsControl x:Name="LyricsList" ItemsSource="{Binding Lyrics}" ItemTemplate="{StaticResource LyricLineTemplate}" Margin="8,14,8,14" />
+                        </ScrollViewer>
+                        <Button Content="{Binding ReplaceLyricsText}" Command="{Binding ReloadLyricsCommand}" Style="{StaticResource LinkButton}" FontSize="12.5"
+                                HorizontalAlignment="Left" Margin="0,12,0,0" ToolTip="Search LRCLIB again and replace the saved lyrics for this track"
+                                Visibility="{Binding HasLyrics, Converter={StaticResource BoolToVis}}" />
 
-                    <ScrollViewer x:Name="LyricsScroller" Margin="-8,22,0,0" MaxHeight="250" VerticalScrollBarVisibility="Hidden"
-                                  Visibility="{Binding HasLyrics, Converter={StaticResource BoolToVis}}">
-                        <ScrollViewer.OpacityMask>
-                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                <GradientStop Color="#FFFFFFFF" Offset="0" />
-                                <GradientStop Color="#FFFFFFFF" Offset="0.86" />
-                                <GradientStop Color="#00000000" Offset="1" />
-                            </LinearGradientBrush>
-                        </ScrollViewer.OpacityMask>
-                        <ItemsControl x:Name="LyricsList" ItemsSource="{Binding Lyrics}" ItemTemplate="{StaticResource LyricLineTemplate}" Margin="8,14,8,14" />
-                    </ScrollViewer>
-                    <StackPanel Margin="0,22,0,0" Visibility="{Binding HasLyrics, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
-                        <TextBlock Text="No lyrics for this track. Needle reads .lrc files saved next to the audio, or you can look online — found lyrics are saved on this computer." Style="{StaticResource Caption}" FontSize="13" TextWrapping="Wrap" MaxWidth="420" />
-                        <Button Content="{Binding FetchLyricsText}" Command="{Binding FetchLyricsCommand}" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,12,0,0" />
+                        <StackPanel Margin="0,22,0,0" Visibility="{Binding HasLyrics, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                            <TextBlock Text="No lyrics for this track. Needle reads .lrc files saved next to the audio, or you can look online — found lyrics are saved on this computer." Style="{StaticResource Caption}" FontSize="13" TextWrapping="Wrap" MaxWidth="420" />
+                            <Button Content="{Binding FetchLyricsText}" Command="{Binding FetchLyricsCommand}" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,12,0,0" />
+                        </StackPanel>
                     </StackPanel>
-                </StackPanel>
                 </Grid>
             </ScrollViewer>
         </Grid>
