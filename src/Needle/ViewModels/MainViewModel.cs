@@ -120,6 +120,7 @@ namespace Needle.ViewModels
         public RelayCommand<Track?> PlayQueueTrackCommand { get; }
         public RelayCommand ExitAppCommand { get; }
         public RelayCommand GoBackCommand { get; }
+        public RelayCommand GoForwardCommand { get; }
         public RelayCommand ToggleQueueCommand { get; }
         public RelayCommand ToggleDetailPanelCommand { get; }
         public RelayCommand<LyricLine?> SeekToLyricCommand { get; }
@@ -199,6 +200,7 @@ namespace Needle.ViewModels
                 SelectedAlbum = g;
                 CurrentPage = NavPage.Albums;
                 RefreshDisplayedTracks();
+                PushHistory();
             });
             PlayAlbumCommand = new RelayCommand<AlbumGroup?>(g => { if (g != null) PlayList(g.Tracks, 0, shuffle: false); });
             OpenArtistCommand = new RelayCommand<ArtistGroup?>(g =>
@@ -207,6 +209,7 @@ namespace Needle.ViewModels
                 SelectedArtist = g;
                 CurrentPage = NavPage.Artists;
                 RefreshDisplayedTracks();
+                PushHistory();
             });
             OpenFolderCommand = new RelayCommand<FolderGroup?>(g =>
             {
@@ -214,6 +217,7 @@ namespace Needle.ViewModels
                 SelectedFolder = g;
                 CurrentPage = NavPage.Folders;
                 RefreshDisplayedTracks();
+                PushHistory();
             });
             ClearGroupSelectionCommand = new RelayCommand(GoBackFromGroup);
             CreatePlaylistCommand = new RelayCommand(CreatePlaylist);
@@ -236,6 +240,7 @@ namespace Needle.ViewModels
             PlayQueueTrackCommand = new RelayCommand<Track?>(PlayFromQueue);
             ExitAppCommand = new RelayCommand(() => RequestPromptExit?.Invoke(this, EventArgs.Empty));
             GoBackCommand = new RelayCommand(GoBack);
+            GoForwardCommand = new RelayCommand(GoForward);
             ToggleQueueCommand = new RelayCommand(() => IsQueueOpen = !IsQueueOpen);
             ToggleDetailPanelCommand = new RelayCommand(() => IsDetailPanelOpen = !IsDetailPanelOpen);
             SeekToLyricCommand = new RelayCommand<LyricLine?>(line =>
@@ -269,6 +274,7 @@ namespace Needle.ViewModels
                 SelectedPlaylist = p;
                 CurrentPage = NavPage.Playlists;
                 RefreshSelectedPlaylistTracks();
+                PushHistory();
             });
             OpenArtistNamedCommand = new RelayCommand<string?>(name =>
             {
@@ -333,6 +339,7 @@ namespace Needle.ViewModels
             _uiTimer.Start();
 
             InitializeLibraryFromCache();
+            PushHistory();
         }
         public string StatusMessage
         {

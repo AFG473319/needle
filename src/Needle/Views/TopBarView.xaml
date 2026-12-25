@@ -41,9 +41,12 @@
 
         <!-- Top bar: back on the left, search and sort on the right -->
         <Grid DockPanel.Dock="Top" Height="58" Margin="18,0,24,0">
-            <Button Style="{StaticResource IconButton}" Tag="{StaticResource I.Back}" Command="{Binding GoBackCommand}" ToolTip="Back" AutomationProperties.Name="Back"
-                    HorizontalAlignment="Left" VerticalAlignment="Center"
-                    Visibility="{Binding CanGoBack, Converter={StaticResource BoolToVis}}" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
+                <Button Style="{StaticResource IconButton}" Tag="{StaticResource I.Back}" Command="{Binding GoBackCommand}" ToolTip="Back" AutomationProperties.Name="Back"
+                        IsEnabled="{Binding CanGoBack}" />
+                <Button Style="{StaticResource IconButton}" Tag="{StaticResource I.Forward}" Command="{Binding GoForwardCommand}" ToolTip="Forward" AutomationProperties.Name="Forward"
+                        IsEnabled="{Binding CanGoForward}" Margin="2,0,0,0" />
+            </StackPanel>
 
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
                         Visibility="{Binding ShowSearchTools, Converter={StaticResource BoolToVis}}">

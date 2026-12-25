@@ -248,7 +248,8 @@ namespace Needle.ViewModels
         /// <summary>The artist named on an album page, shown as a link to the artist.</summary>
         public string PageArtist => IsAlbumPage ? SelectedAlbum?.Artist ?? string.Empty : string.Empty;
 
-        public bool CanGoBack => IsSearching || IsAlbumPage || IsArtistPage || IsFolderPage || IsPlaylistPage;
+        public bool CanGoBack => IsSearching || _historyIndex > 0;
+        public bool CanGoForward => !IsSearching && _historyIndex >= 0 && _historyIndex < _navHistory.Count - 1;
         public bool ShowSortControls => IsSearching || IsLibraryPage || IsFavoritesPage;
 
         public bool IsAlbumPage { get; private set; }
@@ -281,7 +282,7 @@ namespace Needle.ViewModels
         private static readonly string[] PageStateProperties =
         {
             nameof(PageTitle), nameof(PageEyebrow), nameof(PageSubtitle), nameof(PageTile), nameof(PageArtwork),
-            nameof(PageArtist), nameof(Greeting), nameof(CanGoBack), nameof(IsSearching), nameof(ShowSortControls),
+            nameof(PageArtist), nameof(Greeting), nameof(CanGoBack), nameof(CanGoForward), nameof(IsSearching), nameof(ShowSortControls),
             nameof(IsAlbumPage), nameof(IsArtistPage), nameof(IsFolderPage), nameof(IsPlaylistPage),
             nameof(IsFavoritesPage), nameof(IsLibraryPage),
             nameof(ShowListPage), nameof(ShowAlbumsGrid), nameof(ShowArtistsGrid), nameof(ShowFoldersGrid),
@@ -327,6 +328,7 @@ namespace Needle.ViewModels
             // explicitly to clear any stale group selection or search results.
             RefreshDisplayedTracks();
             OnPropertyChanged(nameof(SearchQuery));
+            PushHistory();
         }
 
         private void RefreshDisplayedTracks()
@@ -427,6 +429,50 @@ namespace Needle.ViewModels
                 OnPropertyChanged(name);
         }
 
+        // Browser-style navigation history for pages and sub-pages.
+        private sealed record NavEntry(NavPage Page, AlbumGroup? Album, ArtistGroup? Artist, FolderGroup? Folder, Playlist? Playlist);
+        private readonly List<NavEntry> _navHistory = new();
+        private int _historyIndex = -1;
+        private bool _navigatingHistory;
+
+        private NavEntry CurrentEntry() => new(CurrentPage, SelectedAlbum, SelectedArtist, SelectedFolder, SelectedPlaylist);
+
+        private static bool SameEntry(NavEntry a, NavEntry b)
+        {
+            if (a.Page != b.Page) return false;
+            return a.Page switch
+            {
+                NavPage.Albums => string.Equals(a.Album?.Album, b.Album?.Album, StringComparison.OrdinalIgnoreCase)
+                                  && string.Equals(a.Album?.Artist, b.Album?.Artist, StringComparison.OrdinalIgnoreCase),
+                NavPage.Artists => string.Equals(a.Artist?.Artist, b.Artist?.Artist, StringComparison.OrdinalIgnoreCase),
+                NavPage.Folders => string.Equals(a.Folder?.FolderPath, b.Folder?.FolderPath, StringComparison.OrdinalIgnoreCase),
+                NavPage.Playlists => a.Playlist?.Id == b.Playlist?.Id,
+                _ => true
+            };
+        }
+
+        private void PushHistory()
+        {
+            if (_navigatingHistory || CurrentPage == NavPage.NowPlaying)
+                return;
+
+            var entry = CurrentEntry();
+            if (_historyIndex >= 0 && _historyIndex < _navHistory.Count && SameEntry(_navHistory[_historyIndex], entry))
+                return;
+
+            if (_historyIndex < _navHistory.Count - 1)
+                _navHistory.RemoveRange(_historyIndex + 1, _navHistory.Count - _historyIndex - 1);
+            _navHistory.Add(entry);
+            _historyIndex = _navHistory.Count - 1;
+            NotifyHistory();
+        }
+
+        private void NotifyHistory()
+        {
+            OnPropertyChanged(nameof(CanGoBack));
+            OnPropertyChanged(nameof(CanGoForward));
+        }
+
         private void GoBack()
         {
             if (IsSearching)
@@ -435,7 +481,56 @@ namespace Needle.ViewModels
                 return;
             }
 
+            if (_historyIndex > 0)
+            {
+                _historyIndex--;
+                RestoreHistoryEntry(_navHistory[_historyIndex]);
+                return;
+            }
+
             GoBackFromGroup();
+        }
+
+        private void GoForward()
+        {
+            if (IsSearching || _historyIndex < 0 || _historyIndex >= _navHistory.Count - 1)
+                return;
+            _historyIndex++;
+            RestoreHistoryEntry(_navHistory[_historyIndex]);
+        }
+
+        private void RestoreHistoryEntry(NavEntry entry)
+        {
+            _navigatingHistory = true;
+            try
+            {
+                if (_searchQuery.Length > 0)
+                {
+                    _searchQuery = string.Empty;
+                    OnPropertyChanged(nameof(SearchQuery));
+                    OnPropertyChanged(nameof(IsSearching));
+                }
+
+                // Resolve saved groups against the live collections after a rescan.
+                SelectedAlbum = entry.Album == null ? null
+                    : Albums.FirstOrDefault(a => string.Equals(a.Album, entry.Album.Album, StringComparison.OrdinalIgnoreCase)
+                                                 && string.Equals(a.Artist, entry.Album.Artist, StringComparison.OrdinalIgnoreCase)) ?? entry.Album;
+                SelectedArtist = entry.Artist == null ? null
+                    : Artists.FirstOrDefault(a => string.Equals(a.Artist, entry.Artist.Artist, StringComparison.OrdinalIgnoreCase)) ?? entry.Artist;
+                SelectedFolder = entry.Folder == null ? null
+                    : Folders.FirstOrDefault(f => string.Equals(f.FolderPath, entry.Folder.FolderPath, StringComparison.OrdinalIgnoreCase)) ?? entry.Folder;
+                SelectedPlaylist = entry.Playlist == null ? null
+                    : Playlists.FirstOrDefault(p => p.Id == entry.Playlist.Id) ?? entry.Playlist;
+                CurrentPage = entry.Page;
+                if (entry.Page == NavPage.Download)
+                    RefreshYtDlpStatus();
+                RefreshDisplayedTracks();
+            }
+            finally
+            {
+                _navigatingHistory = false;
+            }
+            NotifyHistory();
         }
 
         private void GoBackFromGroup()
@@ -445,6 +540,7 @@ namespace Needle.ViewModels
             SelectedFolder = null;
             SelectedPlaylist = null;
             RefreshDisplayedTracks();
+            PushHistory();
         }
 
         private void ToggleNowPlaying()
