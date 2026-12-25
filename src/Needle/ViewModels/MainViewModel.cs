@@ -135,6 +135,9 @@ namespace Needle.ViewModels
         public RelayCommand DownloadSelectedCommand { get; }
         public RelayCommand CancelDownloadCommand { get; }
         public RelayCommand ChooseDownloadFolderCommand { get; }
+        public RelayCommand OpenToolsFolderCommand { get; }
+        public RelayCommand OpenDownloadedFolderCommand { get; }
+        public RelayCommand PlayDownloadedCommand { get; }
         public RelayCommand<Playlist?> OpenPlaylistCommand { get; }
         public RelayCommand<string?> OpenArtistNamedCommand { get; }
         public RelayCommand<Track?> OpenAlbumNamedCommand { get; }
@@ -274,6 +277,9 @@ namespace Needle.ViewModels
                 try { _downloadStop?.Cancel(); } catch { }
             }, () => IsDownloadBusy);
             ChooseDownloadFolderCommand = new RelayCommand(ChooseDownloadFolder, () => !IsDownloadBusy);
+            OpenToolsFolderCommand = new RelayCommand(OpenToolsFolder);
+            OpenDownloadedFolderCommand = new RelayCommand(OpenDownloadedFolder, () => HasDownloadedFile);
+            PlayDownloadedCommand = new RelayCommand(PlayDownloaded, DownloadedTrackInLibrary);
             RefreshYtDlpStatus();
             OpenPlaylistCommand = new RelayCommand<Playlist?>(p =>
             {
