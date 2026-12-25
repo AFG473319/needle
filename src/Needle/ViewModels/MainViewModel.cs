@@ -102,7 +102,10 @@ namespace Needle.ViewModels
         public RelayCommand ShufflePlayDisplayedCommand { get; }
         public RelayCommand<AlbumGroup?> OpenAlbumCommand { get; }
         public RelayCommand<AlbumGroup?> PlayAlbumCommand { get; }
+        public RelayCommand<AlbumGroup?> ShuffleAlbumCommand { get; }
         public RelayCommand<ArtistGroup?> OpenArtistCommand { get; }
+        public RelayCommand<ArtistGroup?> PlayArtistCommand { get; }
+        public RelayCommand<ArtistGroup?> ShuffleArtistCommand { get; }
         public RelayCommand<FolderGroup?> OpenFolderCommand { get; }
         public RelayCommand ClearGroupSelectionCommand { get; }
         public RelayCommand CreatePlaylistCommand { get; }
@@ -136,6 +139,8 @@ namespace Needle.ViewModels
         public RelayCommand<string?> OpenArtistNamedCommand { get; }
         public RelayCommand<Track?> OpenAlbumNamedCommand { get; }
         public RelayCommand<ShelfItem?> OpenShelfItemCommand { get; }
+        public RelayCommand<ShelfItem?> PlayShelfItemCommand { get; }
+        public RelayCommand<ShelfItem?> ShuffleShelfItemCommand { get; }
         public RelayCommand<ArtistGroup?> ChooseArtistImageCommand { get; }
         public RelayCommand OpenWrappedStoriesCommand { get; }
         public RelayCommand<ArtistGroup?> ResetArtistImageCommand { get; }
@@ -203,6 +208,7 @@ namespace Needle.ViewModels
                 PushHistory();
             });
             PlayAlbumCommand = new RelayCommand<AlbumGroup?>(g => { if (g != null) PlayList(g.Tracks, 0, shuffle: false); });
+            ShuffleAlbumCommand = new RelayCommand<AlbumGroup?>(g => { if (g != null) PlayList(g.Tracks, 0, shuffle: true); });
             OpenArtistCommand = new RelayCommand<ArtistGroup?>(g =>
             {
                 ClearSearchForNavigation();
@@ -211,6 +217,8 @@ namespace Needle.ViewModels
                 RefreshDisplayedTracks();
                 PushHistory();
             });
+            PlayArtistCommand = new RelayCommand<ArtistGroup?>(g => { if (g != null) PlayList(g.Tracks, 0, shuffle: false); });
+            ShuffleArtistCommand = new RelayCommand<ArtistGroup?>(g => { if (g != null) PlayList(g.Tracks, 0, shuffle: true); });
             OpenFolderCommand = new RelayCommand<FolderGroup?>(g =>
             {
                 ClearSearchForNavigation();
@@ -307,6 +315,21 @@ namespace Needle.ViewModels
             OpenWrappedStoriesCommand = new RelayCommand(OpenWrappedStories, () => WrappedReport?.HasData == true);
             ChooseArtistImageCommand = new RelayCommand<ArtistGroup?>(ChooseArtistImage);
             ResetArtistImageCommand = new RelayCommand<ArtistGroup?>(ResetArtistImage);
+            PlayShelfItemCommand = new RelayCommand<ShelfItem?>(item =>
+            {
+                if (item == null) return;
+                if (item.Track != null) PlayList(new[] { item.Track }, 0, shuffle: false);
+                else if (item.Album != null) PlayList(item.Album.Tracks, 0, shuffle: false);
+            });
+            ShuffleShelfItemCommand = new RelayCommand<ShelfItem?>(item =>
+            {
+                if (item == null) return;
+                var tracks = item.Track != null
+                    ? (IReadOnlyList<Track>)new[] { item.Track }
+                    : item.Album?.Tracks;
+                if (tracks != null && tracks.Count > 0)
+                    PlayList(tracks, 0, shuffle: true);
+            });
             OpenShelfItemCommand = new RelayCommand<ShelfItem?>(item =>
             {
                 if (item == null)

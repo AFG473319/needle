@@ -6,11 +6,20 @@
              Style="{StaticResource PageHost}" Visibility="{Binding ShowFoldersGrid, Converter={StaticResource BoolToVis}}">
 
     <!-- Folders -->
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="28,4,28,32">
-            <TextBlock Text="Folders" Style="{StaticResource PageTitle}" FontSize="30" />
-            <ItemsControl Margin="-8,20,-8,0" ItemsSource="{Binding Folders}" ItemTemplate="{StaticResource FolderRowTemplate}" MaxWidth="840" HorizontalAlignment="Left" />
+    <Grid>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="28,4,28,32">
+                <TextBlock Text="Folders" Style="{StaticResource PageTitle}" FontSize="30" />
+                <ItemsControl Margin="-8,20,-8,0" ItemsSource="{Binding Folders}" ItemTemplate="{StaticResource FolderRowTemplate}" MaxWidth="840" HorizontalAlignment="Left" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,-40,0,0"
+                    Visibility="{Binding Folders.Count, Converter={StaticResource CountToVis}, ConverterParameter=invert}">
+            <c:Icon Data="{StaticResource I.Folder}" Width="40" Height="40" StrokeThickness="1.2" Foreground="{StaticResource TextTertiary}" HorizontalAlignment="Center" />
+            <TextBlock Text="No folders yet" FontFamily="{StaticResource DisplayFont}" FontSize="22" TextAlignment="Center" Margin="0,16,0,0" />
+            <TextBlock Text="Folders with music inside your music folder will show up here." Style="{StaticResource EmptyHint}" Margin="0,6,0,0" />
         </StackPanel>
-    </ScrollViewer>
+    </Grid>
 
 </UserControl>

@@ -15,7 +15,6 @@
                 <RadioButton Style="{StaticResource NavButtonStyle}" Tag="{StaticResource I.Sliders}" Content="Settings"
                              Command="{Binding NavigateCommand}" CommandParameter="Settings"
                              IsChecked="{Binding CurrentPage, Converter={StaticResource EnumEquals}, ConverterParameter=Settings, Mode=OneWay}" />
-                <TextBlock Text="{Binding HomeSummary}" FontSize="11.5" Foreground="{StaticResource TextTertiary}" Margin="13,8,0,2" TextTrimming="CharacterEllipsis" />
             </StackPanel>
 
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
