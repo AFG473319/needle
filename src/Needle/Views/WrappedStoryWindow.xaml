@@ -134,35 +134,50 @@
         </Grid.Background>
 
         <!-- Close -->
-        <Button Style="{StaticResource IconButton}" Tag="{StaticResource I.Close}" ToolTip="Close" AutomationProperties.Name="Close Wrapped stories"
+        <Button Style="{StaticResource IconButton}" Tag="{StaticResource I.Close}" ToolTip="Close (Esc)" AutomationProperties.Name="Close Wrapped stories"
                 HorizontalAlignment="Right" VerticalAlignment="Top" Margin="18" Click="Close_Click" />
 
-        <!-- Card -->
-        <Grid x:Name="CardHost" Width="520" Height="600" HorizontalAlignment="Center" VerticalAlignment="Center">
-            <Grid.Effect>
-                <DropShadowEffect BlurRadius="60" ShadowDepth="0" Opacity="0.7" RenderingBias="Performance" />
-            </Grid.Effect>
-            <Border x:Name="Card" Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" CornerRadius="18" Padding="34,30" ClipToBounds="True">
-                <Border.RenderTransform>
-                    <TranslateTransform x:Name="CardSlide" />
-                </Border.RenderTransform>
-                <ContentControl x:Name="CardContent" ClipToBounds="True" />
-            </Border>
-        </Grid>
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
-        <!-- Previous / next -->
-        <Button x:Name="PrevButton" Style="{StaticResource IconButton}" Tag="{StaticResource I.ArrowLeft}" ToolTip="Previous" AutomationProperties.Name="Previous page"
-                Width="46" Height="46" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="34,0,0,0" Click="Prev_Click" />
-        <Button x:Name="NextButton" Style="{StaticResource IconButton}" Tag="{StaticResource I.ArrowRight}" ToolTip="Next" AutomationProperties.Name="Next page"
-                Width="46" Height="46" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,34,0" Click="Next_Click" />
+            <!-- Card: shrinks to fit short or scaled displays while the export stays 520 x 600 -->
+            <Viewbox Grid.Row="0" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center" VerticalAlignment="Center"
+                     MaxWidth="520" MaxHeight="600" Margin="86,52,86,18">
+                <Grid x:Name="CardHost" Width="520" Height="600">
+                    <Grid.Effect>
+                        <DropShadowEffect BlurRadius="60" ShadowDepth="0" Opacity="0.7" RenderingBias="Performance" />
+                    </Grid.Effect>
+                    <Border x:Name="Card" Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" CornerRadius="18" Padding="34,30" ClipToBounds="True">
+                        <Border.RenderTransform>
+                            <TranslateTransform x:Name="CardSlide" />
+                        </Border.RenderTransform>
+                        <ContentControl x:Name="CardContent" ClipToBounds="True" />
+                    </Border>
+                </Grid>
+            </Viewbox>
 
-        <!-- Footer -->
-        <Grid VerticalAlignment="Bottom" Margin="0,0,0,22">
-            <StackPanel x:Name="Dots" Orientation="Horizontal" HorizontalAlignment="Center" />
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,28,0">
-                <Button Content="Save this page" Style="{StaticResource SecondaryButton}" Click="SavePage_Click" Margin="0,0,8,0" />
-                <Button Content="Save all pages" Style="{StaticResource PrimaryButton}" Click="SaveAll_Click" />
-            </StackPanel>
+            <!-- Previous / next -->
+            <Button x:Name="PrevButton" Grid.Row="0" Style="{StaticResource IconButton}" Tag="{StaticResource I.ArrowLeft}" ToolTip="Previous (←)" AutomationProperties.Name="Previous page"
+                    Width="46" Height="46" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="34,0,0,18" Click="Prev_Click" />
+            <Button x:Name="NextButton" Grid.Row="0" Style="{StaticResource IconButton}" Tag="{StaticResource I.ArrowRight}" ToolTip="Next (→)" AutomationProperties.Name="Next page"
+                    Width="46" Height="46" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,34,18" Click="Next_Click" />
+
+            <!-- Footer: page dots stay centred, actions sit in their own column so they never overlap -->
+            <Grid Grid.Row="1" Margin="24,0,24,22">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel x:Name="Dots" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button Content="Save this page" Style="{StaticResource SecondaryButton}" Click="SavePage_Click" Margin="0,0,8,0" />
+                    <Button Content="Save all pages" Style="{StaticResource PrimaryButton}" Click="SaveAll_Click" />
+                </StackPanel>
+            </Grid>
         </Grid>
     </Grid>
 </Window>

@@ -9,8 +9,8 @@
         <DockPanel>
             <!-- Header -->
             <Grid DockPanel.Dock="Top" Margin="16,14,10,6">
-                <TextBlock Text="NOW PLAYING" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" />
-                <Button Style="{StaticResource IconButton}" Tag="{StaticResource I.Close}" ToolTip="Close panel" AutomationProperties.Name="Close panel"
+                <TextBlock Text="LYRICS &amp; QUEUE" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" />
+                <Button Style="{StaticResource IconButton}" Tag="{StaticResource I.Close}" ToolTip="Close lyrics and queue panel" AutomationProperties.Name="Close lyrics and queue panel"
                         Command="{Binding ToggleDetailPanelCommand}" HorizontalAlignment="Right" Width="28" Height="28" Padding="0" />
             </Grid>
 
@@ -28,15 +28,19 @@
                             HorizontalAlignment="Left" AutomationProperties.Name="Open artist" Command="{Binding OpenArtistNamedCommand}" CommandParameter="{Binding CurrentArtist}"
                             Visibility="{Binding HasCurrentTrack, Converter={StaticResource BoolToVis}}" />
                     <StackPanel Orientation="Horizontal" Margin="2,8,0,0" Visibility="{Binding HasCurrentTrack, Converter={StaticResource BoolToVis}}">
-                        <Button Width="32" Height="32" Padding="0" ToolTip="Favorite" AutomationProperties.Name="Favorite" Command="{Binding ToggleCurrentFavoriteCommand}">
+                        <Button Width="32" Height="32" Padding="0" Command="{Binding ToggleCurrentFavoriteCommand}">
                             <Button.Style>
                                 <Style TargetType="{x:Type Button}" BasedOn="{StaticResource IconButton}">
                                     <Setter Property="Tag" Value="{StaticResource I.Heart}" />
                                     <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+                                    <Setter Property="ToolTip" Value="Add to Favorites (F)" />
+                                    <Setter Property="AutomationProperties.Name" Value="Add to Favorites" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding CurrentTrack.IsFavorite}" Value="True">
                                             <Setter Property="Foreground" Value="{StaticResource Accent}" />
                                             <Setter Property="c:IconState.Filled" Value="True" />
+                                            <Setter Property="ToolTip" Value="Remove from Favorites (F)" />
+                                            <Setter Property="AutomationProperties.Name" Value="Remove from Favorites" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -84,7 +88,7 @@
                                     Command="{Binding ClearQueueCommand}" Visibility="{Binding HasQueueItems, Converter={StaticResource BoolToVis}}" />
                         </Grid>
                         <ListView x:Name="PanelQueueList" Grid.Row="1" ItemsSource="{Binding QueueTracks}" ItemTemplate="{StaticResource QueueRowTemplate}"
-                                  Height="184" SelectionMode="Single" BorderThickness="0" Background="Transparent" VirtualizingPanel.ScrollUnit="Pixel"
+                                  MaxHeight="320" SelectionMode="Single" BorderThickness="0" Background="Transparent" VirtualizingPanel.ScrollUnit="Pixel"
                                   PreviewMouseLeftButtonDown="PanelQueueList_PreviewMouseLeftButtonDown"
                                    MouseDoubleClick="PanelQueueList_MouseDoubleClick" ContextMenuOpening="PanelQueueList_ContextMenuOpening"
                                   Visibility="{Binding HasQueueItems, Converter={StaticResource BoolToVis}}" />

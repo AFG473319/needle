@@ -3,12 +3,10 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:c="clr-namespace:Needle.Controls"
         xmlns:m="clr-namespace:Needle.Models"
-        Title="Needle"
+        Title="Find album info online"
         Width="700"
         Height="590"
-        Style="{StaticResource AppWindow}"
-        Background="{StaticResource BgSurface}"
-        WindowStyle="None"
+        Style="{StaticResource AppDialog}"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         PreviewKeyDown="Window_PreviewKeyDown">
@@ -63,24 +61,7 @@
         </Style>
     </Window.Resources>
 
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="34" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-
-        <!-- Custom title bar: a borderless modeless window keeps one look, active or not -->
-        <Border Background="{StaticResource BgBase}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="0,0,0,1"
-                MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
-            <Grid>
-                <TextBlock Text="Needle" Style="{StaticResource Caption}" FontSize="12" VerticalAlignment="Center" Margin="14,0,0,0" />
-                <Button Style="{StaticResource IconButton}" Tag="{StaticResource I.Close}" Width="30" Height="30" Padding="7"
-                        HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0"
-                        ToolTip="Close" AutomationProperties.Name="Close" Click="Cancel_Click" />
-            </Grid>
-        </Border>
-
-    <Grid Grid.Row="1" Style="{StaticResource DialogHost}">
+    <Grid Style="{StaticResource DialogHost}">
         <!-- Step 1: what is about to happen -->
         <Grid x:Name="IntroPanel" Margin="36,32,36,26">
             <Grid.RowDefinitions>
@@ -168,17 +149,29 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <StackPanel>
-                <TextBlock Text="Review the matches" FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="26" />
-                <TextBlock x:Name="ReviewText" Style="{StaticResource Caption}" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0" />
-            </StackPanel>
+            <Grid>
+                <StackPanel Margin="0,0,180,0">
+                    <TextBlock Text="Review the matches" FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="26" />
+                    <TextBlock x:Name="ReviewText" Style="{StaticResource Caption}" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                    <TextBlock Text="SHOW" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <ComboBox x:Name="FilterBox" Width="132" SelectedIndex="0" SelectionChanged="Filter_SelectionChanged"
+                              ToolTip="Filter the review list" AutomationProperties.Name="Filter the review list">
+                        <ComboBoxItem Content="All songs" />
+                        <ComboBoxItem Content="Matched" />
+                        <ComboBoxItem Content="Not found" />
+                    </ComboBox>
+                </StackPanel>
+            </Grid>
 
             <Border x:Name="Banner" Grid.Row="1" Visibility="Collapsed" Background="{StaticResource AccentSoft}" CornerRadius="8" Padding="13,9" Margin="0,12,0,0">
                 <TextBlock x:Name="BannerText" FontSize="13" TextWrapping="Wrap" />
             </Border>
 
             <ListBox x:Name="Rows" Grid.Row="2" Margin="0,12,0,0" SelectionMode="Single"
-                     VirtualizingPanel.ScrollUnit="Item">
+                     VirtualizingPanel.ScrollUnit="Item" MouseLeftButtonUp="Rows_MouseLeftButtonUp"
+                     AutomationProperties.Name="Album matches">
                 <ListBox.ItemContainerStyle>
                     <Style TargetType="{x:Type ListBoxItem}" BasedOn="{StaticResource {x:Type ListBoxItem}}">
                         <Setter Property="Padding" Value="10,0" />
@@ -209,19 +202,24 @@
             </ListBox>
 
             <Grid Grid.Row="3" Margin="0,14,0,0">
-                <StackPanel VerticalAlignment="Center">
-                    <TextBlock x:Name="SummaryText" Style="{StaticResource Caption}" FontSize="13" />
-                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                        <Button x:Name="TickPossibleButton" Content="Tick possible matches" Style="{StaticResource LinkButton}" FontSize="13" Click="TickPossible_Click" />
-                        <Button x:Name="FallbackButton" Content="Try iTunes &amp; YouTube Music for the rest" Style="{StaticResource LinkButton}" FontSize="13" Margin="14,0,0,0" Click="Fallback_Click" />
-                    </StackPanel>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                    <TextBlock x:Name="SummaryText" Style="{StaticResource Caption}" FontSize="13" TextWrapping="Wrap" />
+                    <WrapPanel Margin="0,4,0,0">
+                        <Button x:Name="TickPossibleButton" Content="Tick possible matches" Style="{StaticResource LinkButton}" FontSize="13" Click="TickPossible_Click" Margin="0,0,14,0" />
+                        <Button x:Name="SelectAllButton" Content="Select all" Style="{StaticResource LinkButton}" FontSize="13" Click="SelectAll_Click" Margin="0,0,14,0" />
+                        <Button x:Name="DeselectAllButton" Content="Deselect all" Style="{StaticResource LinkButton}" FontSize="13" Click="DeselectAll_Click" Margin="0,0,14,0" />
+                        <Button x:Name="FallbackButton" Content="Try iTunes &amp; YouTube Music for the rest" Style="{StaticResource LinkButton}" FontSize="13" Click="Fallback_Click" />
+                    </WrapPanel>
                 </StackPanel>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <Button Content="Cancel" Style="{StaticResource SecondaryButton}" Click="Cancel_Click" Margin="0,0,8,0" />
                     <Button x:Name="ApplyButton" Content="Apply" Style="{StaticResource PrimaryButton}" IsEnabled="False" Click="Apply_Click" />
                 </StackPanel>
             </Grid>
         </Grid>
-    </Grid>
     </Grid>
 </Window>

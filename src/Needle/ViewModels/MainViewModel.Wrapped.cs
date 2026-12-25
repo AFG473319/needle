@@ -70,7 +70,14 @@ namespace Needle.ViewModels
         public WrappedReport? WrappedReport
         {
             get => _wrappedReport;
-            private set => SetProperty(ref _wrappedReport, value);
+            private set
+            {
+                if (SetProperty(ref _wrappedReport, value))
+                {
+                    ExportWrappedPngCommand?.RaiseCanExecuteChanged();
+                    OpenWrappedStoriesCommand?.RaiseCanExecuteChanged();
+                }
+            }
         }
         private void RefreshWrappedYears()
         {

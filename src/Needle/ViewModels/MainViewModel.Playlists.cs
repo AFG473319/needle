@@ -108,7 +108,7 @@ namespace Needle.ViewModels
 
         private void CreatePlaylist()
         {
-            var name = RequestTextPrompt?.Invoke("New Playlist", "Playlist name:", "My Playlist");
+            var name = RequestTextPrompt?.Invoke("New Playlist", "Playlist name:", "My Playlist", "Create");
             if (string.IsNullOrWhiteSpace(name)) return;
 
             Playlist created;
@@ -122,7 +122,7 @@ namespace Needle.ViewModels
         private void RenamePlaylist(Playlist? playlist)
         {
             if (playlist == null) return;
-            var name = RequestTextPrompt?.Invoke("Rename Playlist", "New name:", playlist.Name);
+            var name = RequestTextPrompt?.Invoke("Rename Playlist", "New name:", playlist.Name, "Rename");
             if (string.IsNullOrWhiteSpace(name)) return;
 
             try

@@ -7,12 +7,13 @@ namespace Needle.Views
     {
         public string? ResponseText { get; private set; }
 
-        public PromptDialog(string title, string label, string defaultValue)
+        public PromptDialog(string title, string label, string defaultValue, string confirmText = "Save")
         {
             InitializeComponent();
             DarkTitleBar.Apply(this);
             Title = title;
             PromptLabel.Text = label;
+            OkButton.Content = confirmText;
             InputBox.Text = defaultValue;
             Loaded += (_, _) =>
             {

@@ -40,6 +40,7 @@ namespace Needle.ViewModels
 
         public IReadOnlyList<SortChoice> SortChoices { get; } = new[]
         {
+            new SortChoice("Default order", SortField.TrackOrder),
             new SortChoice("Title", SortField.Title),
             new SortChoice("Artist", SortField.Artist),
             new SortChoice("Album", SortField.Album),
@@ -67,9 +68,29 @@ namespace Needle.ViewModels
                 {
                     _settings.SortField = value;
                     SaveSettingsSafe();
+                    OnPropertyChanged(nameof(SelectedSortChoice));
+                    OnPropertyChanged(nameof(IsTitleSort));
+                    OnPropertyChanged(nameof(IsAlbumSort));
+                    OnPropertyChanged(nameof(IsDurationSort));
                     RefreshDisplayedTracks();
                 }
             }
+        }
+
+        public bool IsTitleSort => SortField == Models.SortField.Title;
+        public bool IsAlbumSort => SortField == Models.SortField.Album;
+        public bool IsDurationSort => SortField == Models.SortField.Duration;
+
+        /// <summary>Clicking the active column reverses it; clicking another column sorts by it ascending.</summary>
+        private void SortBy(SortField field)
+        {
+            if (SortField == field)
+            {
+                SortAscending = !SortAscending;
+                return;
+            }
+            SortField = field;
+            SortAscending = true;
         }
 
         public bool SortAscending
@@ -706,6 +727,10 @@ namespace Needle.ViewModels
 
         private IEnumerable<Track> ApplySort(IEnumerable<Track> tracks)
         {
+            // Track order means the order the library or folder was read in, with no column sort.
+            if (SortField == SortField.TrackOrder)
+                return SortAscending ? tracks : tracks.Reverse();
+
             Func<Track, object> keySelector = SortField switch
             {
                 SortField.Artist => t => t.Artist,

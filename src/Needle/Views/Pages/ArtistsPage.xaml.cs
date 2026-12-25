@@ -6,7 +6,7 @@ using Needle.ViewModels;
 
 namespace Needle.Views.Pages
 {
-    /// <summary>the artist grid.</summary>
+    /// <summary>The artist grid.</summary>
     public partial class ArtistsPage : UserControl
     {
         public ArtistsPage()
@@ -14,17 +14,16 @@ namespace Needle.Views.Pages
             InitializeComponent();
         }
 
-        // Right-clicking a tile offers the artist picture commands.
+        // Right-clicking a tile offers playback and the artist picture commands.
         private void Artists_ContextMenuOpening(object sender, ContextMenuEventArgs e)
         {
             e.Handled = true;
-            if (e.OriginalSource is not FrameworkElement source || source.DataContext is not ArtistGroup artist)
+            var artist = AppMenus.FindDataContext<ArtistGroup>(e.OriginalSource as DependencyObject);
+            if (artist == null)
                 return;
             var vm = (MainViewModel)DataContext;
-            var menu = new ContextMenu { PlacementTarget = source };
-            menu.Items.Add(AppMenus.Item("Choose image…", "I.Image", () => vm.ChooseArtistImageCommand.Execute(artist)));
-            if (artist.HasImage)
-                menu.Items.Add(AppMenus.Item("Reset image", "I.Undo", () => vm.ResetArtistImageCommand.Execute(artist)));
+            var menu = AppMenus.ArtistMenu(vm, artist);
+            menu.PlacementTarget = e.OriginalSource as UIElement ?? this;
             menu.IsOpen = true;
         }
     }

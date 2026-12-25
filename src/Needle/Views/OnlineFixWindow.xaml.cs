@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using Needle.Models;
 using Needle.Services;
@@ -30,6 +31,7 @@ namespace Needle.Views
         private bool _fallbackTried;
         private readonly string _intro;
         private string _source = "MusicBrainz";
+        private List<OnlineFixItem> _sorted = new();
 
         private int Done => _items.Count(i => i.State != OnlineFixState.Waiting);
         private int Matched => _items.Count(i => i.State == OnlineFixState.Found);
@@ -37,6 +39,7 @@ namespace Needle.Views
         public OnlineFixWindow(string intro, IReadOnlyList<OnlineFixItem> items, OnlineMetadataService service)
         {
             InitializeComponent();
+            DarkTitleBar.Apply(this);
             _items = items.ToList();
             _service = service;
             foreach (var item in _items)
@@ -61,19 +64,10 @@ namespace Needle.Views
             SourceRunYt.Tag = source == "YouTube Music" ? "active" : null;
             IntroText.Text = _intro + source switch
             {
-                "iTunes" => " Needle asks iTunes about each one by its title and singer, checked against its length and track number, then shows every match for you to review.",
-                "YouTube Music" => " Needle asks YouTube Music about each one by its title and singer, checked against its length, then shows every match for you to review.",
-                _ => " Needle asks MusicBrainz about each one by its title and singer, checked against its length, track number, album and any IDs stored in the file, then shows every match for you to review."
+                "iTunes" => " Needle asks iTunes about each one by its title and artist, checked against its length and track number, then shows every match for you to review.",
+                "YouTube Music" => " Needle asks YouTube Music about each one by its title and artist, checked against its length, then shows every match for you to review.",
+                _ => " Needle asks MusicBrainz about each one by its title and artist, checked against its length, track number, album and any IDs stored in the file, then shows every match for you to review."
             };
-        }
-
-        private void TitleBar_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
-        {
-            // DragMove throws if the button was released before this handler runs.
-            if (e.ButtonState == System.Windows.Input.MouseButtonState.Pressed && IsLoaded)
-            {
-                try { DragMove(); } catch (InvalidOperationException) { }
-            }
         }
 
         private void SourceMb_Click(object sender, RoutedEventArgs e) => SetSource("MusicBrainz");
@@ -319,17 +313,64 @@ namespace Needle.Views
             var possible = _items.Count(i => i.State == OnlineFixState.Possible);
             var missing = _items.Count(i => i.State != OnlineFixState.Found && i.State != OnlineFixState.Possible);
             var eligible = _items.Count(i => i.State is OnlineFixState.NotFound or OnlineFixState.Possible);
-            ReviewText.Text = $"Needle fills in only what is missing: the album, a missing singer, and cover art where a track has none. " +
+            ReviewText.Text = $"Needle fills in only what is missing: the album, a missing artist, and cover art where a track has none. " +
                               $"{Matched} matched, {possible} need a look, {missing} found nothing.";
             Banner.Visibility = banner.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             BannerText.Text = banner;
             TickPossibleButton.Visibility = possible > 0 ? Visibility.Visible : Visibility.Collapsed;
             FallbackButton.Visibility = !_fallbackTried && eligible > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-            Rows.ItemsSource = _items.OrderByDescending(i => i.State == OnlineFixState.Found)
-                                    .ThenByDescending(i => i.State == OnlineFixState.Possible)
-                                    .ThenBy(i => i.State == OnlineFixState.NotFound ? 0 : 1)
-                                    .ToList();
+            _sorted = _items.OrderByDescending(i => i.State == OnlineFixState.Found)
+                            .ThenByDescending(i => i.State == OnlineFixState.Possible)
+                            .ThenBy(i => i.State == OnlineFixState.NotFound ? 0 : 1)
+                            .ToList();
+            ApplyFilter();
+            UpdateApply();
+        }
+
+        /// <summary>Shows all rows, only the matches, or only the songs that found nothing.</summary>
+        private void ApplyFilter()
+        {
+            if (Rows == null || _sorted == null)
+                return;
+            IEnumerable<OnlineFixItem> view = _sorted;
+            switch (FilterBox?.SelectedIndex ?? 0)
+            {
+                case 1:
+                    view = view.Where(i => i.State is OnlineFixState.Found or OnlineFixState.Possible);
+                    break;
+                case 2:
+                    view = view.Where(i => i.State is not (OnlineFixState.Found or OnlineFixState.Possible));
+                    break;
+            }
+            Rows.ItemsSource = view.ToList();
+        }
+
+        private void Filter_SelectionChanged(object sender, SelectionChangedEventArgs e) => ApplyFilter();
+
+        /// <summary>A click anywhere on a review row ticks or clears it, not only the small box.</summary>
+        private void Rows_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            if (AppMenus.FindAncestor<System.Windows.Controls.Primitives.ScrollBar>(e.OriginalSource as DependencyObject) != null
+                || AppMenus.FindAncestor<CheckBox>(e.OriginalSource as DependencyObject) != null)
+                return;
+            if (AppMenus.FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject)?.DataContext is not OnlineFixItem item
+                || !item.CanTick)
+                return;
+            item.Checked = !item.Checked;
+        }
+
+        private void SelectAll_Click(object sender, RoutedEventArgs e)
+        {
+            foreach (var item in _items.Where(i => i.CanTick))
+                item.Checked = true;
+            UpdateApply();
+        }
+
+        private void DeselectAll_Click(object sender, RoutedEventArgs e)
+        {
+            foreach (var item in _items.Where(i => i.Checked))
+                item.Checked = false;
             UpdateApply();
         }
 

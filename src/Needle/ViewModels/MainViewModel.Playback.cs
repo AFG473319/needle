@@ -56,6 +56,7 @@ namespace Needle.ViewModels
                     OnPropertyChanged(nameof(CurrentArtist));
                     OnPropertyChanged(nameof(CurrentAlbum));
                     FetchLyricsCommand?.RaiseCanExecuteChanged();
+                    ReloadLyricsCommand?.RaiseCanExecuteChanged();
                     PlaybackVisualStateChanged?.Invoke(this, EventArgs.Empty);
                 }
             }
@@ -213,12 +214,15 @@ namespace Needle.ViewModels
                 if (SetProperty(ref _isFetchingLyrics, value))
                 {
                     OnPropertyChanged(nameof(FetchLyricsText));
+                    OnPropertyChanged(nameof(ReplaceLyricsText));
                     FetchLyricsCommand?.RaiseCanExecuteChanged();
+                    ReloadLyricsCommand?.RaiseCanExecuteChanged();
                 }
             }
         }
 
         public string FetchLyricsText => IsFetchingLyrics ? "Finding lyrics…" : "Find lyrics online";
+        public string ReplaceLyricsText => IsFetchingLyrics ? "Finding lyrics…" : "Replace lyrics online";
 
         private string LyricsCacheDirectory => System.IO.Path.Combine(_db.DataDirectory, "lyrics");
 

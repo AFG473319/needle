@@ -409,6 +409,13 @@ namespace Needle.Views
             if (Keyboard.FocusedElement is TextBox && e.Key != Key.Escape)
                 return;
 
+            if (e.Key == Key.OemQuestion && (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift)
+            {
+                e.Handled = true;
+                OpenShortcuts();
+                return;
+            }
+
             if (e.Key == Key.Escape)
             {
                 if (CloseTopPanel())
@@ -433,10 +440,11 @@ namespace Needle.Views
                 return;
             }
 
-            // Left/Right seek 5 seconds even when a button or list row has focus; only a
-            // focused slider keeps the arrows for itself (seek slider uses the same 5 s step).
+            // Left/Right seek 5 seconds anywhere outside a list, grid, combo box or focused
+            // slider. Lists keep the arrows for row navigation; sliders use the same 5 s step.
             if (e.Key is Key.Left or Key.Right
-                && Keyboard.FocusedElement is not (System.Windows.Controls.Primitives.RangeBase or System.Windows.Controls.ComboBox))
+                && Keyboard.FocusedElement is not (ListBoxItem or ListView or ListBox
+                    or System.Windows.Controls.Primitives.RangeBase or System.Windows.Controls.ComboBox))
             {
                 _vm.SeekBy(e.Key == Key.Right ? 5 : -5);
                 e.Handled = true;
@@ -503,12 +511,6 @@ namespace Needle.Views
 
         private bool CloseTopPanel()
         {
-            if (_vm.IsQueueOpen)
-            {
-                _vm.IsQueueOpen = false;
-                return true;
-            }
-
             if (_vm.CurrentPage == Models.NavPage.NowPlaying)
             {
                 _vm.ToggleNowPlayingCommand.Execute(null);
@@ -534,10 +536,17 @@ namespace Needle.Views
 
         #region Dialogs
 
-        private string? ShowTextPrompt(string title, string label, string defaultValue)
+        private string? ShowTextPrompt(string title, string label, string defaultValue, string confirmText)
         {
-            var dialog = new PromptDialog(title, label, defaultValue) { Owner = this };
+            var dialog = new PromptDialog(title, label, defaultValue, confirmText) { Owner = this };
             return dialog.ShowDialog() == true ? dialog.ResponseText : null;
+        }
+
+        /// <summary>Opens the keyboard shortcut list, from the ? key or the info button in the top bar.</summary>
+        public void OpenShortcuts()
+        {
+            var dialog = new ShortcutsDialog { Owner = this };
+            dialog.ShowDialog();
         }
 
         #endregion

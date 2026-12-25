@@ -1,22 +1,40 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Media.Imaging;
 
 namespace Needle.Services
 {
     /// <summary>One search result offered on the download page, as reported by yt-dlp.</summary>
-    public sealed class DownloadResultItem
+    public sealed class DownloadResultItem : INotifyPropertyChanged
     {
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        private BitmapImage? _thumbnail;
+
         public string Title { get; set; } = string.Empty;
         public string Artist { get; set; } = string.Empty;
         public string Url { get; set; } = string.Empty;
         public string Id { get; set; } = string.Empty;
+        public string ThumbnailUrl { get; set; } = string.Empty;
         public double DurationSeconds { get; set; }
+
+        /// <summary>Small preview picture loaded after the result list appears; null until then.</summary>
+        public BitmapImage? Thumbnail
+        {
+            get => _thumbnail;
+            set
+            {
+                _thumbnail = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Thumbnail)));
+            }
+        }
 
         public string DurationText => FormatDuration(DurationSeconds);
         public string Subtitle => string.IsNullOrWhiteSpace(Artist)
@@ -201,12 +219,24 @@ namespace Needle.Services
                     if (artist.Length == 0)
                         artist = GetString(entry, "channel");
 
+                    var thumbnail = GetString(entry, "thumbnail");
+                    if (!IsHttpUrl(thumbnail, out _) && entry.TryGetProperty("thumbnails", out var thumbs)
+                        && thumbs.ValueKind == JsonValueKind.Array && thumbs.GetArrayLength() > 0
+                        && thumbs[0].ValueKind == JsonValueKind.Object)
+                        thumbnail = GetString(thumbs[0], "url");
+                    // Flat YouTube search entries often carry no thumbnail; a video id still gives one.
+                    if (!IsHttpUrl(thumbnail, out _) && LooksLikeYouTubeId(id))
+                        thumbnail = $"https://i.ytimg.com/vi/{id}/mqdefault.jpg";
+                    if (!IsHttpUrl(thumbnail, out _))
+                        thumbnail = string.Empty;
+
                     results.Add(new DownloadResultItem
                     {
                         Title = title,
                         Artist = artist,
                         Url = url,
                         Id = id,
+                        ThumbnailUrl = thumbnail,
                         DurationSeconds = GetDouble(entry, "duration")
                     });
                 }
@@ -216,6 +246,18 @@ namespace Needle.Services
                 return new List<DownloadResultItem>();
             }
             return results;
+        }
+
+        private static bool LooksLikeYouTubeId(string id)
+        {
+            if (id.Length != 11)
+                return false;
+            foreach (var c in id)
+            {
+                if (!char.IsLetterOrDigit(c) && c != '-' && c != '_')
+                    return false;
+            }
+            return true;
         }
 
         /// <summary>Extracts the percentage from a yt-dlp progress line, or null for other lines.</summary>

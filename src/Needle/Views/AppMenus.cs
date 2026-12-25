@@ -180,6 +180,70 @@ namespace Needle.Views
             return menu;
         }
 
+        /// <summary>Actions for an album tile in the Albums grid.</summary>
+        public static ContextMenu AlbumMenu(MainViewModel vm, AlbumGroup album)
+        {
+            var menu = new ContextMenu();
+            menu.Items.Add(Item("Play", "I.Play", () => vm.PlayAlbumCommand.Execute(album)));
+            menu.Items.Add(Item("Shuffle", "I.Shuffle", () => vm.ShuffleAlbumCommand.Execute(album)));
+            menu.Items.Add(new Separator());
+            menu.Items.Add(Item("Play next", "I.PlayNext", () => vm.PlayTracksNext(album.Tracks)));
+            menu.Items.Add(Item("Add to queue", "I.AddToQueue", () => vm.AddTracksToQueue(album.Tracks)));
+            menu.Items.Add(PlaylistMenu(vm, album.Tracks));
+            return menu;
+        }
+
+        /// <summary>Actions for an artist tile: playback plus the picture commands.</summary>
+        public static ContextMenu ArtistMenu(MainViewModel vm, ArtistGroup artist)
+        {
+            var menu = new ContextMenu();
+            menu.Items.Add(Item("Play", "I.Play", () => vm.PlayArtistCommand.Execute(artist)));
+            menu.Items.Add(Item("Shuffle", "I.Shuffle", () => vm.ShuffleArtistCommand.Execute(artist)));
+            menu.Items.Add(new Separator());
+            menu.Items.Add(Item("Play next", "I.PlayNext", () => vm.PlayTracksNext(artist.Tracks)));
+            menu.Items.Add(Item("Add to queue", "I.AddToQueue", () => vm.AddTracksToQueue(artist.Tracks)));
+            menu.Items.Add(PlaylistMenu(vm, artist.Tracks));
+            menu.Items.Add(new Separator());
+            menu.Items.Add(Item("Choose image…", "I.Image", () => vm.ChooseArtistImageCommand.Execute(artist)));
+            if (artist.HasImage)
+                menu.Items.Add(Item("Reset image", "I.Undo", () => vm.ResetArtistImageCommand.Execute(artist)));
+            return menu;
+        }
+
+        /// <summary>Actions for a card on the Home shelves.</summary>
+        public static ContextMenu ShelfItemMenu(MainViewModel vm, ShelfItem item)
+        {
+            IReadOnlyList<Track> tracks;
+            if (item.Track != null)
+                tracks = new[] { item.Track };
+            else if (item.Album != null)
+                tracks = item.Album.Tracks;
+            else
+                tracks = Array.Empty<Track>();
+            var menu = new ContextMenu();
+            menu.Items.Add(Item(item.Track != null ? "Play" : "Play album", "I.Play", () => vm.PlayShelfItemCommand.Execute(item)));
+            menu.Items.Add(Item("Shuffle", "I.Shuffle", () => vm.ShuffleShelfItemCommand.Execute(item)));
+            if (item.Album != null)
+                menu.Items.Add(Item("Open album", "I.Disc", () => vm.OpenAlbumCommand.Execute(item.Album)));
+            menu.Items.Add(new Separator());
+            menu.Items.Add(Item("Play next", "I.PlayNext", () => vm.PlayTracksNext(tracks)));
+            menu.Items.Add(Item("Add to queue", "I.AddToQueue", () => vm.AddTracksToQueue(tracks)));
+            menu.Items.Add(PlaylistMenu(vm, tracks));
+            return menu;
+        }
+
+        /// <summary>Finds the nearest element in the visual tree whose DataContext is the wanted type.</summary>
+        public static T? FindDataContext<T>(DependencyObject? node) where T : class
+        {
+            while (node != null)
+            {
+                if (node is FrameworkElement element && element.DataContext is T match)
+                    return match;
+                node = node is Visual ? VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node);
+            }
+            return null;
+        }
+
         /// <summary>Actions for a playlist in the sidebar.</summary>
         public static ContextMenu PlaylistMenu(MainViewModel vm, Playlist playlist, Window owner)
         {

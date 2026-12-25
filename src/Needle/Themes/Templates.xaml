@@ -99,8 +99,8 @@
                             Command="{Binding DataContext.PlayAlbumCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                             CommandParameter="{Binding}" />
                 </Grid>
-                <TextBlock Text="{Binding Album}" FontSize="13.5" Margin="6,10,4,0" TextTrimming="CharacterEllipsis" />
-                <TextBlock Text="{Binding Artist}" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="6,2,4,0" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Album}" FontSize="13.5" Margin="6,10,4,0" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" MaxHeight="38" ToolTip="{Binding Album}" />
+                <TextBlock Text="{Binding Artist}" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="6,2,4,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Artist}" />
             </StackPanel>
         </Button>
     </DataTemplate>
@@ -115,14 +115,20 @@
                         <Binding Path="ActualWidth" RelativeSource="{RelativeSource Self}" Mode="OneWay" />
                     </Border.Height>
                     <Grid>
-    <Image Source="{Binding Image}" />
+                        <Image Source="{Binding Image}" />
                         <Border Style="{StaticResource TileShade}" />
                         <TextBlock Style="{StaticResource ArtistInitials}" Text="{Binding Artist, Converter={StaticResource Initials}}" FontFamily="{StaticResource DisplayFont}" FontWeight="Light"
                                    FontSize="56" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Grid>
+                        <Button x:Name="TilePlay" Style="{StaticResource TilePlayButton}"
+                                HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,8,8"
+                                Background="{StaticResource Accent}" Foreground="{StaticResource Ink}"
+                                Tag="{StaticResource I.Play}" c:IconState.Filled="True" ToolTip="Play" AutomationProperties.Name="Play artist"
+                                Command="{Binding DataContext.PlayArtistCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                CommandParameter="{Binding}" />
+                    </Grid>
                 </Border>
-                <TextBlock x:Name="ArtistName" Text="{Binding Artist}" FontSize="13.5" Margin="6,10,4,0" TextTrimming="CharacterEllipsis" />
-                <TextBlock Text="{Binding SummaryText}" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="6,2,4,0" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="ArtistName" Text="{Binding Artist}" FontSize="13.5" Margin="6,10,4,0" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" MaxHeight="38" ToolTip="{Binding Artist}" />
+                <TextBlock Text="{Binding SummaryText}" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="6,2,4,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding SummaryText}" />
             </StackPanel>
         </Button>
     </DataTemplate>
@@ -140,10 +146,16 @@
                         <c:Icon Data="{StaticResource I.Note}" Width="36" Height="36" StrokeThickness="1.3" Foreground="{StaticResource TextTertiary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         <Image Source="{Binding Artwork}" />
                         <Border Style="{StaticResource TileShade}" />
+                        <Button x:Name="TilePlay" Style="{StaticResource TilePlayButton}"
+                                HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,8,8"
+                                Background="{StaticResource Accent}" Foreground="{StaticResource Ink}"
+                                Tag="{StaticResource I.Play}" c:IconState.Filled="True" ToolTip="Play" AutomationProperties.Name="Play"
+                                Command="{Binding DataContext.PlayShelfItemCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                CommandParameter="{Binding}" />
                     </Grid>
                 </Border>
-                <TextBlock Text="{Binding Title}" FontSize="13.5" Margin="6,10,4,0" TextTrimming="CharacterEllipsis" />
-                <TextBlock Text="{Binding Subtitle}" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="6,2,4,0" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Title}" FontSize="13.5" Margin="6,10,4,0" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" MaxHeight="38" ToolTip="{Binding Title}" />
+                <TextBlock Text="{Binding Subtitle}" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="6,2,4,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Subtitle}" />
             </StackPanel>
         </Button>
     </DataTemplate>
@@ -219,7 +231,7 @@
                        HorizontalAlignment="Right" Margin="0,0,6,0" />
 
             <Button x:Name="Heart" Grid.Column="5" Style="{StaticResource IconButton}" Width="30" Height="30" Padding="0" Visibility="Hidden"
-                    Tag="{StaticResource I.Heart}" Foreground="{StaticResource TextTertiary}" ToolTip="Favorite"
+                    Tag="{StaticResource I.Heart}" Foreground="{StaticResource TextTertiary}" ToolTip="Add to Favorites (F)" AutomationProperties.Name="Add to Favorites"
                     Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=ListView}}"
                     CommandParameter="{Binding}" />
         </Grid>
@@ -242,6 +254,8 @@
                 <Setter TargetName="Heart" Property="Visibility" Value="Visible" />
                 <Setter TargetName="Heart" Property="Foreground" Value="{StaticResource Accent}" />
                 <Setter TargetName="Heart" Property="c:IconState.Filled" Value="True" />
+                <Setter TargetName="Heart" Property="ToolTip" Value="Remove from Favorites (F)" />
+                <Setter TargetName="Heart" Property="AutomationProperties.Name" Value="Remove from Favorites" />
             </DataTrigger>
             <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
                 <Setter TargetName="Heart" Property="Visibility" Value="Visible" />

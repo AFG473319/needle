@@ -6,17 +6,27 @@
              Style="{StaticResource PageHost}" Visibility="{Binding ShowAlbumsGrid, Converter={StaticResource BoolToVis}}">
 
     <!-- Albums -->
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="28,4,20,32">
-            <TextBlock Text="Albums" Style="{StaticResource PageTitle}" FontSize="30" />
-            <ItemsControl Margin="-6,20,-6,0" ItemsSource="{Binding Albums}" ItemTemplate="{StaticResource AlbumTileTemplate}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <WrapPanel ItemWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource TileWidth}, ConverterParameter=160;12}" />
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-            </ItemsControl>
+    <Grid>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="28,4,20,32">
+                <TextBlock Text="Albums" Style="{StaticResource PageTitle}" FontSize="30" />
+                <ItemsControl Margin="-6,20,-6,0" ItemsSource="{Binding Albums}" ItemTemplate="{StaticResource AlbumTileTemplate}"
+                              ContextMenuOpening="Albums_ContextMenuOpening">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel ItemWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource TileWidth}, ConverterParameter=160;12}" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
+
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,-40,0,0"
+                    Visibility="{Binding Albums.Count, Converter={StaticResource CountToVis}, ConverterParameter=invert}">
+            <c:Icon Data="{StaticResource I.Disc}" Width="40" Height="40" StrokeThickness="1.2" Foreground="{StaticResource TextTertiary}" HorizontalAlignment="Center" />
+            <TextBlock Text="No albums yet" FontFamily="{StaticResource DisplayFont}" FontSize="22" TextAlignment="Center" Margin="0,16,0,0" />
+            <TextBlock Text="Albums appear here once your library has tracks with album tags." Style="{StaticResource EmptyHint}" Margin="0,6,0,0" />
         </StackPanel>
-    </ScrollViewer>
+    </Grid>
 
 </UserControl>
