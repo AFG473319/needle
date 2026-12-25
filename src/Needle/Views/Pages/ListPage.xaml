@@ -4,6 +4,26 @@
              xmlns:c="clr-namespace:Needle.Controls"
              xmlns:m="clr-namespace:Needle.Models"
              Style="{StaticResource PageHost}" Visibility="{Binding ShowListPage, Converter={StaticResource BoolToVis}}">
+    <UserControl.Resources>
+        <Style x:Key="HeaderSortButton" TargetType="{x:Type Button}" BasedOn="{StaticResource GhostButton}">
+            <Setter Property="Padding" Value="4,3" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="Foreground" Value="{StaticResource TextTertiary}" />
+        </Style>
+        <Style x:Key="HeaderSortArrow" TargetType="{x:Type c:Icon}">
+            <Setter Property="Width" Value="11" />
+            <Setter Property="Height" Value="11" />
+            <Setter Property="Margin" Value="5,0,0,0" />
+            <Setter Property="Foreground" Value="{StaticResource Accent}" />
+            <Setter Property="Data" Value="{StaticResource I.ArrowDown}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding SortAscending}" Value="True">
+                    <Setter Property="Data" Value="{StaticResource I.ArrowUp}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
 
     <!-- List page: header, actions, then the tracks -->
     <Grid>
@@ -166,7 +186,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
-            <Grid Height="28" Margin="8,0,10,0">
+            <Grid Height="32" Margin="8,0,10,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="34" />
                     <ColumnDefinition Width="44" />
@@ -175,11 +195,35 @@
                     <ColumnDefinition Width="64" />
                     <ColumnDefinition Width="36" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="#" Style="{StaticResource ListHeader}" HorizontalAlignment="Center" />
-                <TextBlock Grid.Column="2" Text="TITLE" Style="{StaticResource ListHeader}" />
-                <TextBlock Grid.Column="3" Text="ALBUM" Style="{StaticResource ListHeader}" />
-                <c:Icon Grid.Column="4" Data="{StaticResource I.Clock}" Width="13" Height="13" Foreground="{StaticResource TextTertiary}"
-                        HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,20,0" />
+                <Button Grid.Column="0" Style="{StaticResource HeaderSortButton}" HorizontalAlignment="Center"
+                        Command="{Binding SortByCommand}" CommandParameter="{x:Static m:SortField.Title}"
+                        ToolTip="Sort by title" AutomationProperties.Name="Sort by title">
+                    <TextBlock Text="#" Style="{StaticResource ListHeader}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                </Button>
+                <Button Grid.Column="2" Style="{StaticResource HeaderSortButton}"
+                        Command="{Binding SortByCommand}" CommandParameter="{x:Static m:SortField.Title}"
+                        ToolTip="Sort by title" AutomationProperties.Name="Sort by title">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="TITLE" Style="{StaticResource ListHeader}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                        <c:Icon Style="{StaticResource HeaderSortArrow}" Visibility="{Binding IsTitleSort, Converter={StaticResource BoolToVis}}" />
+                    </StackPanel>
+                </Button>
+                <Button Grid.Column="3" Style="{StaticResource HeaderSortButton}"
+                        Command="{Binding SortByCommand}" CommandParameter="{x:Static m:SortField.Album}"
+                        ToolTip="Sort by album" AutomationProperties.Name="Sort by album">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="ALBUM" Style="{StaticResource ListHeader}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                        <c:Icon Style="{StaticResource HeaderSortArrow}" Visibility="{Binding IsAlbumSort, Converter={StaticResource BoolToVis}}" />
+                    </StackPanel>
+                </Button>
+                <Button Grid.Column="4" Style="{StaticResource HeaderSortButton}" HorizontalAlignment="Right" Margin="0,0,10,0"
+                        Command="{Binding SortByCommand}" CommandParameter="{x:Static m:SortField.Duration}"
+                        ToolTip="Sort by length" AutomationProperties.Name="Sort by length">
+                    <StackPanel Orientation="Horizontal">
+                        <c:Icon Data="{StaticResource I.Clock}" Width="13" Height="13" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center" />
+                        <c:Icon Style="{StaticResource HeaderSortArrow}" Visibility="{Binding IsDurationSort, Converter={StaticResource BoolToVis}}" />
+                    </StackPanel>
+                </Button>
             </Grid>
 
             <ListView x:Name="TrackList" Grid.Row="1" ItemsSource="{Binding DisplayedTracks}" ItemTemplate="{StaticResource TrackRowTemplate}"

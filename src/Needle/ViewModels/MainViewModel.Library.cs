@@ -67,9 +67,29 @@ namespace Needle.ViewModels
                 {
                     _settings.SortField = value;
                     SaveSettingsSafe();
+                    OnPropertyChanged(nameof(SelectedSortChoice));
+                    OnPropertyChanged(nameof(IsTitleSort));
+                    OnPropertyChanged(nameof(IsAlbumSort));
+                    OnPropertyChanged(nameof(IsDurationSort));
                     RefreshDisplayedTracks();
                 }
             }
+        }
+
+        public bool IsTitleSort => SortField == Models.SortField.Title;
+        public bool IsAlbumSort => SortField == Models.SortField.Album;
+        public bool IsDurationSort => SortField == Models.SortField.Duration;
+
+        /// <summary>Clicking the active column reverses it; clicking another column sorts by it ascending.</summary>
+        private void SortBy(SortField field)
+        {
+            if (SortField == field)
+            {
+                SortAscending = !SortAscending;
+                return;
+            }
+            SortField = field;
+            SortAscending = true;
         }
 
         public bool SortAscending

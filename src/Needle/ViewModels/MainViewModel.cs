@@ -89,6 +89,7 @@ namespace Needle.ViewModels
         public RelayCommand CycleRepeatCommand { get; }
         public RelayCommand ToggleMuteCommand { get; }
         public RelayCommand ToggleSortDirectionCommand { get; }
+        public RelayCommand<SortField> SortByCommand { get; }
         public RelayCommand<Track?> PlayTrackCommand { get; }
         public RelayCommand<Track?> ToggleFavoriteCommand { get; }
         public RelayCommand<Track?> PlayNextCommand { get; }
@@ -181,6 +182,7 @@ namespace Needle.ViewModels
             CycleRepeatCommand = new RelayCommand(CycleRepeat);
             ToggleMuteCommand = new RelayCommand(ToggleMute);
             ToggleSortDirectionCommand = new RelayCommand(() => { SortAscending = !SortAscending; });
+            SortByCommand = new RelayCommand<SortField>(SortBy);
             PlayTrackCommand = new RelayCommand<Track?>(PlayTrackFromContext);
             ToggleFavoriteCommand = new RelayCommand<Track?>(ToggleFavorite);
             PlayNextCommand = new RelayCommand<Track?>(PlayNextTrack);
