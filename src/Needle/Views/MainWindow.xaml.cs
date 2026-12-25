@@ -433,10 +433,11 @@ namespace Needle.Views
                 return;
             }
 
-            // Left/Right seek 5 seconds even when a button or list row has focus; only a
-            // focused slider keeps the arrows for itself (seek slider uses the same 5 s step).
+            // Left/Right seek 5 seconds anywhere outside a list, grid, combo box or focused
+            // slider. Lists keep the arrows for row navigation; sliders use the same 5 s step.
             if (e.Key is Key.Left or Key.Right
-                && Keyboard.FocusedElement is not (System.Windows.Controls.Primitives.RangeBase or System.Windows.Controls.ComboBox))
+                && Keyboard.FocusedElement is not (ListBoxItem or ListView or ListBox
+                    or System.Windows.Controls.Primitives.RangeBase or System.Windows.Controls.ComboBox))
             {
                 _vm.SeekBy(e.Key == Key.Right ? 5 : -5);
                 e.Handled = true;
