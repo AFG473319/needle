@@ -287,7 +287,7 @@ namespace Needle.ViewModels
             nameof(ShowListPage), nameof(ShowAlbumsGrid), nameof(ShowArtistsGrid), nameof(ShowFoldersGrid),
             nameof(ShowPlaylistsHome), nameof(ShowHome), nameof(ShowWrapped), nameof(ShowSettings), nameof(ShowDownload), nameof(ShowNowPlaying),
             nameof(ShowWelcome), nameof(ShowLibraryEmpty), nameof(ShowSearchTools), nameof(ShowPageMore), nameof(HasMusicFolder), nameof(IsLibraryEmpty),
-            nameof(HomeSummary), nameof(EmptyListTitle), nameof(EmptyListMessage)
+            nameof(HomeSummary), nameof(EmptyListTitle), nameof(EmptyListMessage), nameof(MissingInfoText), nameof(MissingLyricsText)
         };
 
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
@@ -329,6 +330,35 @@ namespace Needle.ViewModels
             // Only what is missing comes from the release; the song's own singer and title stay.
             dialog.ApplyLookup(IsMissing(dialog.Artist) ? release.Artist : dialog.Artist, release.Title, null);
             _pendingCover = window.CoverPath;
+        }
+
+        /// <summary>Shown under the lyrics row on the Settings page.</summary>
+        public string MissingLyricsText
+        {
+            get
+            {
+                if (_allTracks.Count == 0)
+                    return "No tracks in the library yet.";
+                var missing = _allTracks.Count(t => !HasLocalLyricsFile(t));
+                return missing == 0
+                    ? "Every track already has lyrics on this computer."
+                    : $"{missing} of {_allTracks.Count} tracks have no lyrics yet.";
+            }
+        }
+
+        private bool HasLocalLyricsFile(Track t)
+        {
+            try
+            {
+                if (File.Exists(Path.ChangeExtension(t.FilePath, ".lrc")))
+                    return true;
+                var cached = LyricsService.CachePathFor(t, LyricsCacheDirectory);
+                return cached != null && File.Exists(cached);
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         /// <summary>Shown on the Settings page.</summary>
