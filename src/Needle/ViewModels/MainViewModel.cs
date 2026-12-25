@@ -225,7 +225,7 @@ namespace Needle.ViewModels
             MovePlaylistTrackUpCommand = new RelayCommand<Track?>(t => MoveSelectedPlaylistTrack(t, -1));
             MovePlaylistTrackDownCommand = new RelayCommand<Track?>(t => MoveSelectedPlaylistTrack(t, +1));
             SetSleepTimerCommand = new RelayCommand<SleepTimerOption>(SetSleepTimer);
-            ExportWrappedPngCommand = new RelayCommand(ExportWrappedPng);
+            ExportWrappedPngCommand = new RelayCommand(ExportWrappedPng, () => WrappedReport?.HasData == true);
             ToggleNowPlayingCommand = new RelayCommand(ToggleNowPlaying);
             ClearSearchCommand = new RelayCommand(() => SearchQuery = string.Empty);
             ToggleCurrentFavoriteCommand = new RelayCommand(() => ToggleFavorite(CurrentTrack));
@@ -292,7 +292,7 @@ namespace Needle.ViewModels
                     };
                 OpenAlbumCommand.Execute(group);
             });
-            OpenWrappedStoriesCommand = new RelayCommand(OpenWrappedStories);
+            OpenWrappedStoriesCommand = new RelayCommand(OpenWrappedStories, () => WrappedReport?.HasData == true);
             ChooseArtistImageCommand = new RelayCommand<ArtistGroup?>(ChooseArtistImage);
             ResetArtistImageCommand = new RelayCommand<ArtistGroup?>(ResetArtistImage);
             OpenShelfItemCommand = new RelayCommand<ShelfItem?>(item =>

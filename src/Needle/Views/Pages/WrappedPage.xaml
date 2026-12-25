@@ -44,8 +44,10 @@
                     <TextBlock Text="Your listening, in review. All of it counted on this computer." Style="{StaticResource Caption}" FontSize="13" Margin="0,6,0,0" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,0,0">
-                    <Button Content="Export card" Tag="{StaticResource I.Download}" Style="{StaticResource SecondaryButton}" Command="{Binding ExportWrappedPngCommand}" Margin="0,0,8,0" />
-                    <Button Content="Play story" Tag="{StaticResource I.Expand}" Style="{StaticResource PrimaryButton}" Command="{Binding OpenWrappedStoriesCommand}" />
+                    <Button Content="Export card" Tag="{StaticResource I.Download}" Style="{StaticResource SecondaryButton}" Command="{Binding ExportWrappedPngCommand}" Margin="0,0,8,0"
+                            ToolTip="Save this summary as a picture" />
+                    <Button Content="Play story" Tag="{StaticResource I.Expand}" Style="{StaticResource PrimaryButton}" Command="{Binding OpenWrappedStoriesCommand}"
+                            ToolTip="Step through this period as story cards" />
                 </StackPanel>
             </Grid>
 
