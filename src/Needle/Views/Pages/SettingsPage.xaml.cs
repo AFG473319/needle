@@ -112,7 +112,7 @@ namespace Needle.Views.Pages
             BlocklistSavedText.Visibility = Visibility.Collapsed;
             ProxySavedText.Visibility = Visibility.Collapsed;
             label.Text = text;
-            label.Foreground = (Brush)FindResource(isError ? "Danger" : "Accent");
+            label.Foreground = (Brush)FindResource(isError ? "DangerBrush" : "Accent");
             label.Visibility = Visibility.Visible;
 
             _savedTimer?.Stop();
