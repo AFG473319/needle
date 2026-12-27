@@ -385,6 +385,22 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,20,0">
+                                        <TextBlock Text="Clear one-song album tags" Style="{StaticResource SettingTitle}" />
+                                        <TextBlock Text="{Binding SingleAlbumText}" Style="{StaticResource RowDescription}" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="Clear tags" Tag="{StaticResource I.Undo}"
+                                            Style="{StaticResource SecondaryButton}" Command="{Binding ClearSingleAlbumTagsCommand}"
+                                            IsEnabled="{Binding HasSingleAlbumTags}" VerticalAlignment="Center" />
+                                </Grid>
+
+                                <Border Style="{StaticResource RowDivider}" />
+
+                                <Grid Style="{StaticResource SettingRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,20,0">
                                         <TextBlock Text="Write library tags &amp; covers to files" Style="{StaticResource SettingTitle}" />
                                         <TextBlock Text="Copies the tags and cover art shown in Needle into the original audio files on disk. You review what will be written before anything changes."
                                                    Style="{StaticResource RowDescription}" />
@@ -538,7 +554,7 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,20,0">
-                                        <TextBlock Text="Find missing album info" Style="{StaticResource SettingTitle}" />
+                                        <TextBlock Text="Identify missing artists" Style="{StaticResource SettingTitle}" />
                                         <Border Background="{StaticResource AccentSoft}" CornerRadius="6" Padding="8,3" Margin="0,7,0,0" HorizontalAlignment="Left">
                                             <TextBlock Text="{Binding MissingInfoText}" FontSize="11.5" Foreground="{StaticResource Accent}" />
                                         </Border>

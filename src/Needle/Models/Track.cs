@@ -13,7 +13,7 @@ namespace Needle.Models
         private BitmapImage? _thumbnail;
         private string _title = string.Empty;
         private string _artist = "Unknown Artist";
-        private string _album = "Unknown Album";
+        private string _album = string.Empty;
 
         public long Id { get; set; }
         public string FilePath { get; set; } = string.Empty;
@@ -27,11 +27,13 @@ namespace Needle.Models
             get => _artist;
             set => SetProperty(ref _artist, value);
         }
+        /// <summary>Optional release name. Empty means the song has no album tag.</summary>
         public string Album
         {
             get => _album;
             set => SetProperty(ref _album, value);
         }
+        public string DisplayAlbum => string.IsNullOrWhiteSpace(Album) ? "—" : Album;
         public string FolderPath { get; set; } = string.Empty;
         public int TrackNumber { get; set; }
         public double DurationSeconds { get; set; }

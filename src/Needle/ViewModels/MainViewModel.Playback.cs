@@ -55,7 +55,9 @@ namespace Needle.ViewModels
                     OnPropertyChanged(nameof(CurrentTitle));
                     OnPropertyChanged(nameof(CurrentArtist));
                     OnPropertyChanged(nameof(CurrentAlbum));
+                    OnPropertyChanged(nameof(HasCurrentAlbum));
                     FetchLyricsCommand?.RaiseCanExecuteChanged();
+                    ReloadLyricsCommand?.RaiseCanExecuteChanged();
                     PlaybackVisualStateChanged?.Invoke(this, EventArgs.Empty);
                 }
             }
@@ -65,6 +67,8 @@ namespace Needle.ViewModels
         public string CurrentTitle => CurrentTrack?.Title ?? "Nothing playing";
         public string CurrentArtist => CurrentTrack?.Artist ?? "Choose a track to begin";
         public string CurrentAlbum => CurrentTrack?.Album ?? string.Empty;
+        /// <summary>Only songs that belong to a real multi-track album offer an album link.</summary>
+        public bool HasCurrentAlbum => CurrentTrack != null && Albums.Any(a => a.Tracks.Contains(CurrentTrack));
 
         public BitmapImage? CurrentArtwork
         {
@@ -213,12 +217,15 @@ namespace Needle.ViewModels
                 if (SetProperty(ref _isFetchingLyrics, value))
                 {
                     OnPropertyChanged(nameof(FetchLyricsText));
+                    OnPropertyChanged(nameof(ReplaceLyricsText));
                     FetchLyricsCommand?.RaiseCanExecuteChanged();
+                    ReloadLyricsCommand?.RaiseCanExecuteChanged();
                 }
             }
         }
 
         public string FetchLyricsText => IsFetchingLyrics ? "Finding lyrics…" : "Find lyrics online";
+        public string ReplaceLyricsText => IsFetchingLyrics ? "Finding lyrics…" : "Replace lyrics online";
 
         private string LyricsCacheDirectory => System.IO.Path.Combine(_db.DataDirectory, "lyrics");
 

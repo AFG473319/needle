@@ -274,7 +274,7 @@ namespace Needle.Services
             var fallbackTitle = Path.GetFileNameWithoutExtension(filePath);
             string title = fallbackTitle;
             string artist = "Unknown Artist";
-            string album = "Unknown Album";
+            string album = string.Empty;
             int trackNumber = 0;
             double durationSeconds = 0;
             string? artworkPath = null;

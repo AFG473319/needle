@@ -6,17 +6,26 @@
              Style="{StaticResource PageHost}" Visibility="{Binding ShowArtistsGrid, Converter={StaticResource BoolToVis}}">
 
     <!-- Artists -->
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="28,4,20,32">
-            <TextBlock Text="Artists" Style="{StaticResource PageTitle}" FontSize="30" />
-            <ItemsControl Margin="-6,20,-6,0" ItemsSource="{Binding Artists}" ItemTemplate="{StaticResource ArtistTileTemplate}" ContextMenuOpening="Artists_ContextMenuOpening">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <WrapPanel ItemWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource TileWidth}, ConverterParameter=150;12}" />
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-            </ItemsControl>
+    <Grid>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="28,4,20,32">
+                <TextBlock Text="Artists" Style="{StaticResource PageTitle}" FontSize="30" />
+                <ItemsControl Margin="-6,20,-6,0" ItemsSource="{Binding Artists}" ItemTemplate="{StaticResource ArtistTileTemplate}" ContextMenuOpening="Artists_ContextMenuOpening">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel ItemWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource TileWidth}, ConverterParameter=150;12}" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
+
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,-40,0,0"
+                    Visibility="{Binding Artists.Count, Converter={StaticResource CountToVis}, ConverterParameter=invert}">
+            <c:Icon Data="{StaticResource I.Mic}" Width="40" Height="40" StrokeThickness="1.2" Foreground="{StaticResource TextTertiary}" HorizontalAlignment="Center" />
+            <TextBlock Text="No artists yet" FontFamily="{StaticResource DisplayFont}" FontSize="22" TextAlignment="Center" Margin="0,16,0,0" />
+            <TextBlock Text="Artists appear here once your library has tracks with artist tags." Style="{StaticResource EmptyHint}" Margin="0,6,0,0" />
         </StackPanel>
-    </ScrollViewer>
+    </Grid>
 
 </UserControl>

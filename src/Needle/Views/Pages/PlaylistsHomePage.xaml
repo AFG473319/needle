@@ -18,8 +18,10 @@
     </StackPanel>
 
     <!-- Playlists exist, but none is open: list them instead of claiming there are none -->
-    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Width="420"
-                Visibility="{Binding Playlists.Count, Converter={StaticResource CountToVis}}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                  Visibility="{Binding Playlists.Count, Converter={StaticResource CountToVis}}">
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Width="420"
+                    MinHeight="{Binding ActualHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}" Margin="0,24">
         <c:Icon Data="{StaticResource I.PlaylistPlus}" Width="44" Height="44" StrokeThickness="1.2" Foreground="{StaticResource TextTertiary}" HorizontalAlignment="Center" />
         <TextBlock Text="Choose a playlist" FontFamily="{StaticResource DisplayFont}" FontSize="24" TextAlignment="Center" Margin="0,16,0,0" />
         <TextBlock Text="Or start a new one. Everything stays on this computer." Style="{StaticResource EmptyHint}" Margin="0,6,0,18" TextAlignment="Center" />
@@ -38,7 +40,8 @@
             </ItemsControl.ItemTemplate>
         </ItemsControl>
         <Button Content="New playlist" Tag="{StaticResource I.Plus}" Style="{StaticResource PrimaryButton}" Margin="0,22,0,0" HorizontalAlignment="Center" Command="{Binding CreatePlaylistCommand}" />
-    </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
     </Grid>
 
 </UserControl>

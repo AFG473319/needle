@@ -95,15 +95,14 @@ namespace Needle.ViewModels
 
                 t.Title = ov?.Title ?? title;
                 t.Artist = ov?.Artist ?? artist;
-                t.Album = ov?.Album ?? album;
+                t.Album = NormalizeAlbum(ov?.Album ?? album);
 
-                // Explicitly cleared overrides match how an empty tag reads back from disk.
+                // Explicitly cleared overrides match how an empty tag reads back from disk;
+                // an empty album is valid because singles need no album.
                 if (ov?.Title != null && string.IsNullOrWhiteSpace(t.Title))
                     t.Title = System.IO.Path.GetFileNameWithoutExtension(t.FilePath);
                 if (ov?.Artist != null && string.IsNullOrWhiteSpace(ov.Artist))
                     t.Artist = "Unknown Artist";
-                if (ov?.Album != null && string.IsNullOrWhiteSpace(ov.Album))
-                    t.Album = "Unknown Album";
 
                 t.TrackNumber = ov?.TrackNumber ?? (_rawTrackNumbers.TryGetValue(t.FilePath, out var rawNum) ? rawNum : t.TrackNumber);
                 var rawArt = _rawArtworkPaths.TryGetValue(t.FilePath, out var art) ? art : t.ArtworkPath;
@@ -116,6 +115,8 @@ namespace Needle.ViewModels
             }
 
             OnPropertyChanged(nameof(MissingInfoText));
+            OnPropertyChanged(nameof(SingleAlbumText));
+            OnPropertyChanged(nameof(HasSingleAlbumTags));
             NotifyCurrentTrackChanged();
         }
 
@@ -126,6 +127,7 @@ namespace Needle.ViewModels
         public RelayCommand RecleanCommand { get; private set; } = null!;
         public RelayCommand FillAlbumsOnlineCommand { get; private set; } = null!;
         public RelayCommand ApplyLibraryToFilesCommand { get; private set; } = null!;
+        public RelayCommand ClearSingleAlbumTagsCommand { get; private set; } = null!;
 
         private string _blocklistDraft = string.Empty;
         /// <summary>Settings binds on LostFocus, so a draft is kept even if the page is left without pressing Re-check.</summary>
@@ -148,6 +150,7 @@ namespace Needle.ViewModels
             _blocklistDraft = _settings.WatermarkBlocklist;
             FillAlbumsOnlineCommand = new RelayCommand(() => FillAlbumsOnline(_allTracks.Where(NeedsInfo).ToList()));
             ApplyLibraryToFilesCommand = new RelayCommand(() => OpenApplyToFiles(_allTracks.ToList(), wholeLibrary: true));
+            ClearSingleAlbumTagsCommand = new RelayCommand(ClearSingleAlbumTags);
             RecleanCommand = new RelayCommand(() =>
             {
                 WatermarkBlocklist = (_blocklistDraft ?? string.Empty).Trim();
@@ -965,12 +968,48 @@ namespace Needle.ViewModels
             if (window.ShowDialog() != true || window.Confirmed == null) return;
 
             var release = window.Confirmed;
-            // Album comes from the release, and the confirmed track's title replaces a messy download title;
-            // the song's own clean singer stays unless it was missing.
+            // Only a missing artist and an existing album tag are filled from the release;
+            // singles never gain an invented album. The confirmed track title replaces a messy
+            // download title, and the song's own clean singer stays unless it was missing.
+            var artist = IsMissing(dialog.Artist) ? release.Artist : dialog.Artist;
+            var album = HasAlbumTag(track)
+                && (string.IsNullOrWhiteSpace(dialog.Album) || dialog.Album.Trim() == track.Album.Trim())
+                && !string.IsNullOrWhiteSpace(release.Title)
+                    ? release.Title.Trim()
+                    : dialog.Album;
             var title = string.IsNullOrWhiteSpace(window.ConfirmedTrackTitle) ? null : window.ConfirmedTrackTitle;
-            dialog.ApplyLookup(IsMissing(dialog.Artist) ? release.Artist : dialog.Artist, release.Title, title,
+            dialog.ApplyLookup(artist, album, title,
                 window.ConfirmedTrackNumber > 0 ? window.ConfirmedTrackNumber : null);
             dialog.ApplyCover(window.CoverPath);
+        }
+
+        /// <summary>Shown under the lyrics row on the Settings page.</summary>
+        public string MissingLyricsText
+        {
+            get
+            {
+                if (_allTracks.Count == 0)
+                    return "No tracks in the library yet.";
+                var missing = _allTracks.Count(t => !HasLocalLyricsFile(t));
+                return missing == 0
+                    ? "Every track already has lyrics on this computer."
+                    : $"{missing} of {_allTracks.Count} tracks have no lyrics yet.";
+            }
+        }
+
+        private bool HasLocalLyricsFile(Track t)
+        {
+            try
+            {
+                if (File.Exists(Path.ChangeExtension(t.FilePath, ".lrc")))
+                    return true;
+                var cached = LyricsService.CachePathFor(t, LyricsCacheDirectory);
+                return cached != null && File.Exists(cached);
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         /// <summary>Shown on the Settings page.</summary>
@@ -981,23 +1020,83 @@ namespace Needle.ViewModels
                 if (_allTracks.Count == 0) return "No tracks in the library yet.";
                 var missing = _allTracks.Count(NeedsInfo);
                 return missing == 0
-                    ? "Every track has an album name."
-                    : $"{missing} of {_allTracks.Count} tracks have no album name.";
+                    ? "Every track has an artist name."
+                    : $"{missing} of {_allTracks.Count} tracks have no artist name.";
             }
         }
+
+        /// <summary>Albums are optional; older libraries may still hold the old placeholder tag.</summary>
+        private static string NormalizeAlbum(string? value)
+        {
+            var trimmed = value?.Trim() ?? string.Empty;
+            return trimmed.Length == 0 || trimmed.Equals("Unknown Album", StringComparison.OrdinalIgnoreCase)
+                ? string.Empty
+                : trimmed;
+        }
+
+        private static bool HasAlbumTag(Track t) => !IsMissing(t.Album);
 
         private static bool IsMissing(string? value)
             => string.IsNullOrWhiteSpace(value)
                || value.Trim().Equals("Unknown Album", StringComparison.OrdinalIgnoreCase)
                || value.Trim().Equals("Unknown Artist", StringComparison.OrdinalIgnoreCase);
 
-        private static bool NeedsInfo(Track t) => IsMissing(t.Album) || IsMissing(t.Artist);
+        private static bool NeedsInfo(Track t) => IsMissing(t.Artist);
+
+        /// <summary>Old lookups often tagged each single with its own title as the album name.</summary>
+        private static bool HasSingleSongAlbumTag(Track t)
+        {
+            var album = NormalizeAlbum(t.Album);
+            return album.Length > 0 && album.Equals(t.Title.Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        public bool HasSingleAlbumTags => _allTracks.Any(HasSingleSongAlbumTag);
+        public string SingleAlbumText
+        {
+            get
+            {
+                var count = _allTracks.Count(HasSingleSongAlbumTag);
+                return count == 0
+                    ? "No one-song album tags left to clear."
+                    : $"{count} song{(count == 1 ? " has" : "s have")} an album tag matching the song title. Clearing updates the library only; audio files are never changed.";
+            }
+        }
+
+        /// <summary>
+        /// Clears leftover "album = song title" tags through SQLite overrides only. The audio files keep
+        /// their own tags, so Reset in Edit info can bring an individual one back.
+        /// </summary>
+        private void ClearSingleAlbumTags()
+        {
+            var targets = _allTracks.Where(HasSingleSongAlbumTag).ToList();
+            if (targets.Count == 0)
+                return;
+
+            var cleared = 0;
+            foreach (var t in targets)
+            {
+                try
+                {
+                    // Null title/artist leaves any existing overrides for those fields intact.
+                    _db.SaveOverride(t.FilePath, new DatabaseService.Override(null, null, string.Empty));
+                    cleared++;
+                }
+                catch { }
+            }
+
+            RecleanLibrary();
+            UpdatePlaylistCovers();
+            StatusMessage = cleared == 0
+                ? "Those tags could not be updated."
+                : $"Cleared one-song album tags for {cleared} song" + (cleared == 1 ? "." : "s.");
+        }
 
         private string OnlineCacheDirectory() => System.IO.Path.Combine(_db.ArtworkCacheDirectory, "online");
 
         /// <summary>
         /// Asks MusicBrainz about every given song in one pass. The user reviews the matches in a list and nothing is
-        /// saved until Apply; then only the album and a missing singer are filled in, plus cover art where a track has none.
+        /// saved until Apply; then a missing artist is filled in, an existing album tag may be corrected, and cover art
+        /// is fetched where a song has none. Songs without an album never gain one.
         /// </summary>
         public void FillAlbumsOnline(IReadOnlyList<Track> tracks)
         {
@@ -1018,12 +1117,12 @@ namespace Needle.ViewModels
                     {
                         Title = t.Title,
                         Artist = t.Artist,
-                        HasAlbum = !IsMissing(t.Album),
+                        HasAlbum = HasAlbumTag(t),
                         FolderPath = t.FolderPath
                     };
                 }
                 // Copies of a song share one lookup; fill any gaps from whichever copy carries them.
-                if (item.Album.Length == 0 && !IsMissing(t.Album)) item.Album = t.Album;
+                if (item.Album.Length == 0 && HasAlbumTag(t)) item.Album = t.Album;
                 if (item.DurationSeconds <= 0 && t.DurationSeconds > 0) item.DurationSeconds = t.DurationSeconds;
                 if (item.TrackNumber <= 0 && t.TrackNumber > 0) item.TrackNumber = t.TrackNumber;
                 if (item.Isrc.Length == 0) item.Isrc = t.Isrc;
@@ -1039,10 +1138,10 @@ namespace Needle.ViewModels
             }
 
             var items = songs.Values.ToList();
-            var bare = items.Count(i => !i.HasAlbum);
+            var bare = items.Count(i => IsMissing(i.Artist));
             var intro = bare == items.Count
-                ? $"{items.Count} song" + (items.Count == 1 ? " has" : "s have") + " no album name."
-                : $"{items.Count} song" + (items.Count == 1 ? "" : "s") + " to look up, " + bare + " of them without an album name.";
+                ? $"{items.Count} song" + (items.Count == 1 ? " has" : "s have") + " no artist name."
+                : $"{items.Count} song" + (items.Count == 1 ? "" : "s") + " to look up, " + bare + " of them without an artist name.";
 
             // Modeless on purpose: the lookup takes minutes, and playback and the main window stay usable meanwhile.
             var online = new OnlineMetadataService(OnlineCacheDirectory(), _settings.ProxyAddress);
@@ -1105,7 +1204,8 @@ namespace Needle.ViewModels
                     if (live == null)
                         continue;
                     var artist = IsMissing(live.Artist) && !string.IsNullOrWhiteSpace(release.Artist) ? release.Artist.Trim() : null;
-                    var album = string.IsNullOrWhiteSpace(release.Title) ? null : release.Title.Trim();
+                    // Only correct an album tag that already exists; never invent one for a single.
+                    var album = HasAlbumTag(live) && !string.IsNullOrWhiteSpace(release.Title) ? release.Title.Trim() : null;
                     if (writeToFiles)
                         writesToRun.Add((live, artist, album));
                     else
@@ -1164,12 +1264,10 @@ namespace Needle.ViewModels
             }
 
             RecleanLibrary();
-            RebuildGroups();
-            RefreshDisplayedTracks();
-            var baseMessage = $"Album names filled in for {changed} track" + (changed == 1 ? "." : "s.");
+            var baseMessage = $"Artist matches applied to {changed} song" + (changed == 1 ? "." : "s.");
             if (writeToFiles)
             {
-                baseMessage = $"Album names written to {wroteTags} file(s)";
+                baseMessage = $"Matches written to {wroteTags} file(s)";
                 if (skippedPlaying > 0) baseMessage += $"; {skippedPlaying} playing file(s) kept in Needle only";
                 if (failedTags > 0) baseMessage += $"; {failedTags} couldn't be written (kept in Needle)";
                 baseMessage += ".";

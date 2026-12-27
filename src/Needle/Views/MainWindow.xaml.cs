@@ -17,8 +17,10 @@ namespace Needle.Views
     public partial class MainWindow : Window
     {
         private readonly MainViewModel _vm;
-        private readonly TrayIconService _tray;
-        private readonly MediaKeysService _mediaKeys;
+        private readonly TrayIconService? _tray;
+        private readonly MediaKeysService? _mediaKeys;
+        internal bool HarnessMode { get; }
+        internal string? HarnessDataDirectory { get; }
         private readonly ImageSource _iconPrev;
         private readonly ImageSource _iconPlay;
         private readonly ImageSource _iconPause;
@@ -33,8 +35,10 @@ namespace Needle.Views
         private bool _pendingMaximized;
         private bool _forceExit;
 
-        public MainWindow()
+        public MainWindow(bool harnessMode = false, string? dataDir = null)
         {
+            HarnessMode = harnessMode;
+            HarnessDataDirectory = dataDir;
             InitializeComponent();
 
             // Open inside the usable screen area, even on small or heavily scaled displays
@@ -60,7 +64,10 @@ namespace Needle.Views
             ThumbNext.ImageSource = _iconNext;
             ThumbFavorite.ImageSource = _iconHeart;
 
-            _vm = new MainViewModel();
+            var harnessDb = harnessMode && !string.IsNullOrWhiteSpace(dataDir)
+                ? System.IO.Path.Combine(dataDir, "needle.db")
+                : null;
+            _vm = new MainViewModel(harnessDb);
             DataContext = _vm;
 
             _windowSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
@@ -70,7 +77,8 @@ namespace Needle.Views
                 try { SaveWindowPlacementNow(); } catch { }
             };
 
-            RestoreWindowPlacement();
+            if (!HarnessMode)
+                RestoreWindowPlacement();
             LocationChanged += (_, _) => OnWindowBoundsChanged();
             SizeChanged += (_, _) => OnWindowBoundsChanged();
 
@@ -79,21 +87,24 @@ namespace Needle.Views
             _vm.RequestTextPrompt += ShowTextPrompt;
             _vm.PropertyChanged += OnViewModelPropertyChanged;
 
-            _tray = new TrayIconService();
-            _tray.ShowRequested += (_, _) => Dispatcher.BeginInvoke(new Action(RestoreWindow));
-            _tray.PlayPauseRequested += (_, _) => Dispatcher.BeginInvoke(new Action(_vm.TogglePlayPause));
-            _tray.NextRequested += (_, _) => Dispatcher.BeginInvoke(new Action(() => _vm.SkipNext(false)));
-            _tray.PreviousRequested += (_, _) => Dispatcher.BeginInvoke(new Action(_vm.SkipPrevious));
-            _tray.ToggleMuteRequested += (_, _) => Dispatcher.BeginInvoke(new Action(_vm.ToggleMute));
-            _tray.ExitRequested += (_, _) => Dispatcher.BeginInvoke(new Action(ExitApplication));
+            if (!HarnessMode)
+            {
+                _tray = new TrayIconService();
+                _tray.ShowRequested += (_, _) => Dispatcher.BeginInvoke(new Action(RestoreWindow));
+                _tray.PlayPauseRequested += (_, _) => Dispatcher.BeginInvoke(new Action(_vm.TogglePlayPause));
+                _tray.NextRequested += (_, _) => Dispatcher.BeginInvoke(new Action(() => _vm.SkipNext(false)));
+                _tray.PreviousRequested += (_, _) => Dispatcher.BeginInvoke(new Action(_vm.SkipPrevious));
+                _tray.ToggleMuteRequested += (_, _) => Dispatcher.BeginInvoke(new Action(_vm.ToggleMute));
+                _tray.ExitRequested += (_, _) => Dispatcher.BeginInvoke(new Action(ExitApplication));
 
-            _mediaKeys = new MediaKeysService();
-            _mediaKeys.PlayPauseRequested += (_, _) => Dispatcher.BeginInvoke(new Action(_vm.TogglePlayPause));
-            _mediaKeys.PlayRequested += (_, _) => Dispatcher.BeginInvoke(new Action(_vm.Play));
-            _mediaKeys.PauseRequested += (_, _) => Dispatcher.BeginInvoke(new Action(_vm.Pause));
-            _mediaKeys.NextRequested += (_, _) => Dispatcher.BeginInvoke(new Action(() => _vm.SkipNext(false)));
-            _mediaKeys.PreviousRequested += (_, _) => Dispatcher.BeginInvoke(new Action(_vm.SkipPrevious));
-            _mediaKeys.StopRequested += (_, _) => Dispatcher.BeginInvoke(new Action(_vm.StopPlayback));
+                _mediaKeys = new MediaKeysService();
+                _mediaKeys.PlayPauseRequested += (_, _) => Dispatcher.BeginInvoke(new Action(_vm.TogglePlayPause));
+                _mediaKeys.PlayRequested += (_, _) => Dispatcher.BeginInvoke(new Action(_vm.Play));
+                _mediaKeys.PauseRequested += (_, _) => Dispatcher.BeginInvoke(new Action(_vm.Pause));
+                _mediaKeys.NextRequested += (_, _) => Dispatcher.BeginInvoke(new Action(() => _vm.SkipNext(false)));
+                _mediaKeys.PreviousRequested += (_, _) => Dispatcher.BeginInvoke(new Action(_vm.SkipPrevious));
+                _mediaKeys.StopRequested += (_, _) => Dispatcher.BeginInvoke(new Action(_vm.StopPlayback));
+            }
 
             _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(2600) };
             _toastTimer.Tick += (_, _) =>
@@ -115,8 +126,11 @@ namespace Needle.Views
             var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
             var dark = 1;
             _ = DwmSetWindowAttribute(handle, 20, ref dark, sizeof(int));
-            try { _mediaKeys.Attach(this); } catch { }
-            UpdateExternalControls();
+            if (!HarnessMode)
+            {
+                try { _mediaKeys!.Attach(this); } catch { }
+                UpdateExternalControls();
+            }
         }
 
         [DllImport("dwmapi.dll")]
@@ -130,6 +144,9 @@ namespace Needle.Views
 
         private void UpdateExternalControls()
         {
+            if (HarnessMode)
+                return;
+
             var track = _vm.CurrentTrack;
             var playing = _vm.IsPlaying;
 
@@ -142,8 +159,8 @@ namespace Needle.Views
                 ? $"{track.Title} — {track.Artist}"
                 : "Needle";
 
-            _tray.UpdateState(track?.Title, playing, _vm.IsMuted);
-            _mediaKeys.UpdateMetadata(track, playing);
+            _tray!.UpdateState(track?.Title, playing, _vm.IsMuted);
+            _mediaKeys!.UpdateMetadata(track, playing);
             AudioSessionTitleService.SetTitle(track == null ? null : $"{track.Title} — {track.Artist}");
         }
 
@@ -279,6 +296,8 @@ namespace Needle.Views
         private void SaveWindowPlacementNow()
         {
             _windowSaveTimer.Stop();
+            if (HarnessMode)
+                return;
 
             var (bounds, isMaximized) = CaptureWindowPlacement();
             if (bounds.Width <= 0 || bounds.Height <= 0
@@ -337,8 +356,8 @@ namespace Needle.Views
             }
 
             try { SaveWindowPlacementNow(); } catch { }
-            try { _mediaKeys.Dispose(); } catch { }
-            try { _tray.Dispose(); } catch { }
+            try { _mediaKeys?.Dispose(); } catch { }
+            try { _tray?.Dispose(); } catch { }
             try { _vm.Dispose(); } catch { }
             Application.Current.Shutdown();
         }
@@ -411,6 +430,13 @@ namespace Needle.Views
             if (Keyboard.FocusedElement is TextBox && e.Key != Key.Escape)
                 return;
 
+            if (e.Key == Key.OemQuestion && (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift)
+            {
+                e.Handled = true;
+                OpenShortcuts();
+                return;
+            }
+
             if (e.Key == Key.Escape)
             {
                 if (CloseTopPanel())
@@ -435,10 +461,11 @@ namespace Needle.Views
                 return;
             }
 
-            // Left/Right seek 5 seconds even when a button or list row has focus; only a
-            // focused slider keeps the arrows for itself (seek slider uses the same 5 s step).
+            // Left/Right seek 5 seconds anywhere outside a list, grid, combo box or focused
+            // slider. Lists keep the arrows for row navigation; sliders use the same 5 s step.
             if (e.Key is Key.Left or Key.Right
-                && Keyboard.FocusedElement is not (System.Windows.Controls.Primitives.RangeBase or System.Windows.Controls.ComboBox))
+                && Keyboard.FocusedElement is not (ListBoxItem or ListView or ListBox
+                    or System.Windows.Controls.Primitives.RangeBase or System.Windows.Controls.ComboBox))
             {
                 _vm.SeekBy(e.Key == Key.Right ? 5 : -5);
                 e.Handled = true;
@@ -505,12 +532,6 @@ namespace Needle.Views
 
         private bool CloseTopPanel()
         {
-            if (_vm.IsQueueOpen)
-            {
-                _vm.IsQueueOpen = false;
-                return true;
-            }
-
             if (_vm.CurrentPage == Models.NavPage.NowPlaying)
             {
                 _vm.ToggleNowPlayingCommand.Execute(null);
@@ -536,10 +557,17 @@ namespace Needle.Views
 
         #region Dialogs
 
-        private string? ShowTextPrompt(string title, string label, string defaultValue)
+        private string? ShowTextPrompt(string title, string label, string defaultValue, string confirmText)
         {
-            var dialog = new PromptDialog(title, label, defaultValue) { Owner = this };
+            var dialog = new PromptDialog(title, label, defaultValue, confirmText) { Owner = this };
             return dialog.ShowDialog() == true ? dialog.ResponseText : null;
+        }
+
+        /// <summary>Opens the keyboard shortcut list, from the ? key or the info button in the top bar.</summary>
+        public void OpenShortcuts()
+        {
+            var dialog = new ShortcutsDialog { Owner = this };
+            dialog.ShowDialog();
         }
 
         #endregion

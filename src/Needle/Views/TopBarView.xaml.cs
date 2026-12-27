@@ -34,5 +34,11 @@ namespace Needle.Views
 
         private void SearchBox_FocusChanged(object sender, KeyboardFocusChangedEventArgs e)
             => SearchPill.BorderBrush = (Brush)FindResource(SearchBox.IsKeyboardFocused ? "TextTertiary" : "BorderHairline");
+
+        private void Shortcuts_Click(object sender, RoutedEventArgs e)
+        {
+            if (Window.GetWindow(this) is MainWindow main)
+                main.OpenShortcuts();
+        }
     }
 }

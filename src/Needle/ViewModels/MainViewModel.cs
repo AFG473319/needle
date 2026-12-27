@@ -30,6 +30,7 @@ namespace Needle.ViewModels
         private readonly DispatcherTimer _volumeSaveTimer;
 
         private readonly List<Track> _allTracks = new List<Track>();
+        internal IReadOnlyList<Track> AllTracks => _allTracks;
         private AppSettings _settings;
         private int _savePositionCounter;
         private volatile bool _disposed;
@@ -42,7 +43,7 @@ namespace Needle.ViewModels
         public event EventHandler? PlaybackVisualStateChanged;
         public event EventHandler<int>? ActiveLyricChanged;
         public event EventHandler? RequestPromptExit;
-        public event Func<string, string, string, string?>? RequestTextPrompt;
+        public event Func<string, string, string, string, string?>? RequestTextPrompt;
         public ObservableCollection<Track> DisplayedTracks { get; } = new ObservableCollection<Track>();
         public ObservableCollection<AlbumGroup> Albums { get; } = new ObservableCollection<AlbumGroup>();
         public ObservableCollection<ArtistGroup> Artists { get; } = new ObservableCollection<ArtistGroup>();
@@ -66,7 +67,9 @@ namespace Needle.ViewModels
             OnPropertyChanged(nameof(CurrentTitle));
             OnPropertyChanged(nameof(CurrentArtist));
             OnPropertyChanged(nameof(CurrentAlbum));
+            OnPropertyChanged(nameof(HasCurrentAlbum));
             FetchLyricsCommand?.RaiseCanExecuteChanged();
+            ReloadLyricsCommand?.RaiseCanExecuteChanged();
             PlaybackVisualStateChanged?.Invoke(this, EventArgs.Empty);
         }
 
@@ -88,6 +91,7 @@ namespace Needle.ViewModels
         public RelayCommand CycleRepeatCommand { get; }
         public RelayCommand ToggleMuteCommand { get; }
         public RelayCommand ToggleSortDirectionCommand { get; }
+        public RelayCommand<SortField> SortByCommand { get; }
         public RelayCommand<Track?> PlayTrackCommand { get; }
         public RelayCommand<Track?> ToggleFavoriteCommand { get; }
         public RelayCommand<Track?> PlayNextCommand { get; }
@@ -100,7 +104,10 @@ namespace Needle.ViewModels
         public RelayCommand ShufflePlayDisplayedCommand { get; }
         public RelayCommand<AlbumGroup?> OpenAlbumCommand { get; }
         public RelayCommand<AlbumGroup?> PlayAlbumCommand { get; }
+        public RelayCommand<AlbumGroup?> ShuffleAlbumCommand { get; }
         public RelayCommand<ArtistGroup?> OpenArtistCommand { get; }
+        public RelayCommand<ArtistGroup?> PlayArtistCommand { get; }
+        public RelayCommand<ArtistGroup?> ShuffleArtistCommand { get; }
         public RelayCommand<FolderGroup?> OpenFolderCommand { get; }
         public RelayCommand ClearGroupSelectionCommand { get; }
         public RelayCommand CreatePlaylistCommand { get; }
@@ -118,10 +125,12 @@ namespace Needle.ViewModels
         public RelayCommand<Track?> PlayQueueTrackCommand { get; }
         public RelayCommand ExitAppCommand { get; }
         public RelayCommand GoBackCommand { get; }
+        public RelayCommand GoForwardCommand { get; }
         public RelayCommand ToggleQueueCommand { get; }
         public RelayCommand ToggleDetailPanelCommand { get; }
         public RelayCommand<LyricLine?> SeekToLyricCommand { get; }
         public RelayCommand FetchLyricsCommand { get; }
+        public RelayCommand ReloadLyricsCommand { get; }
         public RelayCommand CacheLyricsCommand { get; }
         public RelayCommand AnalyzeLoudnessCommand { get; }
         public RelayCommand SearchDownloadsCommand { get; }
@@ -133,14 +142,18 @@ namespace Needle.ViewModels
         public RelayCommand<string?> OpenArtistNamedCommand { get; }
         public RelayCommand<Track?> OpenAlbumNamedCommand { get; }
         public RelayCommand<ShelfItem?> OpenShelfItemCommand { get; }
+        public RelayCommand<ShelfItem?> PlayShelfItemCommand { get; }
+        public RelayCommand<ShelfItem?> ShuffleShelfItemCommand { get; }
         public RelayCommand<ArtistGroup?> ChooseArtistImageCommand { get; }
         public RelayCommand OpenWrappedStoriesCommand { get; }
         public RelayCommand<ArtistGroup?> ResetArtistImageCommand { get; }
 
 
-        public MainViewModel()
+        public MainViewModel() : this(null) { }
+
+        internal MainViewModel(string? dbPath)
         {
-            _db = new DatabaseService();
+            _db = new DatabaseService(dbPath);
             _artwork = new ArtworkService(_db.ArtworkCacheDirectory);
             _scanner = new LibraryScannerService(_db, _artwork);
             _player = new AudioPlayerService();
@@ -180,6 +193,7 @@ namespace Needle.ViewModels
             CycleRepeatCommand = new RelayCommand(CycleRepeat);
             ToggleMuteCommand = new RelayCommand(ToggleMute);
             ToggleSortDirectionCommand = new RelayCommand(() => { SortAscending = !SortAscending; });
+            SortByCommand = new RelayCommand<SortField>(SortBy);
             PlayTrackCommand = new RelayCommand<Track?>(PlayTrackFromContext);
             ToggleFavoriteCommand = new RelayCommand<Track?>(ToggleFavorite);
             PlayNextCommand = new RelayCommand<Track?>(PlayNextTrack);
@@ -196,21 +210,27 @@ namespace Needle.ViewModels
                 SelectedAlbum = g;
                 CurrentPage = NavPage.Albums;
                 RefreshDisplayedTracks();
+                PushHistory();
             });
             PlayAlbumCommand = new RelayCommand<AlbumGroup?>(g => { if (g != null) PlayList(g.Tracks, 0, shuffle: false); });
+            ShuffleAlbumCommand = new RelayCommand<AlbumGroup?>(g => { if (g != null) PlayList(g.Tracks, 0, shuffle: true); });
             OpenArtistCommand = new RelayCommand<ArtistGroup?>(g =>
             {
                 ClearSearchForNavigation();
                 SelectedArtist = g;
                 CurrentPage = NavPage.Artists;
                 RefreshDisplayedTracks();
+                PushHistory();
             });
+            PlayArtistCommand = new RelayCommand<ArtistGroup?>(g => { if (g != null) PlayList(g.Tracks, 0, shuffle: false); });
+            ShuffleArtistCommand = new RelayCommand<ArtistGroup?>(g => { if (g != null) PlayList(g.Tracks, 0, shuffle: true); });
             OpenFolderCommand = new RelayCommand<FolderGroup?>(g =>
             {
                 ClearSearchForNavigation();
                 SelectedFolder = g;
                 CurrentPage = NavPage.Folders;
                 RefreshDisplayedTracks();
+                PushHistory();
             });
             ClearGroupSelectionCommand = new RelayCommand(GoBackFromGroup);
             CreatePlaylistCommand = new RelayCommand(CreatePlaylist);
@@ -226,13 +246,14 @@ namespace Needle.ViewModels
             MovePlaylistTrackUpCommand = new RelayCommand<Track?>(t => MoveSelectedPlaylistTrack(t, -1));
             MovePlaylistTrackDownCommand = new RelayCommand<Track?>(t => MoveSelectedPlaylistTrack(t, +1));
             SetSleepTimerCommand = new RelayCommand<SleepTimerOption>(SetSleepTimer);
-            ExportWrappedPngCommand = new RelayCommand(ExportWrappedPng);
+            ExportWrappedPngCommand = new RelayCommand(ExportWrappedPng, () => WrappedReport?.HasData == true);
             ToggleNowPlayingCommand = new RelayCommand(ToggleNowPlaying);
             ClearSearchCommand = new RelayCommand(() => SearchQuery = string.Empty);
             ToggleCurrentFavoriteCommand = new RelayCommand(() => ToggleFavorite(CurrentTrack));
             PlayQueueTrackCommand = new RelayCommand<Track?>(PlayFromQueue);
             ExitAppCommand = new RelayCommand(() => RequestPromptExit?.Invoke(this, EventArgs.Empty));
             GoBackCommand = new RelayCommand(GoBack);
+            GoForwardCommand = new RelayCommand(GoForward);
             ToggleQueueCommand = new RelayCommand(() => IsQueueOpen = !IsQueueOpen);
             ToggleDetailPanelCommand = new RelayCommand(() => IsDetailPanelOpen = !IsDetailPanelOpen);
             SeekToLyricCommand = new RelayCommand<LyricLine?>(line =>
@@ -246,6 +267,8 @@ namespace Needle.ViewModels
             });
             FetchLyricsCommand = new RelayCommand(() => _ = FetchLyricsOnlineAsync(),
                 () => CurrentTrack != null && !HasLyrics && !IsFetchingLyrics);
+            ReloadLyricsCommand = new RelayCommand(() => _ = FetchLyricsOnlineAsync(),
+                () => CurrentTrack != null && !IsFetchingLyrics);
             CacheLyricsCommand = new RelayCommand(() => _ = CacheMissingLyricsAsync(), () => _lyricsCacheWindow == null);
             AnalyzeLoudnessCommand = new RelayCommand(() => _ = AnalyzeLoudnessAsync(), () => !IsAnalyzingLoudness);
             SearchDownloadsCommand = new RelayCommand(() => _ = SearchDownloadsAsync(), CanSearchDownloads);
@@ -266,6 +289,7 @@ namespace Needle.ViewModels
                 SelectedPlaylist = p;
                 CurrentPage = NavPage.Playlists;
                 RefreshSelectedPlaylistTracks();
+                PushHistory();
             });
             OpenArtistNamedCommand = new RelayCommand<string?>(name =>
             {
@@ -279,42 +303,39 @@ namespace Needle.ViewModels
             });
             OpenAlbumNamedCommand = new RelayCommand<Track?>(track =>
             {
-                if (track == null) return;
-                var albumName = string.IsNullOrWhiteSpace(track.Album) ? "Unknown Album" : track.Album.Trim();
-                if (albumName == "Unknown Album") return;
+                if (track == null || string.IsNullOrWhiteSpace(track.Album)) return;
+                var albumName = track.Album.Trim();
                 var artistName = ArtistNames.Lead(string.IsNullOrWhiteSpace(track.Artist) ? "Unknown Artist" : track.Artist);
                 var group = Albums.FirstOrDefault(a => a.Album.Equals(albumName, StringComparison.OrdinalIgnoreCase)
                                                    && a.Artist.Equals(artistName, StringComparison.OrdinalIgnoreCase))
-                    ?? Albums.FirstOrDefault(a => a.Album.Equals(albumName, StringComparison.OrdinalIgnoreCase))
-                    ?? new AlbumGroup
-                    {
-                        Album = albumName,
-                        Artist = artistName,
-                        Tracks = _allTracks.Where(t => t.Album.Equals(albumName, StringComparison.OrdinalIgnoreCase)
-                                                    && ArtistNames.Lead(t.Artist).Equals(artistName, StringComparison.OrdinalIgnoreCase)).ToList()
-                    };
-                OpenAlbumCommand.Execute(group);
+                    ?? Albums.FirstOrDefault(a => a.Album.Equals(albumName, StringComparison.OrdinalIgnoreCase)
+                                                   && a.Tracks.Contains(track));
+                if (group != null)
+                    OpenAlbumCommand.Execute(group);
             });
-            OpenWrappedStoriesCommand = new RelayCommand(OpenWrappedStories);
+            OpenWrappedStoriesCommand = new RelayCommand(OpenWrappedStories, () => WrappedReport?.HasData == true);
             ChooseArtistImageCommand = new RelayCommand<ArtistGroup?>(ChooseArtistImage);
             ResetArtistImageCommand = new RelayCommand<ArtistGroup?>(ResetArtistImage);
+            PlayShelfItemCommand = new RelayCommand<ShelfItem?>(item =>
+            {
+                if (item?.Track != null) PlayList(new[] { item.Track }, 0, shuffle: false);
+                else if (item?.Album != null) PlayList(item.Album.Tracks, 0, shuffle: false);
+            });
+            ShuffleShelfItemCommand = new RelayCommand<ShelfItem?>(item =>
+            {
+                if (item?.Album != null) PlayList(item.Album.Tracks, 0, shuffle: true);
+                else if (item?.Track != null) PlayList(new[] { item.Track }, 0, shuffle: true);
+            });
             OpenShelfItemCommand = new RelayCommand<ShelfItem?>(item =>
             {
                 if (item == null)
                     return;
 
-                // A card that remembers a track resumes it; an album card opens the album.
+                // A song card plays that song; an album card opens the album page.
                 if (item.Track != null)
-                {
-                    var neighbours = RecentlyPlayed.Where(s => s.Track != null).Select(s => s.Track!).ToList();
-                    var index = neighbours.FindIndex(t => t.Id == item.Track.Id);
-                    if (index >= 0)
-                        PlayList(neighbours, index, shuffle: false);
-                }
+                    PlayList(new[] { item.Track }, 0, shuffle: false);
                 else if (item.Album != null)
-                {
                     OpenAlbumCommand.Execute(item.Album);
-                }
             });
 
             InitMetadataCommands();
@@ -330,6 +351,7 @@ namespace Needle.ViewModels
             _uiTimer.Start();
 
             InitializeLibraryFromCache();
+            PushHistory();
         }
         public string StatusMessage
         {

@@ -153,6 +153,8 @@ namespace Needle.Services
         private static List<RankedItem> BuildTopAlbums(List<PlayHistoryEntry> entries, int take)
         {
             var grouped = entries
+                .Where(e => !string.IsNullOrWhiteSpace(e.Album)
+                         && !e.Album.Trim().Equals("Unknown Album", StringComparison.OrdinalIgnoreCase))
                 .GroupBy(e => $"{e.Album}||{e.Artist}", StringComparer.OrdinalIgnoreCase)
                 .Select(g => new
                 {

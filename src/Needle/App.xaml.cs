@@ -12,26 +12,41 @@ namespace Needle
     {
         private static Mutex? _singleInstanceMutex;
         private static readonly object CrashLogLock = new object();
+        private static string? _harnessDataDirectory;
+        private static readonly string SingleInstanceName = @"Local\Needle.SingleInstance";
+        private static readonly string HarnessInstanceName = @"Local\Needle.SingleInstance.Harness";
         private bool _startupComplete;
+        private static bool _harnessMode;
 
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
 
-            DispatcherUnhandledException += OnDispatcherUnhandledException;
-            AppDomain.CurrentDomain.UnhandledException += (_, args) => LogCrash(args.ExceptionObject as Exception);
-            TaskScheduler.UnobservedTaskException += (_, args) =>
+            var args = e.Args;
+            var harness = args.Contains("--harness", StringComparer.OrdinalIgnoreCase);
+            _harnessMode = harness;
+            for (var i = 0; i < args.Length - 1; i++)
             {
-                LogCrash(args.Exception);
-                args.SetObserved();
+                if (args[i].Equals("--data-dir", StringComparison.OrdinalIgnoreCase))
+                    _harnessDataDirectory = args[i + 1];
+            }
+
+            DispatcherUnhandledException += OnDispatcherUnhandledException;
+            AppDomain.CurrentDomain.UnhandledException += (_, unhandled) => LogCrash(unhandled.ExceptionObject as Exception);
+            TaskScheduler.UnobservedTaskException += (_, faulted) =>
+            {
+                LogCrash(faulted.Exception);
+                faulted.SetObserved();
             };
 
+            var mutexName = harness ? HarnessInstanceName : SingleInstanceName;
             try
             {
-                _singleInstanceMutex = new Mutex(true, @"Local\Needle.SingleInstance", out var createdNew);
+                _singleInstanceMutex = new Mutex(true, mutexName, out var createdNew);
                 if (!createdNew)
                 {
-                    MessageBox.Show("Needle is already running.", "Needle", MessageBoxButton.OK, MessageBoxImage.Information);
+                    if (!harness)
+                        MessageBox.Show("Needle is already running.", "Needle", MessageBoxButton.OK, MessageBoxImage.Information);
                     Shutdown();
                     return;
                 }
@@ -39,13 +54,13 @@ namespace Needle
             catch (AbandonedMutexException)
             {
                 // A previous instance exited without releasing the mutex; take ownership and continue.
-                try { _singleInstanceMutex = new Mutex(true, @"Local\Needle.SingleInstance", out _); } catch { }
+                try { _singleInstanceMutex = new Mutex(true, mutexName, out _); } catch { }
             }
             catch { }
 
             try
             {
-                var window = new Views.MainWindow();
+                var window = new Views.MainWindow(harness, _harnessDataDirectory);
                 MainWindow = window;
                 // Windows can end the session without raising Window.Closing.
                 SessionEnding += (_, _) => window.FlushBeforeExit();
@@ -53,7 +68,19 @@ namespace Needle
                 // --minimized opens straight in the tray, for starting with Windows. Creating
                 // the HWND without showing it still fires SourceInitialized, so media keys and
                 // system transport controls are registered from the first launch.
-                if (!e.Args.Contains("--minimized", StringComparer.OrdinalIgnoreCase))
+                if (harness)
+                {
+                    // Off-screen, inactive and absent from the taskbar: the HWND exists so WPF
+                    // layout and RenderTargetBitmap work, but nothing can appear on the desktop.
+                    window.ShowActivated = false;
+                    window.ShowInTaskbar = false;
+                    window.WindowStartupLocation = WindowStartupLocation.Manual;
+                    window.Left = -32000;
+                    window.Top = -32000;
+                    window.Show();
+                    window.StartHarness();
+                }
+                else if (!args.Contains("--minimized", StringComparer.OrdinalIgnoreCase))
                     window.Show();
                 else
                     new System.Windows.Interop.WindowInteropHelper(window).EnsureHandle();
@@ -62,13 +89,16 @@ namespace Needle
             catch (Exception ex)
             {
                 LogCrash(ex);
-                try
+                if (!harness)
                 {
-                    MessageBox.Show(
-                        "Needle could not start.\n\nDetails were written to the crash log in your local app data folder.",
-                        "Needle", MessageBoxButton.OK, MessageBoxImage.Error);
+                    try
+                    {
+                        MessageBox.Show(
+                            "Needle could not start.\n\nDetails were written to the crash log in your local app data folder.",
+                            "Needle", MessageBoxButton.OK, MessageBoxImage.Error);
+                    }
+                    catch { }
                 }
-                catch { }
                 Shutdown(-1);
             }
         }
@@ -78,9 +108,7 @@ namespace Needle
             LogCrash(e.Exception);
             e.Handled = true;
             if (!_startupComplete)
-            {
                 try { Shutdown(-1); } catch { }
-            }
         }
 
         private static void LogCrash(Exception? ex)
@@ -91,9 +119,11 @@ namespace Needle
             {
                 try
                 {
-                    var dir = Path.Combine(
-                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                        "Needle", "logs");
+                    var dir = !string.IsNullOrWhiteSpace(_harnessDataDirectory) && _harnessMode
+                        ? _harnessDataDirectory
+                        : Path.Combine(
+                            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                            "Needle", "logs");
                     Directory.CreateDirectory(dir);
                     var path = Path.Combine(dir, "crash.log");
                     var info = new FileInfo(path);
