@@ -421,11 +421,15 @@ namespace Needle.ViewModels
             var selectedArtistPaths = SelectedArtist?.Tracks.Select(t => t.FilePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var selectedFolderPaths = SelectedFolder?.Tracks.Select(t => t.FilePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+            // Only real, multi-track releases form albums. A lone song — whether it carries an
+            // album tag for a single release or none at all — stays a song everywhere in the app.
             Albums.Clear();
             foreach (var g in _allTracks
-                .GroupBy(t => (string.IsNullOrWhiteSpace(t.Album) ? "Unknown Album" : t.Album)
+                .Where(t => !string.IsNullOrWhiteSpace(t.Album))
+                .GroupBy(t => t.Album.Trim()
                             + "\0" + ArtistNames.Lead(string.IsNullOrWhiteSpace(t.Artist) ? "Unknown Artist" : t.Artist),
                     StringComparer.OrdinalIgnoreCase)
+                .Where(g => g.Count() >= 2)
                 .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
             {
                 var parts = g.Key.Split('\0');
@@ -458,7 +462,7 @@ namespace Needle.ViewModels
                 {
                     Artist = g.Key,
                     Tracks = list,
-                    AlbumCount = list.Select(t => t.Album).Distinct(StringComparer.OrdinalIgnoreCase).Count()
+                    AlbumCount = Albums.Count(a => a.Tracks.Any(list.Contains))
                 });
             }
 

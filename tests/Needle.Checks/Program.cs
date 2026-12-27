@@ -353,6 +353,10 @@ namespace Needle.Checks
 
             var fromFile = cleaner.CleanTitle("", "Some Artist", "Some Artist - Real Title.mp3", words);
             Check(fromFile.Title.Length > 0, "blank title falls back to the file name");
+
+            Check(cleaner.CleanAlbum("", words).Length == 0, "blank album stays blank");
+            Check(cleaner.CleanAlbum("Unknown Album", words).Length == 0, "placeholder album stays blank");
+            Check(cleaner.CleanAlbum("Some Album", words) == "Some Album", "real album name is kept");
         }
 
         private static void VacuumInto(string dbPath, string target)

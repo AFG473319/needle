@@ -66,6 +66,7 @@ namespace Needle.ViewModels
             OnPropertyChanged(nameof(CurrentTitle));
             OnPropertyChanged(nameof(CurrentArtist));
             OnPropertyChanged(nameof(CurrentAlbum));
+            OnPropertyChanged(nameof(HasCurrentAlbum));
             FetchLyricsCommand?.RaiseCanExecuteChanged();
             ReloadLyricsCommand?.RaiseCanExecuteChanged();
             PlaybackVisualStateChanged?.Invoke(this, EventArgs.Empty);
@@ -300,57 +301,39 @@ namespace Needle.ViewModels
             });
             OpenAlbumNamedCommand = new RelayCommand<Track?>(track =>
             {
-                if (track == null) return;
-                var albumName = string.IsNullOrWhiteSpace(track.Album) ? "Unknown Album" : track.Album.Trim();
-                if (albumName == "Unknown Album") return;
+                if (track == null || string.IsNullOrWhiteSpace(track.Album)) return;
+                var albumName = track.Album.Trim();
                 var artistName = ArtistNames.Lead(string.IsNullOrWhiteSpace(track.Artist) ? "Unknown Artist" : track.Artist);
                 var group = Albums.FirstOrDefault(a => a.Album.Equals(albumName, StringComparison.OrdinalIgnoreCase)
                                                    && a.Artist.Equals(artistName, StringComparison.OrdinalIgnoreCase))
-                    ?? Albums.FirstOrDefault(a => a.Album.Equals(albumName, StringComparison.OrdinalIgnoreCase))
-                    ?? new AlbumGroup
-                    {
-                        Album = albumName,
-                        Artist = artistName,
-                        Tracks = _allTracks.Where(t => t.Album.Equals(albumName, StringComparison.OrdinalIgnoreCase)
-                                                    && ArtistNames.Lead(t.Artist).Equals(artistName, StringComparison.OrdinalIgnoreCase)).ToList()
-                    };
-                OpenAlbumCommand.Execute(group);
+                    ?? Albums.FirstOrDefault(a => a.Album.Equals(albumName, StringComparison.OrdinalIgnoreCase)
+                                                   && a.Tracks.Contains(track));
+                if (group != null)
+                    OpenAlbumCommand.Execute(group);
             });
             OpenWrappedStoriesCommand = new RelayCommand(OpenWrappedStories, () => WrappedReport?.HasData == true);
             ChooseArtistImageCommand = new RelayCommand<ArtistGroup?>(ChooseArtistImage);
             ResetArtistImageCommand = new RelayCommand<ArtistGroup?>(ResetArtistImage);
             PlayShelfItemCommand = new RelayCommand<ShelfItem?>(item =>
             {
-                if (item == null) return;
-                if (item.Track != null) PlayList(new[] { item.Track }, 0, shuffle: false);
-                else if (item.Album != null) PlayList(item.Album.Tracks, 0, shuffle: false);
+                if (item?.Track != null) PlayList(new[] { item.Track }, 0, shuffle: false);
+                else if (item?.Album != null) PlayList(item.Album.Tracks, 0, shuffle: false);
             });
             ShuffleShelfItemCommand = new RelayCommand<ShelfItem?>(item =>
             {
-                if (item == null) return;
-                var tracks = item.Track != null
-                    ? (IReadOnlyList<Track>)new[] { item.Track }
-                    : item.Album?.Tracks;
-                if (tracks != null && tracks.Count > 0)
-                    PlayList(tracks, 0, shuffle: true);
+                if (item?.Album != null) PlayList(item.Album.Tracks, 0, shuffle: true);
+                else if (item?.Track != null) PlayList(new[] { item.Track }, 0, shuffle: true);
             });
             OpenShelfItemCommand = new RelayCommand<ShelfItem?>(item =>
             {
                 if (item == null)
                     return;
 
-                // A card that remembers a track resumes it; an album card opens the album.
+                // A song card plays that song; an album card opens the album page.
                 if (item.Track != null)
-                {
-                    var neighbours = RecentlyPlayed.Where(s => s.Track != null).Select(s => s.Track!).ToList();
-                    var index = neighbours.FindIndex(t => t.Id == item.Track.Id);
-                    if (index >= 0)
-                        PlayList(neighbours, index, shuffle: false);
-                }
+                    PlayList(new[] { item.Track }, 0, shuffle: false);
                 else if (item.Album != null)
-                {
                     OpenAlbumCommand.Execute(item.Album);
-                }
             });
 
             InitMetadataCommands();

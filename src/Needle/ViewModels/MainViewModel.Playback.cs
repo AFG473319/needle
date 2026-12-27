@@ -66,6 +66,8 @@ namespace Needle.ViewModels
         public string CurrentTitle => CurrentTrack?.Title ?? "Nothing playing";
         public string CurrentArtist => CurrentTrack?.Artist ?? "Choose a track to begin";
         public string CurrentAlbum => CurrentTrack?.Album ?? string.Empty;
+        /// <summary>Only songs that belong to a real multi-track album offer an album link.</summary>
+        public bool HasCurrentAlbum => CurrentTrack != null && Albums.Any(a => a.Tracks.Contains(CurrentTrack));
 
         public BitmapImage? CurrentArtwork
         {

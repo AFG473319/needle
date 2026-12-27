@@ -153,9 +153,9 @@ namespace Needle.Views
         }
 
         /// <summary>Submenu listing every playlist, or the way to make the first one.</summary>
-        public static MenuItem PlaylistMenu(MainViewModel vm, IReadOnlyList<Track> tracks)
+        public static MenuItem PlaylistMenu(MainViewModel vm, IReadOnlyList<Track> tracks, string header = "Add to playlist")
         {
-            var menu = new MenuItem { Header = "Add to playlist", Icon = MenuIcon("I.PlaylistPlus") };
+            var menu = new MenuItem { Header = header, Icon = MenuIcon("I.PlaylistPlus") };
 
             if (vm.Playlists.Count == 0)
             {
@@ -210,25 +210,42 @@ namespace Needle.Views
             return menu;
         }
 
-        /// <summary>Actions for a card on the Home shelves.</summary>
+        /// <summary>Actions for a card on the Home shelves, scoped to the song or album shown.</summary>
         public static ContextMenu ShelfItemMenu(MainViewModel vm, ShelfItem item)
         {
-            IReadOnlyList<Track> tracks;
             if (item.Track != null)
-                tracks = new[] { item.Track };
-            else if (item.Album != null)
-                tracks = item.Album.Tracks;
-            else
-                tracks = Array.Empty<Track>();
-            var menu = new ContextMenu();
-            menu.Items.Add(Item(item.Track != null ? "Play" : "Play album", "I.Play", () => vm.PlayShelfItemCommand.Execute(item)));
-            menu.Items.Add(Item("Shuffle", "I.Shuffle", () => vm.ShuffleShelfItemCommand.Execute(item)));
+                return SongCardMenu(vm, item.Track);
             if (item.Album != null)
-                menu.Items.Add(Item("Open album", "I.Disc", () => vm.OpenAlbumCommand.Execute(item.Album)));
+                return AlbumCardMenu(vm, item.Album);
+            return new ContextMenu();
+        }
+
+        private static ContextMenu SongCardMenu(MainViewModel vm, Track track)
+        {
+            var one = new[] { track };
+            var menu = new ContextMenu();
+            menu.Items.Add(Item("Play song", "I.Play", () => vm.PlayList(one, 0, shuffle: false)));
+            menu.Items.Add(Item("Play next", "I.PlayNext", () => vm.PlayTracksNext(one)));
+            menu.Items.Add(Item("Add to queue", "I.AddToQueue", () => vm.AddTracksToQueue(one)));
+            menu.Items.Add(PlaylistMenu(vm, one));
             menu.Items.Add(new Separator());
-            menu.Items.Add(Item("Play next", "I.PlayNext", () => vm.PlayTracksNext(tracks)));
-            menu.Items.Add(Item("Add to queue", "I.AddToQueue", () => vm.AddTracksToQueue(tracks)));
-            menu.Items.Add(PlaylistMenu(vm, tracks));
+            menu.Items.Add(Item(track.IsFavorite ? "Remove from Favorites" : "Add to Favorites", "I.Heart",
+                () => vm.SetTracksFavorite(one, !track.IsFavorite)));
+            menu.Items.Add(Item("Edit info…", "I.Edit", () => vm.EditTracks(one)));
+            menu.Items.Add(Item("Show in folder", "I.FolderOpen", () => ShowInFolder(track)));
+            return menu;
+        }
+
+        private static ContextMenu AlbumCardMenu(MainViewModel vm, AlbumGroup album)
+        {
+            var menu = new ContextMenu();
+            menu.Items.Add(Item("Play album", "I.Play", () => vm.PlayAlbumCommand.Execute(album)));
+            menu.Items.Add(Item("Open album", "I.Disc", () => vm.OpenAlbumCommand.Execute(album)));
+            menu.Items.Add(Item("Shuffle album", "I.Shuffle", () => vm.ShuffleAlbumCommand.Execute(album)));
+            menu.Items.Add(new Separator());
+            menu.Items.Add(Item("Play album next", "I.PlayNext", () => vm.PlayTracksNext(album.Tracks)));
+            menu.Items.Add(Item("Add album to queue", "I.AddToQueue", () => vm.AddTracksToQueue(album.Tracks)));
+            menu.Items.Add(PlaylistMenu(vm, album.Tracks, "Add album to playlist"));
             return menu;
         }
 

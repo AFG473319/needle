@@ -68,7 +68,7 @@
                                 Visibility="{Binding HasCurrentTrack, Converter={StaticResource BoolToVis}}" />
                         <Button Content="{Binding CurrentAlbum}" FontSize="13" Style="{StaticResource LinkButton}" Foreground="{StaticResource TextTertiary}" HorizontalAlignment="Left" Margin="0,10,0,0" MaxWidth="420"
                                 AutomationProperties.Name="Open album" Command="{Binding OpenAlbumNamedCommand}" CommandParameter="{Binding CurrentTrack}"
-                                Visibility="{Binding HasCurrentTrack, Converter={StaticResource BoolToVis}}" />
+                                Visibility="{Binding HasCurrentAlbum, Converter={StaticResource BoolToVis}}" />
 
                         <ScrollViewer x:Name="LyricsScroller" Margin="-8,22,0,0" MinHeight="180" MaxHeight="520"
                                       VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"

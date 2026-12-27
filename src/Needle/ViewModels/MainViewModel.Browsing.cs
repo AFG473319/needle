@@ -281,7 +281,7 @@ namespace Needle.ViewModels
             nameof(ShowListPage), nameof(ShowAlbumsGrid), nameof(ShowArtistsGrid), nameof(ShowFoldersGrid),
             nameof(ShowPlaylistsHome), nameof(ShowHome), nameof(ShowWrapped), nameof(ShowSettings), nameof(ShowDownload), nameof(ShowNowPlaying),
             nameof(ShowWelcome), nameof(ShowLibraryEmpty), nameof(ShowSearchTools), nameof(ShowPageMore), nameof(HasMusicFolder), nameof(IsLibraryEmpty),
-            nameof(HomeSummary), nameof(EmptyListTitle), nameof(EmptyListMessage), nameof(MissingInfoText), nameof(MissingLyricsText)
+            nameof(HomeSummary), nameof(EmptyListTitle), nameof(EmptyListMessage), nameof(MissingInfoText), nameof(MissingLyricsText), nameof(HasCurrentAlbum)
         };
 
 
@@ -544,40 +544,75 @@ namespace Needle.ViewModels
                 CurrentPage = NavPage.NowPlaying;
         }
 
+        private ShelfItem SongCard(Track track) => new()
+        {
+            Title = track.Title,
+            Subtitle = track.Artist,
+            Artwork = track.Thumbnail ?? _artwork.LoadImage(track.ArtworkPath, 300),
+            Track = track
+        };
+
+        private ShelfItem AlbumCard(AlbumGroup album) => new()
+        {
+            Title = album.Album,
+            Subtitle = album.Artist,
+            Artwork = album.CoverImage,
+            Album = album
+        };
+
         private void RefreshHome()
         {
-            // One card per album, so a run of tracks from the same record does not fill the whole shelf.
+            // A song is a first-class card; only a multi-track album collapses into one album card.
+            // Map every album member once so both shelves classify tracks the same way.
+            var albumByPath = new Dictionary<string, AlbumGroup>(StringComparer.OrdinalIgnoreCase);
+            foreach (var album in Albums)
+                foreach (var t in album.Tracks)
+                    albumByPath[t.FilePath] = album;
+
             RecentlyPlayed.Clear();
-            var seenAlbums = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var path in _db.GetRecentlyPlayedPaths(24))
+            var seenPlayedAlbums = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var seenPlayedSongs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var path in _db.GetRecentlyPlayedPaths(32))
             {
                 var track = _allTracks.FirstOrDefault(t => t.FilePath.Equals(path, StringComparison.OrdinalIgnoreCase));
-                if (track == null || !seenAlbums.Add($"{track.Artist}\0{track.Album}"))
+                if (track == null)
                     continue;
 
-                var album = Albums.FirstOrDefault(a => a.Album.Equals(track.Album, StringComparison.OrdinalIgnoreCase));
-                RecentlyPlayed.Add(new ShelfItem
+                if (albumByPath.TryGetValue(track.FilePath, out var playedAlbum))
                 {
-                    Title = track.Title,
-                    Subtitle = track.Artist,
-                    Artwork = _artwork.LoadImage(track.ArtworkPath, 300),
-                    Track = track,
-                    Album = album
-                });
+                    if (!seenPlayedAlbums.Add($"{playedAlbum.Artist}\0{playedAlbum.Album}"))
+                        continue;
+                    RecentlyPlayed.Add(AlbumCard(playedAlbum));
+                }
+                else
+                {
+                    if (!seenPlayedSongs.Add($"{track.Artist}\0{track.Title}"))
+                        continue;
+                    RecentlyPlayed.Add(SongCard(track));
+                }
                 if (RecentlyPlayed.Count == 8)
                     break;
             }
 
             RecentlyAdded.Clear();
-            foreach (var album in Albums.OrderByDescending(a => a.LatestAddedUtc).ThenBy(a => a.Album, StringComparer.OrdinalIgnoreCase).Take(8))
+            var seenAddedAlbums = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var seenAddedSongs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var track in _allTracks.OrderByDescending(t => t.DateAddedUtc).ThenBy(t => t.Title, StringComparer.OrdinalIgnoreCase))
             {
-                RecentlyAdded.Add(new ShelfItem
+                if (albumByPath.TryGetValue(track.FilePath, out var addedAlbum))
                 {
-                    Title = album.Album,
-                    Subtitle = album.Artist,
-                    Artwork = album.CoverImage,
-                    Album = album
-                });
+                    if (!seenAddedAlbums.Add($"{addedAlbum.Artist}\0{addedAlbum.Album}"))
+                        continue;
+                    RecentlyAdded.Add(AlbumCard(addedAlbum));
+                }
+                else
+                {
+                    if (!seenAddedSongs.Add($"{track.Artist}\0{track.Title}"))
+                        continue;
+                    RecentlyAdded.Add(SongCard(track));
+                }
+                if (RecentlyAdded.Count == 8)
+                    break;
             }
 
             OnPropertyChanged(nameof(HasRecentlyPlayed));
