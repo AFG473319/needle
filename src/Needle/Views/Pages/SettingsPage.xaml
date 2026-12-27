@@ -187,6 +187,22 @@
                             </Button>
                         </Grid>
                     </StackPanel>
+                    <Grid Margin="0,18,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="44" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border Width="44" Height="44" CornerRadius="10" Background="{StaticResource BgElevated}">
+                            <c:Icon Data="{StaticResource I.Undo}" Width="20" Height="20" Foreground="{StaticResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="14,0,12,0" VerticalAlignment="Center">
+                            <TextBlock Text="Clear one-song album tags" Style="{StaticResource SettingTitle}" />
+                            <TextBlock Text="{Binding SingleAlbumText}" Style="{StaticResource SettingDescription}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <Button Grid.Column="2" Content="Clear tags" Style="{StaticResource SecondaryButton}" VerticalAlignment="Center"
+                                Command="{Binding ClearSingleAlbumTagsCommand}" IsEnabled="{Binding HasSingleAlbumTags}" />
+                    </Grid>
                 </StackPanel>
             </Border>
 

@@ -97,6 +97,8 @@ namespace Needle.ViewModels
             }
 
             OnPropertyChanged(nameof(MissingInfoText));
+            OnPropertyChanged(nameof(SingleAlbumText));
+            OnPropertyChanged(nameof(HasSingleAlbumTags));
             NotifyCurrentTrackChanged();
         }
 
@@ -106,6 +108,7 @@ namespace Needle.ViewModels
 
         public RelayCommand RecleanCommand { get; private set; } = null!;
         public RelayCommand IdentifyArtistsOnlineCommand { get; private set; } = null!;
+        public RelayCommand ClearSingleAlbumTagsCommand { get; private set; } = null!;
 
         private string _blocklistDraft = string.Empty;
         /// <summary>Settings binds on LostFocus, so a draft is kept even if the page is left without pressing Re-check.</summary>
@@ -127,6 +130,7 @@ namespace Needle.ViewModels
         {
             _blocklistDraft = _settings.WatermarkBlocklist;
             IdentifyArtistsOnlineCommand = new RelayCommand(() => IdentifyArtistsOnline(_allTracks.Where(NeedsInfo).ToList()));
+            ClearSingleAlbumTagsCommand = new RelayCommand(ClearSingleAlbumTags);
             RecleanCommand = new RelayCommand(() =>
             {
                 WatermarkBlocklist = (_blocklistDraft ?? string.Empty).Trim();
@@ -395,6 +399,54 @@ namespace Needle.ViewModels
                || value.Trim().Equals("Unknown Artist", StringComparison.OrdinalIgnoreCase);
 
         private static bool NeedsInfo(Track t) => IsMissing(t.Artist);
+
+        /// <summary>Old lookups often tagged each single with its own title as the album name.</summary>
+        private static bool HasSingleSongAlbumTag(Track t)
+        {
+            var album = NormalizeAlbum(t.Album);
+            return album.Length > 0 && album.Equals(t.Title.Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        public bool HasSingleAlbumTags => _allTracks.Any(HasSingleSongAlbumTag);
+        public string SingleAlbumText
+        {
+            get
+            {
+                var count = _allTracks.Count(HasSingleSongAlbumTag);
+                return count == 0
+                    ? "No one-song album tags left to clear."
+                    : $"{count} song{(count == 1 ? " has" : "s have")} an album tag matching the song title. Clearing updates the library only; audio files are never changed.";
+            }
+        }
+
+        /// <summary>
+        /// Clears leftover "album = song title" tags through SQLite overrides only. The audio files keep
+        /// their own tags, so Reset in Edit info can bring an individual one back.
+        /// </summary>
+        private void ClearSingleAlbumTags()
+        {
+            var targets = _allTracks.Where(HasSingleSongAlbumTag).ToList();
+            if (targets.Count == 0)
+                return;
+
+            var cleared = 0;
+            foreach (var t in targets)
+            {
+                try
+                {
+                    // Null title/artist leaves any existing overrides for those fields intact.
+                    _db.SaveOverride(t.FilePath, new DatabaseService.Override(null, null, string.Empty));
+                    cleared++;
+                }
+                catch { }
+            }
+
+            RecleanLibrary();
+            UpdatePlaylistCovers();
+            StatusMessage = cleared == 0
+                ? "Those tags could not be updated."
+                : $"Cleared one-song album tags for {cleared} song" + (cleared == 1 ? "." : "s.");
+        }
 
         private string OnlineCacheDirectory() => System.IO.Path.Combine(_db.ArtworkCacheDirectory, "online");
 
