@@ -11,7 +11,7 @@ namespace Needle.Models
     {
         private BitmapImage? _coverImage;
 
-        public string Album { get; set; } = "Unknown Album";
+        public string Album { get; set; } = string.Empty;
         public string Artist { get; set; } = "Unknown Artist";
         public string? ArtworkPath { get; set; }
         public BitmapImage? CoverImage

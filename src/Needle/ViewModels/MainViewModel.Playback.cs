@@ -55,6 +55,7 @@ namespace Needle.ViewModels
                     OnPropertyChanged(nameof(CurrentTitle));
                     OnPropertyChanged(nameof(CurrentArtist));
                     OnPropertyChanged(nameof(CurrentAlbum));
+                    OnPropertyChanged(nameof(HasCurrentAlbum));
                     FetchLyricsCommand?.RaiseCanExecuteChanged();
                     ReloadLyricsCommand?.RaiseCanExecuteChanged();
                     PlaybackVisualStateChanged?.Invoke(this, EventArgs.Empty);

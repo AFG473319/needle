@@ -549,7 +549,7 @@ namespace Needle.ViewModels
         {
             Title = track.Title,
             Subtitle = track.Artist,
-            Artwork = track.Thumbnail ?? _artwork.LoadImage(track.ArtworkPath, 300),
+            Artwork = _artwork.LoadImage(track.ArtworkPath, 300) ?? track.Thumbnail,
             Track = track
         };
 
