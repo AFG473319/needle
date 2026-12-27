@@ -135,6 +135,7 @@ namespace Needle.Views
                 ["greeting"] = _vm.Greeting,
                 ["homeSummary"] = _vm.HomeSummary,
                 ["statusMessage"] = _vm.StatusMessage,
+                ["isScanning"] = _vm.IsScanning,
                 ["emptyListTitle"] = _vm.EmptyListTitle,
                 ["emptyListMessage"] = _vm.EmptyListMessage,
                 ["isSearching"] = _vm.IsSearching,
@@ -454,6 +455,8 @@ namespace Needle.Views
             if (item == null)
                 return Error($"Menu '{menuKey}' has no item '{header}'");
             MenuItemOnClick.Invoke(item, null);
+            // MenuItem.Click can queue work on the dispatcher; flush it so the next command sees the result.
+            _window.Dispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
             return Ok(new JsonObject { ["menu"] = menuKey, ["clicked"] = header });
         }
 
@@ -482,6 +485,7 @@ namespace Needle.Views
                 switch (name)
                 {
                     case "SearchQuery": _vm.SearchQuery = Text(value) ?? string.Empty; break;
+                    case "MusicFolder": _vm.MusicFolder = Text(value); break;
                     case "SortField": _vm.SortField = ParseEnum<SortField>(value); break;
                     case "SortAscending": _vm.SortAscending = Bool(value); break;
                     case "Volume": _vm.Volume = Num(value); break;
@@ -656,6 +660,16 @@ namespace Needle.Views
             var width = Math.Max(1, (int)Math.Ceiling(element.ActualWidth * dpi.DpiScaleX));
             var height = Math.Max(1, (int)Math.Ceiling(element.ActualHeight * dpi.DpiScaleY));
             var bitmap = new RenderTargetBitmap(width, height, dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+            if (target == "page")
+            {
+                // Page controls have a transparent background; composite the app's base colour underneath.
+                var brush = Application.Current?.TryFindResource("BgBase") as Brush
+                    ?? new SolidColorBrush(Color.FromRgb(0x12, 0x12, 0x14));
+                var backdrop = new DrawingVisual();
+                using (var dc = backdrop.RenderOpen())
+                    dc.DrawRectangle(brush, null, new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+                bitmap.Render(backdrop);
+            }
             bitmap.Render(element);
 
             var fullPath = Path.GetFullPath(path);
