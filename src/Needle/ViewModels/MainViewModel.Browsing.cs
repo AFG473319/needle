@@ -143,7 +143,7 @@ namespace Needle.ViewModels
             get
             {
                 if (_allTracks.Count == 0) return string.Empty;
-                return $"{CountText(_allTracks.Count, "track")} · {CountText(LibraryAlbumCount, "album")} · {CountText(LibraryArtistCount, "artist")}";
+                return $"{CountText(_allTracks.Count, "song")} · {CountText(LibraryAlbumCount, "album")} · {CountText(LibraryArtistCount, "artist")}";
             }
         }
 
@@ -166,6 +166,7 @@ namespace Needle.ViewModels
                     case NavPage.Download: return "Download";
                     case NavPage.NowPlaying: return "Now Playing";
                     case NavPage.Home: return Greeting;
+                    case NavPage.AllTracks: return "Songs";
                     default: return "Library";
                 }
             }
@@ -205,7 +206,7 @@ namespace Needle.ViewModels
                     case NavPage.Favorites:
                         return DisplayedTracks.Count == 0
                             ? string.Empty
-                            : $"{CountText(DisplayedTracks.Count, "track")} · {DurationFormat.FormatLongDuration(DisplayedTracks.Sum(t => t.DurationSeconds))}";
+                            : $"{CountText(DisplayedTracks.Count, "song")} · {DurationFormat.FormatLongDuration(DisplayedTracks.Sum(t => t.DurationSeconds))}";
                     case NavPage.Playlists when SelectedPlaylist != null:
                         return SelectedPlaylist.TrackCountText;
                     case NavPage.AllTracks:

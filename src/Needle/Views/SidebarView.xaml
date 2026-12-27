@@ -23,7 +23,7 @@
                     <RadioButton Style="{StaticResource NavButtonStyle}" Tag="{StaticResource I.Home}" Content="Home"
                                  Command="{Binding NavigateCommand}" CommandParameter="Home"
                                  IsChecked="{Binding CurrentPage, Converter={StaticResource EnumEquals}, ConverterParameter=Home, Mode=OneWay}" />
-                    <RadioButton Style="{StaticResource NavButtonStyle}" Tag="{StaticResource I.Note}" Content="Library"
+                    <RadioButton Style="{StaticResource NavButtonStyle}" Tag="{StaticResource I.Note}" Content="Songs"
                                  Command="{Binding NavigateCommand}" CommandParameter="AllTracks"
                                  IsChecked="{Binding CurrentPage, Converter={StaticResource EnumEquals}, ConverterParameter=AllTracks, Mode=OneWay}" />
                     <RadioButton Style="{StaticResource NavButtonStyle}" Tag="{StaticResource I.Disc}" Content="Albums"
@@ -32,20 +32,16 @@
                     <RadioButton Style="{StaticResource NavButtonStyle}" Tag="{StaticResource I.Mic}" Content="Artists"
                                  Command="{Binding NavigateCommand}" CommandParameter="Artists"
                                  IsChecked="{Binding CurrentPage, Converter={StaticResource EnumEquals}, ConverterParameter=Artists, Mode=OneWay}" />
-                    <RadioButton Style="{StaticResource NavButtonStyle}" Tag="{StaticResource I.Folder}" Content="Folders"
+                    <RadioButton Style="{StaticResource NavButtonStyle}" Tag="{StaticResource I.Folder}" Content="Music folders"
                                  Command="{Binding NavigateCommand}" CommandParameter="Folders"
                                  IsChecked="{Binding CurrentPage, Converter={StaticResource EnumEquals}, ConverterParameter=Folders, Mode=OneWay}" />
+
+                    <TextBlock Text="SAVED" Style="{StaticResource Eyebrow}" Margin="12,20,0,6" />
                     <RadioButton Style="{StaticResource NavButtonStyle}" Tag="{StaticResource I.Heart}" Content="Favorites"
                                  Command="{Binding NavigateCommand}" CommandParameter="Favorites"
                                  IsChecked="{Binding CurrentPage, Converter={StaticResource EnumEquals}, ConverterParameter=Favorites, Mode=OneWay}" />
-                    <RadioButton Style="{StaticResource NavButtonStyle}" Tag="{StaticResource I.Sparkle}" Content="Wrapped"
-                                 Command="{Binding NavigateCommand}" CommandParameter="Wrapped"
-                                 IsChecked="{Binding CurrentPage, Converter={StaticResource EnumEquals}, ConverterParameter=Wrapped, Mode=OneWay}" />
-                    <RadioButton Style="{StaticResource NavButtonStyle}" Tag="{StaticResource I.Download}" Content="Download"
-                                 Command="{Binding NavigateCommand}" CommandParameter="Download"
-                                 IsChecked="{Binding CurrentPage, Converter={StaticResource EnumEquals}, ConverterParameter=Download, Mode=OneWay}" />
 
-                    <Grid Margin="4,20,4,4">
+                    <Grid Margin="4,16,4,4">
                         <TextBlock Text="PLAYLISTS" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" Margin="8,0,0,0" />
                         <Button Style="{StaticResource IconButton}" Width="28" Height="28" Padding="0" Tag="{StaticResource I.Plus}" ToolTip="New playlist" AutomationProperties.Name="New playlist"
                                 Command="{Binding CreatePlaylistCommand}" HorizontalAlignment="Right" />
@@ -59,6 +55,14 @@
                               ContextMenuOpening="PlaylistSidebar_ContextMenuOpening" />
                     <TextBlock Text="Nothing yet. Use the + to make one." FontSize="12" Foreground="{StaticResource TextTertiary}" TextWrapping="Wrap"
                                Margin="14,6,14,10" Visibility="{Binding Playlists.Count, Converter={StaticResource CountToVis}, ConverterParameter=invert}" />
+
+                    <TextBlock Text="TOOLS" Style="{StaticResource Eyebrow}" Margin="12,20,0,6" />
+                    <RadioButton Style="{StaticResource NavButtonStyle}" Tag="{StaticResource I.Download}" Content="Download"
+                                 Command="{Binding NavigateCommand}" CommandParameter="Download"
+                                 IsChecked="{Binding CurrentPage, Converter={StaticResource EnumEquals}, ConverterParameter=Download, Mode=OneWay}" />
+                    <RadioButton Style="{StaticResource NavButtonStyle}" Tag="{StaticResource I.Sparkle}" Content="Wrapped"
+                                 Command="{Binding NavigateCommand}" CommandParameter="Wrapped"
+                                 IsChecked="{Binding CurrentPage, Converter={StaticResource EnumEquals}, ConverterParameter=Wrapped, Mode=OneWay}" />
                 </StackPanel>
             </ScrollViewer>
         </DockPanel>

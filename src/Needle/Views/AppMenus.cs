@@ -39,15 +39,13 @@ namespace Needle.Views
             var one = tracks.Count == 1;
             var menu = new ContextMenu();
 
-            menu.Items.Add(Item(one ? "Play" : $"Play {tracks.Count} tracks", "I.Play", () => vm.PlayTracks(tracks, anchor)));
-            menu.Items.Add(Item(one ? "Play next" : $"Play {tracks.Count} tracks next", "I.PlayNext", () => vm.PlayTracksNext(tracks)));
-            menu.Items.Add(Item(one ? "Add to queue" : $"Add {tracks.Count} tracks to queue", "I.AddToQueue", () => vm.AddTracksToQueue(tracks)));
-            menu.Items.Add(PlaylistMenu(vm, tracks));
+            menu.Items.Add(Item(one ? "Play song" : $"Play {tracks.Count} songs", "I.Play", () => vm.PlayTracks(tracks, anchor)));
+            menu.Items.Add(Item(one ? "Play next" : $"Play {tracks.Count} songs next", "I.PlayNext", () => vm.PlayTracksNext(tracks)));
+            menu.Items.Add(Item(one ? "Add to queue" : $"Add {tracks.Count} songs to queue", "I.AddToQueue", () => vm.AddTracksToQueue(tracks)));
+            menu.Items.Add(PlaylistMenu(vm, tracks, one ? "Add to playlist" : $"Add {tracks.Count} songs to playlist"));
             menu.Items.Add(new Separator());
             menu.Items.Add(Item(one ? "Edit info…" : "Edit selected…", "I.Edit", () => vm.EditTracks(tracks)));
-            menu.Items.Add(new Separator());
             menu.Items.Add(Item(allFavorite ? "Remove from Favorites" : "Add to Favorites", "I.Heart", () => vm.SetTracksFavorite(tracks, !allFavorite)));
-            menu.Items.Add(new Separator());
             menu.Items.Add(Item("Show in folder", "I.FolderOpen", () => ShowInFolder(anchor)));
 
             if (vm.IsPlaylistPage)
@@ -58,7 +56,7 @@ namespace Needle.Views
                     menu.Items.Add(Item("Move up", "I.ArrowUp", () => vm.MovePlaylistTrackUpCommand.Execute(anchor)));
                     menu.Items.Add(Item("Move down", "I.ArrowDown", () => vm.MovePlaylistTrackDownCommand.Execute(anchor)));
                 }
-                menu.Items.Add(Item(one ? "Remove from this playlist" : $"Remove {tracks.Count} tracks from this playlist", "I.Minus",
+                menu.Items.Add(Item(one ? "Remove from this playlist" : $"Remove {tracks.Count} songs from this playlist", "I.Minus",
                     () => vm.RemoveTracksFromSelectedPlaylist(tracks)));
             }
 
@@ -100,7 +98,7 @@ namespace Needle.Views
                 : one && anchorIndex >= 0 && ReferenceEquals(listView.Items[anchorIndex], anchor)
                     ? new List<int> { anchorIndex }
                     : SelectedQueueIndices(listView, tracks);
-            var label = one ? "Remove from queue" : $"Remove {tracks.Count} tracks from queue";
+            var label = one ? "Remove from queue" : $"Remove {tracks.Count} songs from queue";
             if (indices is { Count: > 0 })
                 menu.Items.Add(Item(label, "I.Minus", () => vm.RemoveQueueTracksAt(indices)));
             else
@@ -184,12 +182,12 @@ namespace Needle.Views
         public static ContextMenu AlbumMenu(MainViewModel vm, AlbumGroup album)
         {
             var menu = new ContextMenu();
-            menu.Items.Add(Item("Play", "I.Play", () => vm.PlayAlbumCommand.Execute(album)));
-            menu.Items.Add(Item("Shuffle", "I.Shuffle", () => vm.ShuffleAlbumCommand.Execute(album)));
+            menu.Items.Add(Item("Play album", "I.Play", () => vm.PlayAlbumCommand.Execute(album)));
+            menu.Items.Add(Item("Shuffle album", "I.Shuffle", () => vm.ShuffleAlbumCommand.Execute(album)));
             menu.Items.Add(new Separator());
-            menu.Items.Add(Item("Play next", "I.PlayNext", () => vm.PlayTracksNext(album.Tracks)));
-            menu.Items.Add(Item("Add to queue", "I.AddToQueue", () => vm.AddTracksToQueue(album.Tracks)));
-            menu.Items.Add(PlaylistMenu(vm, album.Tracks));
+            menu.Items.Add(Item("Play album next", "I.PlayNext", () => vm.PlayTracksNext(album.Tracks)));
+            menu.Items.Add(Item("Add album to queue", "I.AddToQueue", () => vm.AddTracksToQueue(album.Tracks)));
+            menu.Items.Add(PlaylistMenu(vm, album.Tracks, "Add album to playlist"));
             return menu;
         }
 
@@ -197,12 +195,12 @@ namespace Needle.Views
         public static ContextMenu ArtistMenu(MainViewModel vm, ArtistGroup artist)
         {
             var menu = new ContextMenu();
-            menu.Items.Add(Item("Play", "I.Play", () => vm.PlayArtistCommand.Execute(artist)));
-            menu.Items.Add(Item("Shuffle", "I.Shuffle", () => vm.ShuffleArtistCommand.Execute(artist)));
+            menu.Items.Add(Item("Play artist", "I.Play", () => vm.PlayArtistCommand.Execute(artist)));
+            menu.Items.Add(Item("Shuffle artist", "I.Shuffle", () => vm.ShuffleArtistCommand.Execute(artist)));
             menu.Items.Add(new Separator());
-            menu.Items.Add(Item("Play next", "I.PlayNext", () => vm.PlayTracksNext(artist.Tracks)));
-            menu.Items.Add(Item("Add to queue", "I.AddToQueue", () => vm.AddTracksToQueue(artist.Tracks)));
-            menu.Items.Add(PlaylistMenu(vm, artist.Tracks));
+            menu.Items.Add(Item("Play all songs next", "I.PlayNext", () => vm.PlayTracksNext(artist.Tracks)));
+            menu.Items.Add(Item("Add all songs to queue", "I.AddToQueue", () => vm.AddTracksToQueue(artist.Tracks)));
+            menu.Items.Add(PlaylistMenu(vm, artist.Tracks, "Add all songs to playlist"));
             menu.Items.Add(new Separator());
             menu.Items.Add(Item("Choose image…", "I.Image", () => vm.ChooseArtistImageCommand.Execute(artist)));
             if (artist.HasImage)
@@ -265,7 +263,7 @@ namespace Needle.Views
         public static ContextMenu PlaylistMenu(MainViewModel vm, Playlist playlist, Window owner)
         {
             var menu = new ContextMenu();
-            menu.Items.Add(Item("Play", "I.Play", () => vm.PlayPlaylistCommand.Execute(playlist)));
+            menu.Items.Add(Item("Play playlist", "I.Play", () => vm.PlayPlaylistCommand.Execute(playlist)));
             menu.Items.Add(new Separator());
             menu.Items.Add(Item("Rename", "I.Edit", () => vm.RenamePlaylistCommand.Execute(playlist)));
             menu.Items.Add(Item("Delete", "I.Trash", () => ConfirmDeletePlaylist(vm, playlist, owner)));
@@ -279,9 +277,9 @@ namespace Needle.Views
             if (tracks == null || tracks.Count == 0)
                 return menu;
 
-            menu.Items.Add(Item($"Play {tracks.Count} tracks next", "I.PlayNext", () => vm.PlayTracksNext(tracks)));
-            menu.Items.Add(Item($"Add {tracks.Count} tracks to queue", "I.AddToQueue", () => vm.AddTracksToQueue(tracks)));
-            menu.Items.Add(PlaylistMenu(vm, tracks));
+            menu.Items.Add(Item($"Play {tracks.Count} songs next", "I.PlayNext", () => vm.PlayTracksNext(tracks)));
+            menu.Items.Add(Item($"Add {tracks.Count} songs to queue", "I.AddToQueue", () => vm.AddTracksToQueue(tracks)));
+            menu.Items.Add(PlaylistMenu(vm, tracks, $"Add {tracks.Count} songs to playlist"));
             return menu;
         }
 
