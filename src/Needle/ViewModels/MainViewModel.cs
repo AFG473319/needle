@@ -30,6 +30,7 @@ namespace Needle.ViewModels
         private readonly DispatcherTimer _volumeSaveTimer;
 
         private readonly List<Track> _allTracks = new List<Track>();
+        internal IReadOnlyList<Track> AllTracks => _allTracks;
         private AppSettings _settings;
         private int _savePositionCounter;
         private volatile bool _disposed;
@@ -149,9 +150,11 @@ namespace Needle.ViewModels
         public RelayCommand<ArtistGroup?> ResetArtistImageCommand { get; }
 
 
-        public MainViewModel()
+        public MainViewModel() : this(null) { }
+
+        internal MainViewModel(string? dbPath)
         {
-            _db = new DatabaseService();
+            _db = new DatabaseService(dbPath);
             _artwork = new ArtworkService(_db.ArtworkCacheDirectory);
             _scanner = new LibraryScannerService(_db, _artwork);
             _player = new AudioPlayerService();
