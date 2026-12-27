@@ -11,7 +11,6 @@ namespace Needle.Models
     {
         public string Title { get; init; } = string.Empty;
         public string Artist { get; init; } = string.Empty;
-        public bool HasAlbum { get; init; }
         public string Album { get; set; } = string.Empty;
         public double DurationSeconds { get; set; }
         public int TrackNumber { get; set; }

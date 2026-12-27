@@ -206,7 +206,7 @@
                             <TextBlock Text="Identify missing artists" Style="{StaticResource SettingTitle}" />
                             <TextBlock Text="{Binding MissingInfoText}" Style="{StaticResource SettingDescription}" TextWrapping="Wrap" Margin="0,2,0,0" />
                         </StackPanel>
-                        <Button Grid.Column="2" Content="Find online" Style="{StaticResource PrimaryButton}" Command="{Binding FillAlbumsOnlineCommand}" VerticalAlignment="Center" />
+                        <Button Grid.Column="2" Content="Find online" Style="{StaticResource PrimaryButton}" Command="{Binding IdentifyArtistsOnlineCommand}" VerticalAlignment="Center" />
                     </Grid>
 
                     <!-- Lyrics have their own row and description -->

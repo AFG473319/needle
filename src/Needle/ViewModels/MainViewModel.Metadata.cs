@@ -105,7 +105,7 @@ namespace Needle.ViewModels
             => tracks.Select(t => _allTracks.FirstOrDefault(l => l.FilePath.Equals(t.FilePath, StringComparison.OrdinalIgnoreCase)) ?? t).ToList();
 
         public RelayCommand RecleanCommand { get; private set; } = null!;
-        public RelayCommand FillAlbumsOnlineCommand { get; private set; } = null!;
+        public RelayCommand IdentifyArtistsOnlineCommand { get; private set; } = null!;
 
         private string _blocklistDraft = string.Empty;
         /// <summary>Settings binds on LostFocus, so a draft is kept even if the page is left without pressing Re-check.</summary>
@@ -126,7 +126,7 @@ namespace Needle.ViewModels
         private void InitMetadataCommands()
         {
             _blocklistDraft = _settings.WatermarkBlocklist;
-            FillAlbumsOnlineCommand = new RelayCommand(() => FillAlbumsOnline(_allTracks.Where(NeedsInfo).ToList()));
+            IdentifyArtistsOnlineCommand = new RelayCommand(() => IdentifyArtistsOnline(_allTracks.Where(NeedsInfo).ToList()));
             RecleanCommand = new RelayCommand(() =>
             {
                 WatermarkBlocklist = (_blocklistDraft ?? string.Empty).Trim();
@@ -169,7 +169,7 @@ namespace Needle.ViewModels
                 if (accepted)
                 {
                     ApplyEditResult(tracks, dialog.Choice, _pendingCover);
-                    FillAlbumsOnline(deferred);
+                    IdentifyArtistsOnline(deferred);
                 }
                 else
                     _pendingCover = null;
@@ -325,8 +325,15 @@ namespace Needle.ViewModels
             if (window.ShowDialog() != true || window.Confirmed == null) return;
 
             var release = window.Confirmed;
-            // Only what is missing comes from the release; the song's own singer and title stay.
-            dialog.ApplyLookup(IsMissing(dialog.Artist) ? release.Artist : dialog.Artist, release.Title, null);
+            // Only a missing artist and an existing album tag are filled from the release.
+            // Songs without an album never gain one from an online match.
+            var artist = IsMissing(dialog.Artist) ? release.Artist : dialog.Artist;
+            var album = HasAlbumTag(track)
+                && (string.IsNullOrWhiteSpace(dialog.Album) || dialog.Album.Trim() == track.Album.Trim())
+                && !string.IsNullOrWhiteSpace(release.Title)
+                    ? release.Title.Trim()
+                    : dialog.Album;
+            dialog.ApplyLookup(artist, album, null);
             _pendingCover = window.CoverPath;
         }
 
@@ -393,9 +400,10 @@ namespace Needle.ViewModels
 
         /// <summary>
         /// Asks MusicBrainz about every given song in one pass. The user reviews the matches in a list and nothing is
-        /// saved until Apply; then only the album and a missing singer are filled in, plus cover art where a track has none.
+        /// saved until Apply; then a missing artist is filled in, an existing album tag may be corrected, and cover art
+        /// is fetched where a song has none. Songs without an album never gain one.
         /// </summary>
-        public void FillAlbumsOnline(IReadOnlyList<Track> tracks)
+        public void IdentifyArtistsOnline(IReadOnlyList<Track> tracks)
         {
             if (_onlineFixWindow != null)
             {
@@ -414,7 +422,6 @@ namespace Needle.ViewModels
                     {
                         Title = t.Title,
                         Artist = t.Artist,
-                        HasAlbum = HasAlbumTag(t),
                         FolderPath = t.FolderPath
                     };
                 }
@@ -435,10 +442,10 @@ namespace Needle.ViewModels
             }
 
             var items = songs.Values.ToList();
-            var bare = items.Count(i => !i.HasAlbum);
+            var bare = items.Count(i => IsMissing(i.Artist));
             var intro = bare == items.Count
-                ? $"{items.Count} song" + (items.Count == 1 ? " has" : "s have") + " no album name."
-                : $"{items.Count} song" + (items.Count == 1 ? "" : "s") + " to look up, " + bare + " of them without an album name.";
+                ? $"{items.Count} song" + (items.Count == 1 ? " has" : "s have") + " no artist name."
+                : $"{items.Count} song" + (items.Count == 1 ? "" : "s") + " to look up, " + bare + " of them without an artist name.";
 
             // Modeless on purpose: the lookup takes minutes, and playback and the main window stay usable meanwhile.
             var online = new OnlineMetadataService(OnlineCacheDirectory(), _settings.ProxyAddress);
@@ -484,7 +491,8 @@ namespace Needle.ViewModels
                     if (live == null)
                         continue;
                     var artist = IsMissing(live.Artist) && !string.IsNullOrWhiteSpace(release.Artist) ? release.Artist.Trim() : null;
-                    var album = string.IsNullOrWhiteSpace(release.Title) ? null : release.Title.Trim();
+                    // Only correct an album tag that already exists; never invent one for a single.
+                    var album = HasAlbumTag(live) && !string.IsNullOrWhiteSpace(release.Title) ? release.Title.Trim() : null;
                     try { _db.SaveOverride(live.FilePath, new DatabaseService.Override(null, artist, album)); }
                     catch { continue; }
                     if (HasNoArt(live))
@@ -499,7 +507,7 @@ namespace Needle.ViewModels
             }
 
             RecleanLibrary();
-            StatusMessage = $"Album names filled in for {changed} track" + (changed == 1 ? "." : "s.");
+            StatusMessage = $"Artist matches applied to {changed} song" + (changed == 1 ? "." : "s.");
             if (uncovered.Count > 0) _ = FetchCoversAsync(uncovered);
         }
 
