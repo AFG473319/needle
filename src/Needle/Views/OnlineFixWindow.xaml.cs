@@ -473,7 +473,7 @@ namespace Needle.Views
             var count = _items.Count(i => i.Checked);
             SummaryText.Text = count == 0
                 ? "Nothing is ticked, so nothing will change."
-                : $"Album names will be added to {count} song" + (count == 1 ? "." : "s.");
+                : $"Tag details will be filled in for {count} song" + (count == 1 ? "." : "s.");
             ApplyButton.Content = $"Apply {count} change" + (count == 1 ? "" : "s");
             ApplyButton.IsEnabled = count > 0;
         }

@@ -203,7 +203,7 @@
                             <c:Icon Data="{StaticResource I.Globe}" Width="20" Height="20" Foreground="{StaticResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <StackPanel Grid.Column="1" Margin="14,0,12,0" VerticalAlignment="Center">
-                            <TextBlock Text="Find missing album info" Style="{StaticResource SettingTitle}" />
+                            <TextBlock Text="Identify missing artists" Style="{StaticResource SettingTitle}" />
                             <TextBlock Text="{Binding MissingInfoText}" Style="{StaticResource SettingDescription}" TextWrapping="Wrap" Margin="0,2,0,0" />
                         </StackPanel>
                         <Button Grid.Column="2" Content="Find online" Style="{StaticResource PrimaryButton}" Command="{Binding FillAlbumsOnlineCommand}" VerticalAlignment="Center" />

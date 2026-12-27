@@ -93,7 +93,7 @@ namespace Needle.ViewModels
 
                 t.Title = ov?.Title ?? title;
                 t.Artist = ov?.Artist ?? artist;
-                t.Album = ov?.Album ?? album;
+                t.Album = NormalizeAlbum(ov?.Album ?? album);
             }
 
             OnPropertyChanged(nameof(MissingInfoText));
@@ -218,17 +218,15 @@ namespace Needle.ViewModels
                     if (result.Reset) _db.SaveOverride(t.FilePath, null);
                     else
                     {
-                        // An empty box means "no value", not an override that blanks the row:
-                        // fall back to the file name / unknown labels instead of storing "".
+                        // An empty title or artist box falls back to the file name or unknown label.
+                        // An empty album box is different: it means "no album", which is valid.
                         var title = result.Title;
                         if (title != null && string.IsNullOrWhiteSpace(title))
                             title = string.IsNullOrWhiteSpace(Path2.GetFileNameWithoutExtension(t.FilePath)) ? "Unknown Title" : Path2.GetFileNameWithoutExtension(t.FilePath);
                         var artist = result.Artist;
                         if (artist != null && string.IsNullOrWhiteSpace(artist))
                             artist = "Unknown Artist";
-                        var album = result.Album;
-                        if (album != null && string.IsNullOrWhiteSpace(album))
-                            album = "Unknown Album";
+                        var album = result.Album == null ? null : NormalizeAlbum(result.Album);
                         // Only fields the dialog actually changed become overrides; untouched
                         // fields stay null so raw/cleaned tags continue to drive them.
                         var updated = new DatabaseService.Override(title, artist, album);
@@ -292,7 +290,7 @@ namespace Needle.ViewModels
                 using var file = TagLib.File.Create(t.FilePath);
                 file.Tag.Title = tags.Title;
                 file.Tag.Performers = string.IsNullOrWhiteSpace(tags.Artist) || tags.Artist == "Unknown Artist" ? Array.Empty<string>() : new[] { tags.Artist };
-                file.Tag.Album = tags.Album == "Unknown Album" ? string.Empty : tags.Album;
+                file.Tag.Album = NormalizeAlbum(tags.Album);
                 file.Save();
                 return true;
             }
@@ -368,17 +366,28 @@ namespace Needle.ViewModels
             {
                 var missing = _allTracks.Count(NeedsInfo);
                 return missing == 0
-                    ? "Every track has an album name."
-                    : $"{missing} of {_allTracks.Count} tracks have no album name.";
+                    ? "Every track has an artist name."
+                    : $"{missing} of {_allTracks.Count} tracks have no artist name.";
             }
         }
+
+        /// <summary>Albums are optional; older libraries may still hold the old placeholder tag.</summary>
+        private static string NormalizeAlbum(string? value)
+        {
+            var trimmed = value?.Trim() ?? string.Empty;
+            return trimmed.Length == 0 || trimmed.Equals("Unknown Album", StringComparison.OrdinalIgnoreCase)
+                ? string.Empty
+                : trimmed;
+        }
+
+        private static bool HasAlbumTag(Track t) => !IsMissing(t.Album);
 
         private static bool IsMissing(string? value)
             => string.IsNullOrWhiteSpace(value)
                || value.Trim().Equals("Unknown Album", StringComparison.OrdinalIgnoreCase)
                || value.Trim().Equals("Unknown Artist", StringComparison.OrdinalIgnoreCase);
 
-        private static bool NeedsInfo(Track t) => IsMissing(t.Album) || IsMissing(t.Artist);
+        private static bool NeedsInfo(Track t) => IsMissing(t.Artist);
 
         private string OnlineCacheDirectory() => System.IO.Path.Combine(_db.ArtworkCacheDirectory, "online");
 
@@ -405,12 +414,12 @@ namespace Needle.ViewModels
                     {
                         Title = t.Title,
                         Artist = t.Artist,
-                        HasAlbum = !IsMissing(t.Album),
+                        HasAlbum = HasAlbumTag(t),
                         FolderPath = t.FolderPath
                     };
                 }
                 // Copies of a song share one lookup; fill any gaps from whichever copy carries them.
-                if (item.Album.Length == 0 && !IsMissing(t.Album)) item.Album = t.Album;
+                if (item.Album.Length == 0 && HasAlbumTag(t)) item.Album = t.Album;
                 if (item.DurationSeconds <= 0 && t.DurationSeconds > 0) item.DurationSeconds = t.DurationSeconds;
                 if (item.TrackNumber <= 0 && t.TrackNumber > 0) item.TrackNumber = t.TrackNumber;
                 if (item.Isrc.Length == 0) item.Isrc = t.Isrc;

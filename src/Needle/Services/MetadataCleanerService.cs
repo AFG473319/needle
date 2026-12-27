@@ -73,12 +73,11 @@ namespace Needle.Services
             return value;
         }
 
+        /// <summary>Album is optional: a blank or placeholder tag stays blank.</summary>
         public string CleanAlbum(string raw, IReadOnlyCollection<string> words)
         {
             var value = Clean(raw, words);
-            if (string.IsNullOrWhiteSpace(value))
-                value = "Unknown Album";
-            return value;
+            return value.Equals("Unknown Album", StringComparison.OrdinalIgnoreCase) ? string.Empty : value;
         }
 
         public bool IsChanged(string raw, string cleaned) => !string.Equals(raw?.Trim(), cleaned, StringComparison.Ordinal);
