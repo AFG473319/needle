@@ -25,6 +25,8 @@ namespace Needle.ViewModels
         private string _searchQuery = string.Empty;
         private SortField _sortField = SortField.Title;
         private bool _sortAscending = true;
+        private SortField _orderedPageSortField = SortField.TrackOrder;
+        private bool _orderedPageSortAscending = true;
         private string _statusMessage = string.Empty;
         private AlbumGroup? _selectedAlbum;
         private ArtistGroup? _selectedArtist;
@@ -253,6 +255,14 @@ namespace Needle.ViewModels
         public bool CanGoForward => !IsSearching && _historyIndex >= 0 && _historyIndex < _navHistory.Count - 1;
         public bool ShowSortControls => IsSearching || IsLibraryPage || IsFavoritesPage;
 
+        // Album and playlist pages keep their running order until the user clicks a column header;
+        // that local sort must not change the global sort used by Songs and other library pages.
+        private bool IsOrderedListPage => !IsSearching
+            && ((CurrentPage == NavPage.Albums && SelectedAlbum != null)
+                || (CurrentPage == NavPage.Playlists && SelectedPlaylist != null));
+        private SortField EffectiveSortField => IsOrderedListPage ? _orderedPageSortField : SortField;
+        public bool EffectiveSortAscending => IsOrderedListPage ? _orderedPageSortAscending : SortAscending;
+
         public bool IsAlbumPage { get; private set; }
         public bool IsArtistPage { get; private set; }
         public bool IsFolderPage { get; private set; }
@@ -289,7 +299,8 @@ namespace Needle.ViewModels
             nameof(ShowListPage), nameof(ShowAlbumsGrid), nameof(ShowArtistsGrid), nameof(ShowFoldersGrid),
             nameof(ShowPlaylistsHome), nameof(ShowHome), nameof(ShowWrapped), nameof(ShowSettings), nameof(ShowDownload), nameof(ShowNowPlaying),
             nameof(ShowWelcome), nameof(ShowLibraryEmpty), nameof(ShowSearchTools), nameof(ShowPageMore), nameof(HasMusicFolder), nameof(IsLibraryEmpty),
-            nameof(HomeSummary), nameof(EmptyListTitle), nameof(EmptyListMessage), nameof(MissingInfoText), nameof(MissingLyricsText), nameof(HasCurrentAlbum)
+            nameof(HomeSummary), nameof(EmptyListTitle), nameof(EmptyListMessage), nameof(MissingInfoText), nameof(MissingLyricsText), nameof(HasCurrentAlbum),
+            nameof(IsTitleSort), nameof(IsAlbumSort), nameof(IsDurationSort), nameof(EffectiveSortAscending)
         };
 
 
@@ -335,7 +346,6 @@ namespace Needle.ViewModels
         private void RefreshDisplayedTracks()
         {
             IEnumerable<Track> source;
-            var keepOrder = false;
             if (IsSearching)
             {
                 source = _allTracks;
@@ -349,7 +359,6 @@ namespace Needle.ViewModels
                         break;
                     case NavPage.Albums when SelectedAlbum != null:
                         source = SelectedAlbum.Tracks;
-                        keepOrder = true; // keep the running order of the album
                         break;
                     case NavPage.Artists when SelectedArtist != null:
                         source = SelectedArtist.Tracks;
@@ -359,7 +368,6 @@ namespace Needle.ViewModels
                         break;
                     case NavPage.Playlists when SelectedPlaylist != null:
                         source = PlaylistTracks;
-                        keepOrder = true; // keep the order chosen for the playlist
                         break;
                     default:
                         source = _allTracks;
@@ -377,8 +385,7 @@ namespace Needle.ViewModels
                     t.FileName.Contains(q, StringComparison.OrdinalIgnoreCase));
             }
 
-            if (!keepOrder)
-                source = ApplySort(source);
+            source = ApplySort(source, EffectiveSortField, EffectiveSortAscending);
 
             DisplayedTracks.Clear();
             foreach (var t in source)

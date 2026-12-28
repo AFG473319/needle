@@ -18,7 +18,7 @@
             <Setter Property="Foreground" Value="{StaticResource Accent}" />
             <Setter Property="Data" Value="{StaticResource I.ArrowDown}" />
             <Style.Triggers>
-                <DataTrigger Binding="{Binding SortAscending}" Value="True">
+                <DataTrigger Binding="{Binding EffectiveSortAscending}" Value="True">
                     <Setter Property="Data" Value="{StaticResource I.ArrowUp}" />
                 </DataTrigger>
             </Style.Triggers>

@@ -77,13 +77,30 @@ namespace Needle.ViewModels
             }
         }
 
-        public bool IsTitleSort => SortField == Models.SortField.Title;
-        public bool IsAlbumSort => SortField == Models.SortField.Album;
-        public bool IsDurationSort => SortField == Models.SortField.Duration;
+        public bool IsTitleSort => EffectiveSortField == Models.SortField.Title;
+        public bool IsAlbumSort => EffectiveSortField == Models.SortField.Album;
+        public bool IsDurationSort => EffectiveSortField == Models.SortField.Duration;
 
         /// <summary>Clicking the active column reverses it; clicking another column sorts by it ascending.</summary>
         private void SortBy(SortField field)
         {
+            if (IsOrderedListPage)
+            {
+                if (_orderedPageSortField == field)
+                    _orderedPageSortAscending = !_orderedPageSortAscending;
+                else
+                {
+                    _orderedPageSortField = field;
+                    _orderedPageSortAscending = true;
+                }
+                OnPropertyChanged(nameof(IsTitleSort));
+                OnPropertyChanged(nameof(IsAlbumSort));
+                OnPropertyChanged(nameof(IsDurationSort));
+                OnPropertyChanged(nameof(EffectiveSortAscending));
+                RefreshDisplayedTracks();
+                return;
+            }
+
             if (SortField == field)
             {
                 SortAscending = !SortAscending;
@@ -454,6 +471,11 @@ namespace Needle.ViewModels
             }
 
             // A song with several singers belongs to each of them.
+            var albumByTrack = new Dictionary<Track, AlbumGroup>(ReferenceEqualityComparer.Instance);
+            foreach (var album in Albums)
+                foreach (var t in album.Tracks)
+                    albumByTrack[t] = album;
+
             Artists.Clear();
             foreach (var g in _allTracks
                 .SelectMany(t => ArtistNames.Split(t.Artist).DefaultIfEmpty("Unknown Artist").Select(name => (name, track: t)))
@@ -463,11 +485,15 @@ namespace Needle.ViewModels
                 var list = g.Select(x => x.track).OrderBy(t => t.Album, StringComparer.OrdinalIgnoreCase)
                             .ThenBy(t => t.TrackNumber)
                             .ToList();
+                var artistAlbums = new HashSet<AlbumGroup>();
+                foreach (var t in list)
+                    if (albumByTrack.TryGetValue(t, out var album))
+                        artistAlbums.Add(album);
                 Artists.Add(new ArtistGroup
                 {
                     Artist = g.Key,
                     Tracks = list,
-                    AlbumCount = Albums.Count(a => a.Tracks.Any(list.Contains))
+                    AlbumCount = artistAlbums.Count
                 });
             }
 
@@ -734,13 +760,13 @@ namespace Needle.ViewModels
             catch { }
         }
 
-        private IEnumerable<Track> ApplySort(IEnumerable<Track> tracks)
+        private IEnumerable<Track> ApplySort(IEnumerable<Track> tracks, SortField field, bool ascending)
         {
-            // Track order means the order the library or folder was read in, with no column sort.
-            if (SortField == SortField.TrackOrder)
-                return SortAscending ? tracks : tracks.Reverse();
+            // Track order means the order the library, album or playlist was read in, with no column sort.
+            if (field == SortField.TrackOrder)
+                return ascending ? tracks : tracks.Reverse();
 
-            Func<Track, object> keySelector = SortField switch
+            Func<Track, object> keySelector = field switch
             {
                 SortField.Artist => t => t.Artist,
                 SortField.Album => t => t.Album,
@@ -750,7 +776,7 @@ namespace Needle.ViewModels
                 _ => t => t.Title
             };
 
-            return SortAscending
+            return ascending
                 ? tracks.OrderBy(keySelector)
                 : tracks.OrderByDescending(keySelector);
         }
