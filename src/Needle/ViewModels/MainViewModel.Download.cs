@@ -191,11 +191,13 @@ namespace Needle.ViewModels
             }
         }
 
+        private string CookieFilePath => Path.Combine(_db.DataDirectory, "cookies", "cookies.txt");
+
         public string CookieStatusText
         {
             get
             {
-                var fileMissing = !System.IO.File.Exists(CookieJarService.DefaultCookieFilePath);
+                var fileMissing = !File.Exists(CookieFilePath);
                 if (_savedCookieCount > 0)
                 {
                     return UseYtDlpCookies
@@ -210,7 +212,7 @@ namespace Needle.ViewModels
 
         private void RefreshCookieStatus()
         {
-            try { _savedCookieCount = CookieJarService.CountSavedCookies(); }
+            try { _savedCookieCount = CookieJarService.CountSavedCookies(CookieFilePath); }
             catch { _savedCookieCount = 0; }
             OnPropertyChanged(nameof(HasSavedYtDlpCookies));
             OnPropertyChanged(nameof(UseYtDlpCookies));
@@ -221,8 +223,8 @@ namespace Needle.ViewModels
         {
             if (!_settings.YtDlpCookiesEnabled)
                 return null;
-            var path = CookieJarService.DefaultCookieFilePath;
-            return System.IO.File.Exists(path) ? path : null;
+            var path = CookieFilePath;
+            return File.Exists(path) ? path : null;
         }
 
         private void OpenCookiesSetup()
@@ -238,7 +240,7 @@ namespace Needle.ViewModels
 
             if (dialog.Action == Views.CookieDialogAction.Remove)
             {
-                CookieJarService.DeleteCookies();
+                CookieJarService.DeleteCookies(CookieFilePath);
                 _settings.YtDlpCookiesEnabled = false;
                 SaveSettingsSafe();
                 RefreshCookieStatus();
@@ -251,7 +253,7 @@ namespace Needle.ViewModels
                 try
                 {
                     if (dialog.NormalizedContent.Length > 0)
-                        CookieJarService.SaveCookies(dialog.NormalizedContent);
+                        CookieJarService.SaveCookies(dialog.NormalizedContent, CookieFilePath);
                     _settings.YtDlpCookiesEnabled = true;
                     SaveSettingsSafe();
                     RefreshCookieStatus();
