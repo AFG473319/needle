@@ -1247,95 +1247,95 @@ WHERE $dur > 0 AND ABS(duration_seconds - $dur) < 2.0;";
             var pMergePlays = merge.Parameters.Add("$plays", SqliteType.Integer);
             var pMergeId = merge.Parameters.Add("$id", SqliteType.Integer);
             pMergeFav.Value = (oldFav || newFav) ? 1 : 0;
-                    pMergePlays.Value = oldPlays + newPlays;
-                    pMergeId.Value = newId;
-                    merge.ExecuteNonQuery();
+            pMergePlays.Value = oldPlays + newPlays;
+            pMergeId.Value = newId;
+            merge.ExecuteNonQuery();
 
-                    using (var auxQueue = conn.CreateCommand())
+                using (var auxQueue = conn.CreateCommand())
+                {
+                    auxQueue.Transaction = tx;
+                    auxQueue.CommandText = "UPDATE queue_items SET track_path = $new WHERE track_path = $old COLLATE UNICASE;";
+                    auxQueue.Parameters.AddWithValue("$new", newPath);
+                    auxQueue.Parameters.AddWithValue("$old", oldPath);
+                    auxQueue.ExecuteNonQuery();
+                }
+
+                using (var auxHistory = conn.CreateCommand())
+                {
+                    auxHistory.Transaction = tx;
+                    auxHistory.CommandText = "UPDATE play_history SET track_path = $new WHERE track_path = $old COLLATE UNICASE;";
+                    auxHistory.Parameters.AddWithValue("$new", newPath);
+                    auxHistory.Parameters.AddWithValue("$old", oldPath);
+                    auxHistory.ExecuteNonQuery();
+                }
+
+                var affectedPlaylists = new List<long>();
+                using (var listCmd = conn.CreateCommand())
+                {
+                    listCmd.Transaction = tx;
+                    listCmd.CommandText = "SELECT playlist_id FROM playlist_tracks WHERE track_id = $tid;";
+                    listCmd.Parameters.AddWithValue("$tid", oldId);
+                    using var r = listCmd.ExecuteReader();
+                    while (r.Read())
+                        affectedPlaylists.Add(DbLong(r, 0));
+                }
+
+                using (var dedupe = conn.CreateCommand())
+                {
+                    dedupe.Transaction = tx;
+                    dedupe.CommandText = "DELETE FROM playlist_tracks WHERE track_id = $new AND playlist_id IN (SELECT playlist_id FROM playlist_tracks WHERE track_id = $old);";
+                    dedupe.Parameters.AddWithValue("$new", newId);
+                    dedupe.Parameters.AddWithValue("$old", oldId);
+                    dedupe.ExecuteNonQuery();
+                }
+
+                using (var repoint = conn.CreateCommand())
+                {
+                    repoint.Transaction = tx;
+                    repoint.CommandText = "UPDATE playlist_tracks SET track_id = $new WHERE track_id = $old;";
+                    repoint.Parameters.AddWithValue("$new", newId);
+                    repoint.Parameters.AddWithValue("$old", oldId);
+                    repoint.ExecuteNonQuery();
+                }
+
+                foreach (var playlistId in affectedPlaylists)
+                    RenumberPlaylist(conn, tx, playlistId);
+
+                Override? chosenOverride = null;
+                Override? fallbackOverride = null;
+                using (var findOverride = conn.CreateCommand())
+                {
+                    findOverride.Transaction = tx;
+                    findOverride.CommandText = "SELECT " + OverrideSelectColumns + " FROM track_overrides WHERE track_path = $path COLLATE UNICASE;";
+                    findOverride.Parameters.AddWithValue("$path", oldPath);
+                    using var r = findOverride.ExecuteReader();
+                    while (r.Read())
                     {
-                        auxQueue.Transaction = tx;
-                        auxQueue.CommandText = "UPDATE queue_items SET track_path = $new WHERE track_path = $old COLLATE UNICASE;";
-                        auxQueue.Parameters.AddWithValue("$new", newPath);
-                        auxQueue.Parameters.AddWithValue("$old", oldPath);
-                        auxQueue.ExecuteNonQuery();
+                        var values = ReadOverrideRow(r, 1);
+                        if (string.Equals(DbStr(r, 0), oldPath, StringComparison.Ordinal))
+                            chosenOverride = values;
+                        fallbackOverride ??= values;
+                    }
+                    chosenOverride ??= fallbackOverride;
+                }
+
+                if (chosenOverride != null && (chosenOverride.Title != null || chosenOverride.Artist != null || chosenOverride.Album != null
+                    || chosenOverride.TrackNumber != null || chosenOverride.CoverPath != null))
+                {
+                    // The candidate's own override (under any casing) wins over the
+                    // transferred one; INSERT OR IGNORE alone would miss casing variants.
+                    bool candidateHasOverride;
+                    using (var checkOverride = conn.CreateCommand())
+                    {
+                        checkOverride.Transaction = tx;
+                        checkOverride.CommandText = "SELECT 1 FROM track_overrides WHERE track_path = $path COLLATE UNICASE LIMIT 1;";
+                        checkOverride.Parameters.AddWithValue("$path", newPath);
+                        candidateHasOverride = checkOverride.ExecuteScalar() != null;
                     }
 
-                    using (var auxHistory = conn.CreateCommand())
-                    {
-                        auxHistory.Transaction = tx;
-                        auxHistory.CommandText = "UPDATE play_history SET track_path = $new WHERE track_path = $old COLLATE UNICASE;";
-                        auxHistory.Parameters.AddWithValue("$new", newPath);
-                        auxHistory.Parameters.AddWithValue("$old", oldPath);
-                        auxHistory.ExecuteNonQuery();
-                    }
-
-                    var affectedPlaylists = new List<long>();
-                    using (var listCmd = conn.CreateCommand())
-                    {
-                        listCmd.Transaction = tx;
-                        listCmd.CommandText = "SELECT playlist_id FROM playlist_tracks WHERE track_id = $tid;";
-                        listCmd.Parameters.AddWithValue("$tid", oldId);
-                        using var r = listCmd.ExecuteReader();
-                        while (r.Read())
-                            affectedPlaylists.Add(DbLong(r, 0));
-                    }
-
-                    using (var dedupe = conn.CreateCommand())
-                    {
-                        dedupe.Transaction = tx;
-                        dedupe.CommandText = "DELETE FROM playlist_tracks WHERE track_id = $new AND playlist_id IN (SELECT playlist_id FROM playlist_tracks WHERE track_id = $old);";
-                        dedupe.Parameters.AddWithValue("$new", newId);
-                        dedupe.Parameters.AddWithValue("$old", oldId);
-                        dedupe.ExecuteNonQuery();
-                    }
-
-                    using (var repoint = conn.CreateCommand())
-                    {
-                        repoint.Transaction = tx;
-                        repoint.CommandText = "UPDATE playlist_tracks SET track_id = $new WHERE track_id = $old;";
-                        repoint.Parameters.AddWithValue("$new", newId);
-                        repoint.Parameters.AddWithValue("$old", oldId);
-                        repoint.ExecuteNonQuery();
-                    }
-
-                    foreach (var playlistId in affectedPlaylists)
-                        RenumberPlaylist(conn, tx, playlistId);
-
-                    Override? chosenOverride = null;
-                    Override? fallbackOverride = null;
-                    using (var findOverride = conn.CreateCommand())
-                    {
-                        findOverride.Transaction = tx;
-                        findOverride.CommandText = "SELECT " + OverrideSelectColumns + " FROM track_overrides WHERE track_path = $path COLLATE UNICASE;";
-                        findOverride.Parameters.AddWithValue("$path", oldPath);
-                        using var r = findOverride.ExecuteReader();
-                        while (r.Read())
-                        {
-                            var values = ReadOverrideRow(r, 1);
-                            if (string.Equals(DbStr(r, 0), oldPath, StringComparison.Ordinal))
-                                chosenOverride = values;
-                            fallbackOverride ??= values;
-                        }
-                        chosenOverride ??= fallbackOverride;
-                    }
-
-                    if (chosenOverride != null && (chosenOverride.Title != null || chosenOverride.Artist != null || chosenOverride.Album != null
-                        || chosenOverride.TrackNumber != null || chosenOverride.CoverPath != null))
-                    {
-                        // The candidate's own override (under any casing) wins over the
-                        // transferred one; INSERT OR IGNORE alone would miss casing variants.
-                        bool candidateHasOverride;
-                        using (var checkOverride = conn.CreateCommand())
-                        {
-                            checkOverride.Transaction = tx;
-                            checkOverride.CommandText = "SELECT 1 FROM track_overrides WHERE track_path = $path COLLATE UNICASE LIMIT 1;";
-                            checkOverride.Parameters.AddWithValue("$path", newPath);
-                            candidateHasOverride = checkOverride.ExecuteScalar() != null;
-                        }
-
-                        if (!candidateHasOverride)
-                            InsertOverrideRow(conn, tx, newPath, chosenOverride, replaceExisting: false);
-                    }
+                    if (!candidateHasOverride)
+                        InsertOverrideRow(conn, tx, newPath, chosenOverride, replaceExisting: false);
+                }
         }
 
         /// <summary>Deletes every track stored under a folder, and its overrides. Used when the music folder changes.
