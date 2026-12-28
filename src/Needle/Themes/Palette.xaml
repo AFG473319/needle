@@ -13,13 +13,13 @@
     <Color x:Key="BgActiveColor">#362F28</Color>
     <Color x:Key="BorderHairlineColor">#2E2923</Color>
     <Color x:Key="TextPrimaryColor">#F3EEE5</Color>
-    <Color x:Key="TextSecondaryColor">#A99F92</Color>
-    <Color x:Key="TextTertiaryColor">#A09889</Color>
+    <Color x:Key="TextSecondaryColor">#B8AEA0</Color>
+    <Color x:Key="TextTertiaryColor">#A09688</Color>
     <Color x:Key="AccentColor">#E6A23C</Color>
     <Color x:Key="AccentHoverColor">#F2B85A</Color>
     <Color x:Key="AccentSoftColor">#3A2C17</Color>
     <Color x:Key="InkColor">#1A1408</Color>
-    <Color x:Key="DangerColor">#E06A5A</Color>
+    <Color x:Key="DangerColor">#EB7E6F</Color>
 
     <SolidColorBrush x:Key="BgBase" Color="{StaticResource BgBaseColor}" />
     <SolidColorBrush x:Key="BgSidebar" Color="{StaticResource BgSidebarColor}" />
@@ -37,6 +37,6 @@
     <SolidColorBrush x:Key="Ink" Color="{StaticResource InkColor}" />
     <SolidColorBrush x:Key="FavoriteBrush" Color="{StaticResource AccentColor}" />
     <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource DangerColor}" />
-    <SolidColorBrush x:Key="TrackBrush" Color="#3A342D" />
+    <SolidColorBrush x:Key="TrackBrush" Color="#6D6458" />
 
 </ResourceDictionary>

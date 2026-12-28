@@ -12,6 +12,7 @@
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsShuffle}" Value="True">
                     <Setter Property="Foreground" Value="{StaticResource Accent}" />
+                    <Setter Property="Background" Value="{StaticResource AccentSoft}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -23,9 +24,11 @@
             <Style.Triggers>
                 <DataTrigger Binding="{Binding RepeatMode}" Value="All">
                     <Setter Property="Foreground" Value="{StaticResource Accent}" />
+                    <Setter Property="Background" Value="{StaticResource AccentSoft}" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding RepeatMode}" Value="One">
                     <Setter Property="Foreground" Value="{StaticResource Accent}" />
+                    <Setter Property="Background" Value="{StaticResource AccentSoft}" />
                     <Setter Property="Tag" Value="{StaticResource I.RepeatOne}" />
                 </DataTrigger>
             </Style.Triggers>
@@ -41,6 +44,7 @@
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsDetailPanelOpen}" Value="True">
                     <Setter Property="Foreground" Value="{StaticResource Accent}" />
+                    <Setter Property="Background" Value="{StaticResource AccentSoft}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -104,16 +108,20 @@
                                 AutomationProperties.Name="Open artist" Command="{Binding OpenArtistNamedCommand}" CommandParameter="{Binding CurrentArtist}"
                                 Visibility="{Binding HasCurrentTrack, Converter={StaticResource BoolToVis}}" />
                     </StackPanel>
-                    <Button Width="30" Height="30" Padding="0" ToolTip="Favorite" AutomationProperties.Name="Favorite" Command="{Binding ToggleCurrentFavoriteCommand}" VerticalAlignment="Center"
+                    <Button Width="30" Height="30" Padding="0" Command="{Binding ToggleCurrentFavoriteCommand}" VerticalAlignment="Center"
                             Visibility="{Binding HasCurrentTrack, Converter={StaticResource BoolToVis}}">
                         <Button.Style>
                             <Style TargetType="{x:Type Button}" BasedOn="{StaticResource IconButton}">
                                 <Setter Property="Tag" Value="{StaticResource I.Heart}" />
                                 <Setter Property="Foreground" Value="{StaticResource TextTertiary}" />
+                                <Setter Property="ToolTip" Value="Add to Favorites" />
+                                <Setter Property="AutomationProperties.Name" Value="Add to Favorites" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding CurrentTrack.IsFavorite}" Value="True">
                                         <Setter Property="Foreground" Value="{StaticResource Accent}" />
                                         <Setter Property="c:IconState.Filled" Value="True" />
+                                        <Setter Property="ToolTip" Value="Remove from Favorites" />
+                                        <Setter Property="AutomationProperties.Name" Value="Remove from Favorites" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -148,8 +156,19 @@
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Style="{StaticResource DetailPanelButton}" Command="{Binding ToggleDetailPanelCommand}" Margin="0,0,2,0" VerticalAlignment="Center" />
 
-                    <Button x:Name="QueueButton" Style="{StaticResource IconButton}" Tag="{StaticResource I.Queue}" ToolTip="Up next" AutomationProperties.Name="Up next" Margin="0,0,2,0"
-                            PreviewMouseLeftButtonDown="QueueButton_PreviewMouseLeftButtonDown" Click="QueueButton_Click" />
+                    <Button x:Name="QueueButton" Tag="{StaticResource I.Queue}" ToolTip="Up next" AutomationProperties.Name="Up next" Margin="0,0,2,0"
+                            PreviewMouseLeftButtonDown="QueueButton_PreviewMouseLeftButtonDown" Click="QueueButton_Click">
+                        <Button.Style>
+                            <Style TargetType="{x:Type Button}" BasedOn="{StaticResource IconButton}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsQueueOpen}" Value="True">
+                                        <Setter Property="Foreground" Value="{StaticResource Accent}" />
+                                        <Setter Property="Background" Value="{StaticResource AccentSoft}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
 
                     <Button x:Name="SleepButton" Click="SleepButton_Click" PreviewMouseLeftButtonDown="SleepButton_PreviewMouseLeftButtonDown" AutomationProperties.Name="Sleep timer">
                         <Button.Style>
@@ -157,10 +176,11 @@
                                 <Setter Property="Tag" Value="{StaticResource I.Moon}" />
                                 <Setter Property="ToolTip" Value="Sleep timer" />
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding SleepTimerOption, Converter={StaticResource EnumEquals}, ConverterParameter=Off}" Value="False">
-                                        <Setter Property="Foreground" Value="{StaticResource Accent}" />
-                                        <Setter Property="ToolTip" Value="{Binding SleepTimerStatus}" />
-                                    </DataTrigger>
+                                <DataTrigger Binding="{Binding SleepTimerOption, Converter={StaticResource EnumEquals}, ConverterParameter=Off}" Value="False">
+                                    <Setter Property="Foreground" Value="{StaticResource Accent}" />
+                                    <Setter Property="Background" Value="{StaticResource AccentSoft}" />
+                                    <Setter Property="ToolTip" Value="{Binding SleepTimerStatus}" />
+                                </DataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </Button.Style>

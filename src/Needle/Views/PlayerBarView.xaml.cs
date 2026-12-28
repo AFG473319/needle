@@ -22,6 +22,7 @@ namespace Needle.Views
         {
             InitializeComponent();
             QueuePopup.CustomPopupPlacementCallback = PlaceQueuePopup;
+            AppMenus.WireQueueRemoveOnClick(QueueList, () => Vm);
             DataContextChanged += OnDataContextChanged;
         }
 

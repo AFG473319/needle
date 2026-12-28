@@ -24,6 +24,7 @@
         <Setter Property="Margin" Value="0,1" />
         <Setter Property="Padding" Value="12,0" />
         <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingStyle}" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         <Setter Property="Template">
             <Setter.Value>
@@ -352,6 +353,7 @@
                         <Grid.RenderTransform>
                             <ScaleTransform x:Name="Press" />
                         </Grid.RenderTransform>
+                        <Border x:Name="Base" Background="{TemplateBinding Background}" CornerRadius="17" />
                         <Border x:Name="Hover" Background="{StaticResource BgHover}" CornerRadius="17" Opacity="0" />
                         <StackPanel Orientation="Horizontal"
                                     Margin="{TemplateBinding Padding}"
@@ -524,7 +526,7 @@
         <Setter Property="Padding" Value="0" />
         <Setter Property="Margin" Value="0" />
         <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="Focusable" Value="False" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingStyle}" />
         <Setter Property="FontSize" Value="{Binding FontSize, RelativeSource={RelativeSource AncestorType=Button}}" />
         <Setter Property="Template">
             <Setter.Value>
@@ -535,12 +537,18 @@
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="LinkText" Property="TextDecorations" Value="Underline" />
                         </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="LinkText" Property="TextDecorations" Value="Underline" />
+                        </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
         <Style.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
                 <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
             </Trigger>
         </Style.Triggers>

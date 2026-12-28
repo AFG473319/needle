@@ -207,6 +207,7 @@
                 </TextBlock>
                 <Button x:Name="RowPlay" Style="{StaticResource IconButton}" Width="28" Height="28" Padding="0" Visibility="Hidden"
                         Tag="{StaticResource I.Play}" c:IconState.Filled="True" Foreground="{StaticResource TextPrimary}" ToolTip="Play"
+                        AutomationProperties.Name="Play"
                         Command="{Binding DataContext.PlayTrackCommand, RelativeSource={RelativeSource AncestorType=ListView}}"
                         CommandParameter="{Binding}" />
                 <c:EqualizerBars x:Name="Bars" Visibility="Hidden" Foreground="{StaticResource Accent}"
@@ -231,7 +232,8 @@
                        HorizontalAlignment="Right" Margin="0,0,6,0" />
 
             <Button x:Name="Heart" Grid.Column="5" Style="{StaticResource IconButton}" Width="30" Height="30" Padding="0" Visibility="Hidden"
-                    Tag="{StaticResource I.Heart}" Foreground="{StaticResource TextTertiary}" ToolTip="Add to Favorites (F)" AutomationProperties.Name="Add to Favorites"
+                    Tag="{StaticResource I.Heart}" Foreground="{StaticResource TextTertiary}" ToolTip="Add to Favorites"
+                    AutomationProperties.Name="Add to Favorites"
                     Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=ListView}}"
                     CommandParameter="{Binding}" />
         </Grid>
@@ -254,7 +256,7 @@
                 <Setter TargetName="Heart" Property="Visibility" Value="Visible" />
                 <Setter TargetName="Heart" Property="Foreground" Value="{StaticResource Accent}" />
                 <Setter TargetName="Heart" Property="c:IconState.Filled" Value="True" />
-                <Setter TargetName="Heart" Property="ToolTip" Value="Remove from Favorites (F)" />
+                <Setter TargetName="Heart" Property="ToolTip" Value="Remove from Favorites" />
                 <Setter TargetName="Heart" Property="AutomationProperties.Name" Value="Remove from Favorites" />
             </DataTrigger>
             <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
@@ -281,7 +283,7 @@
                 <TextBlock Text="{Binding Artist}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0" />
             </StackPanel>
             <Button x:Name="Remove" Grid.Column="2" Style="{StaticResource IconButton}" Width="26" Height="26" Padding="0" Visibility="Hidden"
-                    Tag="{StaticResource I.Close}" ToolTip="Remove from queue" />
+                    Tag="{StaticResource I.Close}" ToolTip="Remove from queue" AutomationProperties.Name="Remove from queue" />
         </Grid>
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
@@ -306,7 +308,8 @@
 
     <DataTemplate x:Key="LyricLineTemplate" DataType="{x:Type m:LyricLine}">
         <Button Command="{Binding DataContext.SeekToLyricCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
-                Cursor="Hand" Focusable="False" Margin="0,3">
+                Cursor="Hand" FocusVisualStyle="{StaticResource FocusRingStyle}" Margin="0,3"
+                AutomationProperties.Name="{Binding Text}">
             <Button.Template>
                 <ControlTemplate TargetType="{x:Type Button}">
                     <ContentPresenter />

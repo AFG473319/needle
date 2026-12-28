@@ -190,6 +190,16 @@ namespace Needle.Views
             return true;
         }
 
+        /// <summary>Enables Enter/Space on a queue row's remove button; mouse presses are handled on PreviewMouseLeftButtonDown.</summary>
+        public static void WireQueueRemoveOnClick(ListView list, Func<MainViewModel?> getViewModel)
+        {
+            list.AddHandler(Button.ClickEvent, new RoutedEventHandler((_, e) =>
+            {
+                if (getViewModel() is MainViewModel vm && TryRemoveQueueRow(e.OriginalSource as DependencyObject, list, vm))
+                    e.Handled = true;
+            }));
+        }
+
         /// <summary>Submenu listing every playlist, or the way to make the first one.</summary>
         public static MenuItem PlaylistMenu(MainViewModel vm, IReadOnlyList<Track> tracks, string header = "Add to playlist")
         {

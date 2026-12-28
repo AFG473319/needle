@@ -19,6 +19,7 @@ namespace Needle.Views
         public DetailPanelView()
         {
             InitializeComponent();
+            AppMenus.WireQueueRemoveOnClick(PanelQueueList, () => Vm);
             DataContextChanged += OnDataContextChanged;
         }
 
