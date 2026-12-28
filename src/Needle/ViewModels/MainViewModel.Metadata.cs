@@ -1043,22 +1043,53 @@ namespace Needle.ViewModels
 
         private static bool NeedsInfo(Track t) => IsMissing(t.Artist);
 
-        /// <summary>Old lookups often tagged each single with its own title as the album name.</summary>
-        private static bool HasSingleSongAlbumTag(Track t)
+        /// <summary>
+        /// Old lookups often tagged each single with its own title as the album name.
+        /// A track whose album is shared with sibling tracks is a real album (including
+        /// self-titled releases) and is never treated as a leftover single tag.
+        /// </summary>
+        private static string SingleAlbumKey(Track t)
         {
             var album = NormalizeAlbum(t.Album);
-            return album.Length > 0 && album.Equals(t.Title.Trim(), StringComparison.OrdinalIgnoreCase);
+            if (album.Length == 0)
+                return string.Empty;
+            var artist = ArtistNames.Lead(string.IsNullOrWhiteSpace(t.Artist) ? "Unknown Artist" : t.Artist);
+            return album + "\0" + artist;
         }
 
-        public bool HasSingleAlbumTags => _allTracks.Any(HasSingleSongAlbumTag);
+        private static bool HasSingleSongAlbumTag(Track t, IReadOnlySet<string> sharedAlbumKeys)
+        {
+            var album = NormalizeAlbum(t.Album);
+            return album.Length > 0
+                   && album.Equals(t.Title.Trim(), StringComparison.OrdinalIgnoreCase)
+                   && !sharedAlbumKeys.Contains(SingleAlbumKey(t));
+        }
+
+        private List<Track> SingleAlbumTagCandidates()
+        {
+            var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var t in _allTracks)
+            {
+                var key = SingleAlbumKey(t);
+                if (key.Length > 0)
+                    counts[key] = counts.TryGetValue(key, out var n) ? n + 1 : 1;
+            }
+
+            var shared = counts.Where(kv => kv.Value >= 2)
+                               .Select(kv => kv.Key)
+                               .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            return _allTracks.Where(t => HasSingleSongAlbumTag(t, shared)).ToList();
+        }
+
+        public bool HasSingleAlbumTags => SingleAlbumTagCandidates().Count > 0;
         public string SingleAlbumText
         {
             get
             {
-                var count = _allTracks.Count(HasSingleSongAlbumTag);
+                var count = SingleAlbumTagCandidates().Count;
                 return count == 0
                     ? "No one-song album tags left to clear."
-                    : $"{count} song{(count == 1 ? " has" : "s have")} an album tag matching the song title. Clearing updates the library only; audio files are never changed.";
+                    : $"{count} song{(count == 1 ? " has" : "s have")} an album tag matching the song title with no sibling tracks. Clearing updates the library only; audio files are never changed.";
             }
         }
 
@@ -1068,8 +1099,18 @@ namespace Needle.ViewModels
         /// </summary>
         private void ClearSingleAlbumTags()
         {
-            var targets = _allTracks.Where(HasSingleSongAlbumTag).ToList();
+            var targets = SingleAlbumTagCandidates();
             if (targets.Count == 0)
+                return;
+
+            var sample = string.Join("\n", targets.Take(8).Select(t => "• " + t.Title.Trim()));
+            var more = targets.Count > 8 ? $"\n\n…and {targets.Count - 8} more." : string.Empty;
+            var confirm = new Needle.Views.ConfirmDialog(
+                "Clear one-song album tags?",
+                $"{targets.Count} song{(targets.Count == 1 ? " has" : "s have")} an album tag matching the title with no sibling tracks:\n\n{sample}{more}\n\nThis updates the library only; audio files are never changed. Individual tags can be restored with Reset in Edit info.",
+                "Clear tags",
+                danger: true) { Owner = Application.Current?.MainWindow };
+            if (confirm.ShowDialog() != true)
                 return;
 
             var cleared = 0;
