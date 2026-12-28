@@ -532,6 +532,12 @@ namespace Needle.Views
 
         private bool CloseTopPanel()
         {
+            if (_vm.IsQueueOpen)
+            {
+                _vm.IsQueueOpen = false;
+                return true;
+            }
+
             if (_vm.CurrentPage == Models.NavPage.NowPlaying)
             {
                 _vm.ToggleNowPlayingCommand.Execute(null);
@@ -559,7 +565,7 @@ namespace Needle.Views
 
         private string? ShowTextPrompt(string title, string label, string defaultValue, string confirmText)
         {
-            var dialog = new PromptDialog(title, label, defaultValue, confirmText) { Owner = this };
+            var dialog = new PromptDialog(title, label, defaultValue, confirmText: confirmText) { Owner = this };
             return dialog.ShowDialog() == true ? dialog.ResponseText : null;
         }
 

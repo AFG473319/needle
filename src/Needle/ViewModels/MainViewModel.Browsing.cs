@@ -512,16 +512,17 @@ namespace Needle.ViewModels
                     OnPropertyChanged(nameof(IsSearching));
                 }
 
-                // Resolve saved groups against the live collections after a rescan.
+                // Resolve saved groups against the live collections after a rescan; a group
+                // that no longer exists falls back to the page itself rather than a stale snapshot.
                 SelectedAlbum = entry.Album == null ? null
                     : Albums.FirstOrDefault(a => string.Equals(a.Album, entry.Album.Album, StringComparison.OrdinalIgnoreCase)
-                                                 && string.Equals(a.Artist, entry.Album.Artist, StringComparison.OrdinalIgnoreCase)) ?? entry.Album;
+                                                 && string.Equals(a.Artist, entry.Album.Artist, StringComparison.OrdinalIgnoreCase));
                 SelectedArtist = entry.Artist == null ? null
-                    : Artists.FirstOrDefault(a => string.Equals(a.Artist, entry.Artist.Artist, StringComparison.OrdinalIgnoreCase)) ?? entry.Artist;
+                    : Artists.FirstOrDefault(a => string.Equals(a.Artist, entry.Artist.Artist, StringComparison.OrdinalIgnoreCase));
                 SelectedFolder = entry.Folder == null ? null
-                    : Folders.FirstOrDefault(f => string.Equals(f.FolderPath, entry.Folder.FolderPath, StringComparison.OrdinalIgnoreCase)) ?? entry.Folder;
+                    : Folders.FirstOrDefault(f => string.Equals(f.FolderPath, entry.Folder.FolderPath, StringComparison.OrdinalIgnoreCase));
                 SelectedPlaylist = entry.Playlist == null ? null
-                    : Playlists.FirstOrDefault(p => p.Id == entry.Playlist.Id) ?? entry.Playlist;
+                    : Playlists.FirstOrDefault(p => p.Id == entry.Playlist.Id);
                 CurrentPage = entry.Page;
                 if (entry.Page == NavPage.Download)
                     RefreshYtDlpStatus();
