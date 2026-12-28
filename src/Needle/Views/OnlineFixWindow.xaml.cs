@@ -313,7 +313,7 @@ namespace Needle.Views
             var possible = _items.Count(i => i.State == OnlineFixState.Possible);
             var missing = _items.Count(i => i.State != OnlineFixState.Found && i.State != OnlineFixState.Possible);
             var eligible = _items.Count(i => i.State is OnlineFixState.NotFound or OnlineFixState.Possible);
-            ReviewText.Text = $"Needle fills in only what is missing: the album, a missing artist, and cover art where a track has none. " +
+            ReviewText.Text = "Needle fills in a missing artist, corrects an existing album tag, and adds cover art where a track has none. It never invents album tags for singles. " +
                               $"{Matched} matched, {possible} need a look, {missing} found nothing.";
             Banner.Visibility = banner.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             BannerText.Text = banner;
