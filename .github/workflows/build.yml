@@ -54,6 +54,12 @@ jobs:
       - name: Run service checks
         run: dotnet run --project tests/Needle.Checks/Needle.Checks.csproj -c Release --no-restore
 
+      - name: Run offline dialog preview checks
+        run: dotnet run --project tests/Needle.Checks/Needle.Checks.csproj -c Release --no-restore -- --render-dialogs publish/dialog-previews
+
+      - name: Run off-screen harness smoke check
+        run: dotnet run --project tests/Needle.Harness/Needle.Harness.csproj -c Debug --no-restore -- --out publish/harness-out
+
       - name: Publish self-contained win-x64 single-file executable
         run: dotnet publish src/Needle/Needle.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish/win-x64
 
@@ -114,6 +120,9 @@ jobs:
       contents: write
 
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
       - name: Download build artifacts
         uses: actions/download-artifact@v4
         with:
@@ -139,9 +148,28 @@ jobs:
             "$hash  $($_.Name)" | Set-Content "$($_.FullName).sha256" -Encoding ascii
           }
 
+      - name: Extract release notes from changelog
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          $lines = Get-Content 'CHANGELOG.md'
+          $start = -1
+          for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match '^## ' + [regex]::Escape($version) + '\s*$') { $start = $i; break }
+          }
+          if ($start -lt 0) { throw "CHANGELOG.md has no section for $version" }
+          $end = $lines.Count
+          for ($i = $start + 1; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match '^## ') { $end = $i; break }
+          }
+          $notes = (($lines[$start..($end - 1)] | Select-Object -Skip 1) -join "`n").Trim()
+          if (-not $notes) { throw "CHANGELOG.md section for $version is empty" }
+          Set-Content -Path 'release-notes.md' -Value $notes -Encoding utf8
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: release/*
-          generate_release_notes: true
+          body_path: release-notes.md
+          generate_release_notes: false
           fail_on_unmatched_files: true

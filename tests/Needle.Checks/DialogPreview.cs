@@ -290,7 +290,7 @@ namespace Needle.Checks
         {
             var page = new Needle.Views.Pages.SettingsPage
             {
-                DataContext = new { AppVersion = "Needle 1.2.3", ShowSettings = true }
+                DataContext = new { AppVersion = "Needle 1.3.0", ShowSettings = true }
             };
             page.Measure(new Size(1200, 900));
             page.Arrange(new Rect(0, 0, 1200, 900));
@@ -307,7 +307,7 @@ namespace Needle.Checks
             about.Arrange(new Rect(0, 0, width, height));
             about.UpdateLayout();
 
-            var version = Descendants(about).OfType<TextBlock>().FirstOrDefault(t => t.Text == "Needle 1.2.3");
+            var version = Descendants(about).OfType<TextBlock>().FirstOrDefault(t => t.Text == "Needle 1.3.0");
             var subtitle = Descendants(about).OfType<TextBlock>().FirstOrDefault(t => t.Text == "An offline music player for Windows.");
             check(version != null && subtitle != null
                   && Math.Abs(RectOf(version, about).Left - RectOf(subtitle, about).Left) <= 1,

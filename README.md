@@ -71,7 +71,7 @@ dotnet build Needle.sln
 dotnet publish src/Needle/Needle.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish/win-x64
 ```
 
-The resulting `publish/win-x64/Needle.exe` is a single file of about 78 MB and runs portably with no separate .NET runtime installation required.
+The resulting `publish/win-x64/Needle.exe` is a single file of about 75 MB and runs portably with no separate .NET runtime installation required.
 
 To build the installer instead (requires [Inno Setup 6](https://jrsoftware.org/isdl.php)):
 
