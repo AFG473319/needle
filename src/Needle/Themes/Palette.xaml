@@ -35,7 +35,6 @@
     <SolidColorBrush x:Key="AccentHover" Color="{StaticResource AccentHoverColor}" />
     <SolidColorBrush x:Key="AccentSoft" Color="{StaticResource AccentSoftColor}" />
     <SolidColorBrush x:Key="Ink" Color="{StaticResource InkColor}" />
-    <SolidColorBrush x:Key="FavoriteBrush" Color="{StaticResource AccentColor}" />
     <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource DangerColor}" />
     <SolidColorBrush x:Key="TrackBrush" Color="#6D6458" />
 

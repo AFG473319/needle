@@ -92,7 +92,7 @@
                             <Border Style="{StaticResource TileShade}" />
                         </Grid>
                     </Border>
-                    <Button x:Name="TilePlay" Style="{StaticResource TilePlayButton}"
+                    <Button Style="{StaticResource TilePlayButton}"
                             HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,10,10"
                             Background="{StaticResource Accent}" Foreground="{StaticResource Ink}"
                             Tag="{StaticResource I.Play}" c:IconState.Filled="True" ToolTip="Play"
@@ -119,7 +119,7 @@
                         <Border Style="{StaticResource TileShade}" />
                         <TextBlock Style="{StaticResource ArtistInitials}" Text="{Binding Artist, Converter={StaticResource Initials}}" FontFamily="{StaticResource DisplayFont}" FontWeight="Light"
                                    FontSize="56" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        <Button x:Name="TilePlay" Style="{StaticResource TilePlayButton}"
+                        <Button Style="{StaticResource TilePlayButton}"
                                 HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,8,8"
                                 Background="{StaticResource Accent}" Foreground="{StaticResource Ink}"
                                 Tag="{StaticResource I.Play}" c:IconState.Filled="True" ToolTip="Play" AutomationProperties.Name="Play artist"
@@ -127,7 +127,7 @@
                                 CommandParameter="{Binding}" />
                     </Grid>
                 </Border>
-                <TextBlock x:Name="ArtistName" Text="{Binding Artist}" FontSize="13.5" Margin="6,10,4,0" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" MaxHeight="38" ToolTip="{Binding Artist}" />
+                <TextBlock Text="{Binding Artist}" FontSize="13.5" Margin="6,10,4,0" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" MaxHeight="38" ToolTip="{Binding Artist}" />
                 <TextBlock Text="{Binding SummaryText}" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="6,2,4,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding SummaryText}" />
             </StackPanel>
         </Button>
@@ -146,7 +146,7 @@
                         <c:Icon Data="{StaticResource I.Note}" Width="36" Height="36" StrokeThickness="1.3" Foreground="{StaticResource TextTertiary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         <Image Source="{Binding Artwork}" />
                         <Border Style="{StaticResource TileShade}" />
-                        <Button x:Name="TilePlay" Style="{StaticResource TilePlayButton}"
+                        <Button Style="{StaticResource TilePlayButton}"
                                 HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,8,8"
                                 Background="{StaticResource Accent}" Foreground="{StaticResource Ink}"
                                 Tag="{StaticResource I.Play}" c:IconState.Filled="True" ToolTip="Play" AutomationProperties.Name="Play"

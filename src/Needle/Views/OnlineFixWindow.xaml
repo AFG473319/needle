@@ -11,11 +11,6 @@
         ResizeMode="NoResize"
         PreviewKeyDown="Window_PreviewKeyDown">
     <Window.Resources>
-        <Style x:Key="FactTitle" TargetType="{x:Type TextBlock}">
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
-        </Style>
         <Style x:Key="Outcome" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource Caption}">
             <Setter Property="FontSize" Value="13" />
             <Setter Property="TextAlignment" Value="Right" />
@@ -212,8 +207,8 @@
                     <TextBlock x:Name="SummaryText" Style="{StaticResource Caption}" FontSize="13" TextWrapping="Wrap" />
                     <WrapPanel Margin="0,4,0,0">
                         <Button x:Name="TickPossibleButton" Content="Tick possible matches" Style="{StaticResource LinkButton}" FontSize="13" Click="TickPossible_Click" Margin="0,0,14,0" />
-                        <Button x:Name="SelectAllButton" Content="Select all" Style="{StaticResource LinkButton}" FontSize="13" Click="SelectAll_Click" Margin="0,0,14,0" />
-                        <Button x:Name="DeselectAllButton" Content="Deselect all" Style="{StaticResource LinkButton}" FontSize="13" Click="DeselectAll_Click" Margin="0,0,14,0" />
+                            <Button Content="Select all" Style="{StaticResource LinkButton}" FontSize="13" Click="SelectAll_Click" Margin="0,0,14,0" />
+                            <Button Content="Deselect all" Style="{StaticResource LinkButton}" FontSize="13" Click="DeselectAll_Click" Margin="0,0,14,0" />
                         <Button x:Name="FallbackButton" Content="Try iTunes &amp; YouTube Music for the rest" Style="{StaticResource LinkButton}" FontSize="13" Click="Fallback_Click" />
                     </WrapPanel>
                 </StackPanel>
