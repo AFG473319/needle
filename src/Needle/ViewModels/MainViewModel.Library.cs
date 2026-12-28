@@ -695,7 +695,6 @@ namespace Needle.ViewModels
         }
 
         private bool _rescanRequestedDuringScan;
-        private Dictionary<string, string> _lastAdoptedPaths = new(StringComparer.OrdinalIgnoreCase);
 
         public async Task RescanLibraryAsync()
         {
@@ -719,7 +718,6 @@ namespace Needle.ViewModels
             try
             {
                 var (added, updated, removed, complete, adoptedPaths) = await _scanner.ScanFolderAsync(MusicFolder);
-                _lastAdoptedPaths = adoptedPaths;
                 ReloadFromDatabase(adoptedPaths);
                 RefreshPlaylists();
                 StatusMessage = $"Scan complete · {added} added, {updated} updated, {removed} removed"

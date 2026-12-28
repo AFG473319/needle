@@ -330,14 +330,7 @@ namespace Needle.ViewModels
                     Interlocked.Increment(ref _lyricsLoadGeneration);
                     _player.Stop();
                     IsPlaying = false;
-                    MarkPlayingTrack(null);
-                    CurrentTrack = null;
-                    CurrentArtwork = null;
-                    PositionSeconds = 0;
-                    DurationSeconds = 0;
-                    Lyrics.Clear();
-                    ActiveLyricIndex = -1;
-                    HasLyrics = false;
+                    ClearCurrentPlayback();
                 }
             }
             SaveQueueState();
@@ -393,6 +386,18 @@ namespace Needle.ViewModels
                 t.IsPlaying = active != null && t.FilePath.Equals(active.FilePath, StringComparison.OrdinalIgnoreCase);
             foreach (var t in QueueTracks)
                 t.IsPlaying = active != null && t.FilePath.Equals(active.FilePath, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private void ClearCurrentPlayback()
+        {
+            MarkPlayingTrack(null);
+            CurrentTrack = null;
+            CurrentArtwork = null;
+            PositionSeconds = 0;
+            DurationSeconds = 0;
+            Lyrics.Clear();
+            ActiveLyricIndex = -1;
+            HasLyrics = false;
         }
 
         public void TogglePlayPause()
@@ -539,7 +544,6 @@ namespace Needle.ViewModels
             _history.NotifySeeked();
             _player.Seek(seconds);
             PositionSeconds = seconds;
-            OnPropertyChanged(nameof(PositionText));
             UpdateActiveLyric(seconds);
         }
 
@@ -737,14 +741,7 @@ namespace Needle.ViewModels
                 if (!_player.Load(track.FilePath, resumePosition, autoPlay: false))
                 {
                     IsPlaying = false;
-                    MarkPlayingTrack(null);
-                    CurrentTrack = null;
-                    CurrentArtwork = null;
-                    PositionSeconds = 0;
-                    DurationSeconds = 0;
-                    Lyrics.Clear();
-                    ActiveLyricIndex = -1;
-                    HasLyrics = false;
+                    ClearCurrentPlayback();
                 }
             }
         }
@@ -764,13 +761,7 @@ namespace Needle.ViewModels
             SyncQueueObservable();
             Interlocked.Increment(ref _trackLoadGeneration);
             Interlocked.Increment(ref _lyricsLoadGeneration);
-            CurrentTrack = null;
-            CurrentArtwork = null;
-            PositionSeconds = 0;
-            DurationSeconds = 0;
-            Lyrics.Clear();
-            ActiveLyricIndex = -1;
-            HasLyrics = false;
+            ClearCurrentPlayback();
             RestoreQueueState();
         }
 
@@ -814,6 +805,15 @@ namespace Needle.ViewModels
             UpdateActiveLyric(PositionSeconds);
         }
 
+        private static OnlineSongLookup LookupFor(Track track) => new()
+        {
+            Title = track.Title,
+            Artist = track.Artist,
+            Album = IsMissing(track.Album) ? string.Empty : track.Album,
+            DurationSeconds = track.DurationSeconds,
+            TrackNumber = track.TrackNumber
+        };
+
         /// <summary>
         /// The one explicit lyrics lookup: asks LRCLIB about the current song, caches what it
         /// finds under the app data folder (never beside the audio), and shows it right away.
@@ -828,14 +828,7 @@ namespace Needle.ViewModels
             try
             {
                 using var online = new OnlineMetadataService(OnlineCacheDirectory(), _settings.ProxyAddress);
-                var lookup = new OnlineSongLookup
-                {
-                    Title = track.Title,
-                    Artist = track.Artist,
-                    Album = IsMissing(track.Album) ? string.Empty : track.Album,
-                    DurationSeconds = track.DurationSeconds,
-                    TrackNumber = track.TrackNumber
-                };
+                var lookup = LookupFor(track);
                 var lyrics = await online.FindLyricsAsync(lookup);
                 if (lyrics == null)
                 {
@@ -885,25 +878,10 @@ namespace Needle.ViewModels
             if (_lyricsCacheWindow != null)
                 return;
 
-            bool HasLocalLyrics(Track t)
-            {
-                try
-                {
-                    if (File.Exists(Path.ChangeExtension(t.FilePath, ".lrc")))
-                        return true;
-                    var cached = LyricsService.CachePathFor(t, LyricsCacheDirectory);
-                    return cached != null && File.Exists(cached);
-                }
-                catch
-                {
-                    return false;
-                }
-            }
-
             var missing = new Dictionary<string, Track>(StringComparer.OrdinalIgnoreCase);
             foreach (var t in _allTracks)
             {
-                if (HasLocalLyrics(t))
+                if (HasLocalLyricsFile(t))
                     continue;
                 var duration = double.IsFinite(t.DurationSeconds) ? Math.Round(t.DurationSeconds) : 0;
                 var key = t.Artist + "|" + t.Title + "|" + t.Album + "|" + (int)duration;
@@ -962,14 +940,7 @@ namespace Needle.ViewModels
                     if (token.IsCancellationRequested)
                         break;
 
-                    var lookup = new OnlineSongLookup
-                    {
-                        Title = track.Title,
-                        Artist = track.Artist,
-                        Album = IsMissing(track.Album) ? string.Empty : track.Album,
-                        DurationSeconds = track.DurationSeconds,
-                        TrackNumber = track.TrackNumber
-                    };
+                    var lookup = LookupFor(track);
                     OnlineLyrics? lyrics = null;
                     var errored = false;
                     try
@@ -1080,7 +1051,6 @@ namespace Needle.ViewModels
                 {
                     var pos = _player.PositionSeconds;
                     PositionSeconds = pos;
-                    OnPropertyChanged(nameof(PositionText));
                     UpdateActiveLyric(pos);
                 }
 

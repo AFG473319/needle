@@ -240,7 +240,6 @@ namespace Needle.ViewModels
                     case NavPage.Folders when SelectedFolder != null: return "folder";
                     case NavPage.Favorites: return "heart";
                     case NavPage.Playlists when SelectedPlaylist != null: return HasPlaylistArtwork ? "mosaic" : "playlist";
-                    case NavPage.AllTracks: return "disc";
                     default: return "disc";
                 }
             }

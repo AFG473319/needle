@@ -609,14 +609,15 @@ namespace Needle.ViewModels
             var message = ex.Message ?? string.Empty;
             if (message.Contains("yt-dlp wasn't found", StringComparison.OrdinalIgnoreCase))
                 return message;
-            if (!IsYtDlpCookieBlock(message)
+            var cookieBlocked = IsYtDlpCookieBlock(message);
+            if (!cookieBlocked
                 && (message.Contains("timed out", StringComparison.OrdinalIgnoreCase)
                     || message.Contains("Name or service not known", StringComparison.OrdinalIgnoreCase)
                     || message.Contains("getaddrinfo", StringComparison.OrdinalIgnoreCase)
                     || message.Contains("Connection", StringComparison.OrdinalIgnoreCase)
                     || message.Contains("urlopen error", StringComparison.OrdinalIgnoreCase)))
                 return "No connection — check your network and try again.";
-            if (IsYtDlpCookieBlock(message))
+            if (cookieBlocked)
             {
                 message = message.Length <= 300 ? message : message.Substring(0, 300);
                 return message + (cookiesEnabled

@@ -217,7 +217,6 @@ namespace Needle.ViewModels
         /// so the review window can show honest before/after counts before anything is written.</summary>
         private IReadOnlyList<BulkWriteItemInfo> BuildBulkWriteItems(IReadOnlyList<Track> live)
         {
-            _overrides = _db.GetOverrides();
             var playing = _player.HasLoadedTrack ? _player.CurrentFilePath : null;
             var items = new List<BulkWriteItemInfo>(live.Count);
             foreach (var t in live)
@@ -553,10 +552,6 @@ namespace Needle.ViewModels
                 }
                 _overrides = _db.GetOverrides();
                 RecleanLibrary();
-                RebuildGroups();
-                RefreshDisplayedTracks();
-                RefreshHome();
-                UpdatePlaylistCovers();
                 RefreshCurrentTrackAfterEdit();
                 OnPropertyChanged(nameof(PageTitle));
                 StatusMessage = "Restored tags and covers from the files (files on disk unchanged).";
@@ -798,8 +793,7 @@ namespace Needle.ViewModels
                 return renamedCount > 0 ? "File renamed." : "Saved to file.";
             }
 
-            var parts = new List<string> { $"Updated {changedOnDisk} of {total} files on disk" };
-            var summary = parts[0] + ".";
+            var summary = $"Updated {changedOnDisk} of {total} files on disk.";
             if (skippedPlaying > 0) summary += $" {skippedPlaying} playing file(s) left unchanged on disk (kept in Needle).";
             if (failedCount > 0)
                 summary += $" {failedCount} failed" + (string.IsNullOrWhiteSpace(firstError) ? " (kept in Needle)." : $" ({ShortReason(firstError)} — kept in Needle).");
@@ -1126,7 +1120,6 @@ namespace Needle.ViewModels
             }
 
             RecleanLibrary();
-            UpdatePlaylistCovers();
             StatusMessage = cleared == 0
                 ? "Those tags could not be updated."
                 : $"Cleared one-song album tags for {cleared} song" + (cleared == 1 ? "." : "s.");
