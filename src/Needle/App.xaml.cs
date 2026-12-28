@@ -58,8 +58,6 @@ namespace Needle
             }
             catch { }
 
-            ApplyReducedMotion();
-
             try
             {
                 var window = new Views.MainWindow(harness, _harnessDataDirectory);
@@ -105,25 +103,6 @@ namespace Needle
             }
         }
 
-        // Windows "Show animations in windows" applies to built-in controls only; custom
-        // storyboards opt in by reading the same setting from the shared duration resources.
-        private void ApplyReducedMotion()
-        {
-            if (SystemParameters.ClientAreaAnimation)
-                return;
-
-            var instant = new Duration(TimeSpan.Zero);
-            foreach (var key in new[]
-            {
-                "MotionPageFade", "MotionPageRise",
-                "MotionDialogFade", "MotionDialogRise",
-                "MotionMenuFade", "MotionMenuRise"
-            })
-            {
-                Resources[key] = instant;
-            }
-        }
-
         private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
         {
             LogCrash(e.Exception);
@@ -155,5 +134,22 @@ namespace Needle
                 catch { }
             }
         }
+    }
+
+    // Windows "Show animations in windows" applies to built-in controls only; custom
+    // storyboards read these durations through StaticResource when the theme loads.
+    internal static class MotionDurations
+    {
+        private static Duration For(double seconds)
+            => SystemParameters.ClientAreaAnimation
+                ? new Duration(TimeSpan.FromSeconds(seconds))
+                : new Duration(TimeSpan.Zero);
+
+        public static Duration PageFade => For(0.24);
+        public static Duration PageRise => For(0.32);
+        public static Duration DialogFade => For(0.18);
+        public static Duration DialogRise => For(0.24);
+        public static Duration MenuFade => For(0.1);
+        public static Duration MenuRise => For(0.16);
     }
 }
