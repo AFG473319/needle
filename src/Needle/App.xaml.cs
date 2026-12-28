@@ -58,6 +58,8 @@ namespace Needle
             }
             catch { }
 
+            ApplyReducedMotion();
+
             try
             {
                 var window = new Views.MainWindow(harness, _harnessDataDirectory);
@@ -100,6 +102,25 @@ namespace Needle
                     catch { }
                 }
                 Shutdown(-1);
+            }
+        }
+
+        // Windows "Show animations in windows" applies to built-in controls only; custom
+        // storyboards opt in by reading the same setting from the shared duration resources.
+        private void ApplyReducedMotion()
+        {
+            if (SystemParameters.ClientAreaAnimation)
+                return;
+
+            var instant = new Duration(TimeSpan.Zero);
+            foreach (var key in new[]
+            {
+                "MotionPageFade", "MotionPageRise",
+                "MotionDialogFade", "MotionDialogRise",
+                "MotionMenuFade", "MotionMenuRise"
+            })
+            {
+                Resources[key] = instant;
             }
         }
 

@@ -88,8 +88,8 @@
                             <Trigger.EnterActions>
                                 <BeginStoryboard>
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="Bd" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.1" />
-                                        <DoubleAnimation Storyboard.TargetName="Rise" Storyboard.TargetProperty="Y" From="-6" To="0" Duration="0:0:0.16">
+                                        <DoubleAnimation Storyboard.TargetName="Bd" Storyboard.TargetProperty="Opacity" To="1" Duration="{StaticResource MotionMenuFade}" />
+                                        <DoubleAnimation Storyboard.TargetName="Rise" Storyboard.TargetProperty="Y" From="-6" To="0" Duration="{StaticResource MotionMenuRise}">
                                             <DoubleAnimation.EasingFunction>
                                                 <CubicEase EasingMode="EaseOut" />
                                             </DoubleAnimation.EasingFunction>

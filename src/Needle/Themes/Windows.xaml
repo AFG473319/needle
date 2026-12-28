@@ -37,11 +37,11 @@
                         <DoubleAnimation Storyboard.TargetProperty="Opacity"
                                          From="0"
                                          To="1"
-                                         Duration="0:0:0.18" />
+                                         Duration="{StaticResource MotionDialogFade}" />
                         <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)"
                                          From="10"
                                          To="0"
-                                         Duration="0:0:0.24">
+                                         Duration="{StaticResource MotionDialogRise}">
                             <DoubleAnimation.EasingFunction>
                                 <CubicEase EasingMode="EaseOut" />
                             </DoubleAnimation.EasingFunction>
@@ -67,11 +67,11 @@
                             <DoubleAnimation Storyboard.TargetProperty="Opacity"
                                              From="0"
                                              To="1"
-                                             Duration="0:0:0.24" />
+                                             Duration="{StaticResource MotionPageFade}" />
                             <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)"
                                              From="14"
                                              To="0"
-                                             Duration="0:0:0.32">
+                                             Duration="{StaticResource MotionPageRise}">
                                 <DoubleAnimation.EasingFunction>
                                     <CubicEase EasingMode="EaseOut" />
                                 </DoubleAnimation.EasingFunction>

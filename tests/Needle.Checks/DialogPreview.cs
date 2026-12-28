@@ -34,6 +34,8 @@ namespace Needle.Checks
             app.InitializeComponent();
 
             Check(DownloadPageLoadsCleanly(), "DownloadPage XAML loads with cover thumbnail template");
+            Check(PageLoads(() => new CookiesDialog()), "CookiesDialog XAML loads cleanly");
+            RenderCookiesDialog(outputDirectory, Check);
             Check(HomePageLoadsCleanly(), "HomePage XAML loads with shelf context menu handlers");
             Check(ListPageLoadsCleanly(), "ListPage XAML loads with Edit buttons and context menu");
             Check(PageLoads(() => new PlayerBarView()) && PageLoads(() => new NowPlayingView()) && PageLoads(() => new DetailPanelView()),
@@ -456,6 +458,41 @@ namespace Needle.Checks
         {
             try { return factory() != null; }
             catch (Exception ex) { Console.WriteLine("  page load error: " + ex.Message); return false; }
+        }
+
+        private static void RenderCookiesDialog(string outputDirectory, Action<bool, string> check)
+        {
+            var empty = new CookiesDialog();
+            SaveContent(empty, Path.Combine(outputDirectory, "cookies-empty.png"));
+            empty.Close();
+
+            var dialog = new CookiesDialog(savedCount: 12, cookiesEnabled: false);
+            SaveContent(dialog, Path.Combine(outputDirectory, "cookies-saved.png"));
+
+            var box = FindByName<TextBox>((DependencyObject)dialog.Content, "CookieTextBox");
+            var saveBtn = FindByName<Button>((DependencyObject)dialog.Content, "SaveButton");
+            check(box != null && saveBtn != null && box.ActualWidth > 400,
+                "cookies dialog exposes a wide paste box and save button");
+
+            if (box != null)
+            {
+                box.Text = "Cookie: SID=abc; HSID=def";
+                dialog.UpdateLayout();
+                check(dialog.TryBuildSaveOutcome() && dialog.CookieCount == 2
+                      && dialog.Action == CookieDialogAction.Save
+                      && dialog.NormalizedContent.StartsWith("# Netscape HTTP Cookie File", StringComparison.Ordinal),
+                    "pasting a Cookie header in the dialog builds a normalized Netscape cookie file");
+                SaveContent(dialog, Path.Combine(outputDirectory, "cookies-filled.png"));
+
+                box.Text = "not cookies at all";
+                check(!dialog.TryBuildSaveOutcome(), "dialog refuses invalid cookie text on save");
+            }
+            dialog.Close();
+
+            var keep = new CookiesDialog(savedCount: 5, cookiesEnabled: false);
+            check(keep.TryBuildSaveOutcome() && keep.NormalizedContent.Length == 0 && keep.CookieCount == 5,
+                "empty input with saved cookies keeps them and turns them on");
+            keep.Close();
         }
 
         private static bool DownloadPageLoadsCleanly() => PageLoads(() => new Needle.Views.Pages.DownloadPage());

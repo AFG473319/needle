@@ -1,0 +1,12 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- Shared animation durations; set to zero when Windows animations are turned off. -->
+    <Duration x:Key="MotionPageFade">0:0:0.24</Duration>
+    <Duration x:Key="MotionPageRise">0:0:0.32</Duration>
+    <Duration x:Key="MotionDialogFade">0:0:0.18</Duration>
+    <Duration x:Key="MotionDialogRise">0:0:0.24</Duration>
+    <Duration x:Key="MotionMenuFade">0:0:0.1</Duration>
+    <Duration x:Key="MotionMenuRise">0:0:0.16</Duration>
+
+</ResourceDictionary>
