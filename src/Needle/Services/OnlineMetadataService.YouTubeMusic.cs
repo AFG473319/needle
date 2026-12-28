@@ -178,7 +178,7 @@ namespace Needle.Services
             foreach (var item in CollectYouTubeItems(root, twoRow: null))
             {
                 index++;
-                var candidate = ParseYouTubeItem(item, out var isTwoRow);
+                var candidate = ParseYouTubeItem(item);
                 if (candidate == null)
                     continue;
                 // Song rows without an album cannot fill an album name; album rows always can be offered.
@@ -204,21 +204,17 @@ namespace Needle.Services
                     Source = "YouTube Music",
                     CoverUrl = candidate.CoverUrl
                 });
-                _ = isTwoRow;
             }
             return found;
         }
 
-        private static YouTubeCandidate? ParseYouTubeItem(JsonElement item, out bool isTwoRow)
+        private static YouTubeCandidate? ParseYouTubeItem(JsonElement item)
         {
             if (item.ValueKind != JsonValueKind.Object)
-            {
-                isTwoRow = false;
                 return null;
-            }
-            isTwoRow = item.TryGetProperty("title", out var titleEl) && titleEl.ValueKind == JsonValueKind.Object
-                       && item.TryGetProperty("subtitle", out _)
-                       && !item.TryGetProperty("flexColumns", out _);
+            var isTwoRow = item.TryGetProperty("title", out var titleEl) && titleEl.ValueKind == JsonValueKind.Object
+                           && item.TryGetProperty("subtitle", out _)
+                           && !item.TryGetProperty("flexColumns", out _);
             return isTwoRow ? ParseTwoRow(item) : ParseResponsive(item);
         }
 

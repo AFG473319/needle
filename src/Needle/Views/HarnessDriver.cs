@@ -352,7 +352,7 @@ namespace Needle.Views
             result["track"] = SerializeMenu(TrackMenuSafe());
             result["queue"] = SerializeMenu(QueueMenuSafe());
             foreach (var (key, shelf) in ShelfRefs())
-                result[key] = SerializeMenu(AppMenus.ShelfItemMenu(_vm, shelf));
+                result[key] = SerializeMenu(AppMenus.ShelfMenu(_vm, shelf));
             for (var i = 0; i < _vm.Albums.Count && i < 20; i++)
                 result[$"album:{i}"] = SerializeMenu(AppMenus.AlbumMenu(_vm, _vm.Albums[i]));
             for (var i = 0; i < _vm.Artists.Count && i < 20; i++)
@@ -432,7 +432,7 @@ namespace Needle.Views
                         ? _vm.RecentlyPlayed.ElementAtOrDefault(index)
                         : null;
                 if (shelf != null)
-                    return AppMenus.ShelfItemMenu(_vm, shelf);
+                    return AppMenus.ShelfMenu(_vm, shelf);
             }
             if (parts.Length == 2 && int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var i))
             {

@@ -88,24 +88,6 @@ namespace Needle.Converters
         }
     }
 
-    public class TimeSecondsConverter : IValueConverter
-    {
-        public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
-        {
-            double seconds = 0;
-            if (value is double d) seconds = d;
-            else if (value is int i) seconds = i;
-            if (!double.IsFinite(seconds) || seconds < 0 || seconds >= TimeSpan.MaxValue.TotalSeconds)
-                seconds = 0;
-
-            var ts = TimeSpan.FromSeconds(seconds);
-            return ts.TotalHours >= 1 ? $"{(int)ts.TotalHours}:{ts.Minutes:D2}:{ts.Seconds:D2}" : ts.ToString(@"m\:ss");
-        }
-
-        public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
-            => Binding.DoNothing;
-    }
-
     public class RepeatModeTooltipConverter : IValueConverter
     {
         public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
@@ -124,24 +106,6 @@ namespace Needle.Converters
 
         public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
             => Binding.DoNothing;
-    }
-
-    public class BarFractionToWidthConverter : IMultiValueConverter
-    {
-        public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
-        {
-            if (values.Length < 2 || values[0] is not double fraction || values[1] is not double maxWidth)
-                return 0d;
-
-            if (!double.IsFinite(fraction) || !double.IsFinite(maxWidth) || maxWidth <= 0)
-                return 0d;
-
-            fraction = Math.Clamp(fraction, 0.04, 1.0);
-            return fraction * maxWidth;
-        }
-
-        public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
-            => Array.Empty<object>();
     }
 
     /// <summary>

@@ -275,9 +275,6 @@ namespace Needle.Views
             return item.Album != null ? AlbumMenu(vm, item.Album) : new ContextMenu();
         }
 
-        /// <summary>Alias used by the off-screen harness; Home calls ShelfMenu directly.</summary>
-        public static ContextMenu ShelfItemMenu(MainViewModel vm, ShelfItem item) => ShelfMenu(vm, item);
-
         /// <summary>Actions for an artist tile, including picture commands.</summary>
         public static ContextMenu ArtistMenu(MainViewModel vm, ArtistGroup artist)
         {

@@ -438,23 +438,10 @@ namespace Needle.Services
                     return JsonDocument.Parse("{\"count\":0}");
                 if (!response.IsSuccessStatusCode)
                     throw new OnlineLookupFailed($"{provider} answered with {(int)response.StatusCode}.", offline: false);
-                const long maxBytes = 5L * 1024 * 1024;
-                if (response.Content.Headers.ContentLength is long declared && declared > maxBytes)
-                    throw new OnlineLookupFailed($"{provider} sent a response that was too large.", offline: false);
-                await using var stream = await response.Content.ReadAsStreamAsync(token);
-                using var memory = new MemoryStream();
-                var buffer = new byte[81920];
-                int read;
-                while ((read = await stream.ReadAsync(buffer, token)) > 0)
-                {
-                    if (memory.Length + read > maxBytes)
-                        throw new OnlineLookupFailed($"{provider} sent a response that was too large.", offline: false);
-                    memory.Write(buffer, 0, read);
-                }
-                memory.Position = 0;
+                var bytes = await ReadBoundedAsync(response.Content, 5L * 1024 * 1024, token, provider);
                 try
                 {
-                    return await JsonDocument.ParseAsync(memory, cancellationToken: token);
+                    return JsonDocument.Parse(bytes);
                 }
                 catch (JsonException)
                 {
