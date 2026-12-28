@@ -58,8 +58,9 @@ namespace Needle.Services
     /// <summary>
     /// Optional, user-triggered song downloading through yt-dlp. Nothing here runs on its
     /// own: a search or download starts only from the download page's buttons, the audio is
-    /// saved as a plain file in a folder the user picked, and no credentials or cookies are
-    /// ever involved. yt-dlp ships next to the app (bundled at build time); if a copy is
+    /// saved as a plain file in a folder the user picked, and cookies are passed (--cookies)
+    /// only when the user explicitly supplies and enables their own cookie file. yt-dlp ships
+    /// next to the app (bundled at build time); if a copy is
     /// missing it is also looked for in the per-user tools folder and on the PATH. Needle
     /// never downloads or installs it.
     /// </summary>
@@ -353,7 +354,11 @@ namespace Needle.Services
         }
 
         /// <summary>Runs a yt-dlp search and returns the parsed results.</summary>
-        public async Task<List<DownloadResultItem>> SearchAsync(string query, string? proxyAddress, CancellationToken cancellationToken)
+        public async Task<List<DownloadResultItem>> SearchAsync(
+            string query,
+            string? proxyAddress,
+            CancellationToken cancellationToken,
+            string? cookieFilePath = null)
         {
             var ytDlp = RequirePath();
             var searchArgument = BuildSearchArgument(query);
@@ -364,15 +369,8 @@ namespace Needle.Services
             timeout.CancelAfter(TimeSpan.FromSeconds(90));
             var token = timeout.Token;
 
-            var arguments = new List<string>
-            {
-                "--flat-playlist",
-                "--dump-single-json",
-                "--skip-download",
-                "--no-warnings"
-            };
-            AddProxy(arguments, proxyAddress);
-            arguments.Add(searchArgument);
+            var arguments = BuildSearchArguments(
+                query, proxyAddress, cookieFilePath != null && File.Exists(cookieFilePath) ? cookieFilePath : null);
 
             try
             {
@@ -401,7 +399,8 @@ namespace Needle.Services
             string? proxyAddress,
             CancellationToken cancellationToken,
             IProgress<double>? progress = null,
-            IProgress<string>? status = null)
+            IProgress<string>? status = null,
+            string? cookieFilePath = null)
         {
             var ytDlp = RequirePath();
             if (!IsHttpUrl(url, out var cleanUrl))
@@ -411,7 +410,8 @@ namespace Needle.Services
 
             Directory.CreateDirectory(folder);
 
-            var arguments = BuildDownloadArguments(cleanUrl, folder, proxyAddress);
+            var arguments = BuildDownloadArguments(
+                cleanUrl, folder, proxyAddress, cookieFilePath != null && File.Exists(cookieFilePath) ? cookieFilePath : null);
 
             using var process = Start(ytDlp, arguments, cancellationToken);
             var stderrTask = process.StandardError.ReadToEndAsync();
@@ -455,8 +455,30 @@ namespace Needle.Services
             }
         }
 
+        /// <summary>The full yt-dlp argument list for one search. Pure: testable without launching anything.</summary>
+        public static List<string> BuildSearchArguments(string query, string? proxyAddress, string? cookieFilePath = null)
+        {
+            var arguments = new List<string>
+            {
+                "--flat-playlist",
+                "--dump-single-json",
+                "--skip-download",
+                "--no-warnings"
+            };
+            AddProxy(arguments, proxyAddress);
+            AddCookies(arguments, cookieFilePath);
+            var searchArgument = BuildSearchArgument(query);
+            if (searchArgument.Length > 0)
+                arguments.Add(searchArgument);
+            return arguments;
+        }
+
         /// <summary>The full yt-dlp command line for one download. Pure: testable without launching anything.</summary>
-        public static List<string> BuildDownloadArguments(string url, string folder, string? proxyAddress)
+        public static List<string> BuildDownloadArguments(
+            string url,
+            string folder,
+            string? proxyAddress,
+            string? cookieFilePath = null)
         {
             var template = Path.Combine(folder, "%(title)s.%(ext)s");
             var arguments = new List<string>
@@ -470,6 +492,7 @@ namespace Needle.Services
                 "-o", template
             };
             AddProxy(arguments, proxyAddress);
+            AddCookies(arguments, cookieFilePath);
             arguments.Add(url);
             return arguments;
         }
@@ -723,6 +746,16 @@ namespace Needle.Services
             {
                 arguments.Add("--proxy");
                 arguments.Add(proxy);
+            }
+        }
+
+        private static void AddCookies(List<string> arguments, string? cookieFilePath)
+        {
+            var path = (cookieFilePath ?? string.Empty).Trim();
+            if (path.Length > 0)
+            {
+                arguments.Add("--cookies");
+                arguments.Add(path);
             }
         }
 

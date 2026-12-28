@@ -138,6 +138,7 @@ namespace Needle.ViewModels
         public RelayCommand<DownloadResultItem?> DownloadResultCommand { get; }
         public RelayCommand CancelDownloadCommand { get; }
         public RelayCommand ChooseDownloadFolderCommand { get; }
+        public RelayCommand OpenCookiesSetupCommand { get; }
         public RelayCommand<Playlist?> OpenPlaylistCommand { get; }
         public RelayCommand<string?> OpenArtistNamedCommand { get; }
         public RelayCommand<Track?> OpenAlbumNamedCommand { get; }
@@ -281,6 +282,7 @@ namespace Needle.ViewModels
                 try { _downloadStop?.Cancel(); } catch { }
             }, () => IsDownloadWorking);
             ChooseDownloadFolderCommand = new RelayCommand(ChooseDownloadFolder, () => !IsDownloadWorking);
+            OpenCookiesSetupCommand = new RelayCommand(OpenCookiesSetup, () => !IsDownloadWorking);
             RefreshYtDlpStatus();
             OpenPlaylistCommand = new RelayCommand<Playlist?>(p =>
             {

@@ -33,6 +33,7 @@ namespace Needle.Checks
                 LoudnessChecks(tempRoot);
                 DownloadChecks();
                 DownloadThumbnailChecks();
+                CookieChecks(tempRoot);
                 FileEditorChecks(tempRoot);
                 RegressionChecks(tempRoot);
                 SleepTimerChecks();

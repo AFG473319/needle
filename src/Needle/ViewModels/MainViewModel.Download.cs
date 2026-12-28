@@ -24,6 +24,7 @@ namespace Needle.ViewModels
         private bool _isDownloadBusy;
         private bool _isSearchingDownloads;
         private bool _isYtDlpAvailable;
+        private int _savedCookieCount;
         private string _downloadStatusText = string.Empty;
         private double _downloadProgressPercent;
 
@@ -92,6 +93,7 @@ namespace Needle.ViewModels
             DownloadSelectedCommand?.RaiseCanExecuteChanged();
             CancelDownloadCommand?.RaiseCanExecuteChanged();
             ChooseDownloadFolderCommand?.RaiseCanExecuteChanged();
+            OpenCookiesSetupCommand?.RaiseCanExecuteChanged();
         }
 
         public bool IsYtDlpAvailable
@@ -170,6 +172,96 @@ namespace Needle.ViewModels
         {
             try { IsYtDlpAvailable = new DownloadService().IsAvailable; }
             catch { IsYtDlpAvailable = false; }
+            RefreshCookieStatus();
+        }
+
+        /// <summary>True when at least one cookie row is saved in Needle's local cookie file.</summary>
+        public bool HasSavedYtDlpCookies => _savedCookieCount > 0;
+
+        public bool UseYtDlpCookies
+        {
+            get => _settings.YtDlpCookiesEnabled;
+            set
+            {
+                if (_settings.YtDlpCookiesEnabled == value)
+                    return;
+                _settings.YtDlpCookiesEnabled = value;
+                SaveSettingsSafe();
+                RefreshCookieStatus();
+            }
+        }
+
+        public string CookieStatusText
+        {
+            get
+            {
+                var fileMissing = !System.IO.File.Exists(CookieJarService.DefaultCookieFilePath);
+                if (_savedCookieCount > 0)
+                {
+                    return UseYtDlpCookies
+                        ? $"On — {_savedCookieCount} cookie rows saved locally and sent to yt-dlp on searches and downloads."
+                        : $"{_savedCookieCount} cookie rows saved, currently off. Turn them on below or remove them.";
+                }
+                if (UseYtDlpCookies && fileMissing)
+                    return "Turned on, but the cookie file is missing — open Set up cookies to add cookies again.";
+                return "Off — only needed when YouTube blocks downloads with a \"Sign in to confirm you're not a bot\" check.";
+            }
+        }
+
+        private void RefreshCookieStatus()
+        {
+            try { _savedCookieCount = CookieJarService.CountSavedCookies(); }
+            catch { _savedCookieCount = 0; }
+            OnPropertyChanged(nameof(HasSavedYtDlpCookies));
+            OnPropertyChanged(nameof(UseYtDlpCookies));
+            OnPropertyChanged(nameof(CookieStatusText));
+        }
+
+        private string? ActiveCookieFilePath()
+        {
+            if (!_settings.YtDlpCookiesEnabled)
+                return null;
+            var path = CookieJarService.DefaultCookieFilePath;
+            return System.IO.File.Exists(path) ? path : null;
+        }
+
+        private void OpenCookiesSetup()
+        {
+            var dialog = new Views.CookiesDialog(_savedCookieCount, UseYtDlpCookies);
+            if (Application.Current?.MainWindow is Window owner && !ReferenceEquals(owner, dialog))
+                dialog.Owner = owner;
+            if (dialog.ShowDialog() != true)
+            {
+                RefreshCookieStatus();
+                return;
+            }
+
+            if (dialog.Action == Views.CookieDialogAction.Remove)
+            {
+                CookieJarService.DeleteCookies();
+                _settings.YtDlpCookiesEnabled = false;
+                SaveSettingsSafe();
+                RefreshCookieStatus();
+                DownloadStatusText = "Saved YouTube cookies removed. Searches and downloads no longer use them.";
+                return;
+            }
+
+            if (dialog.Action == Views.CookieDialogAction.Save)
+            {
+                try
+                {
+                    if (dialog.NormalizedContent.Length > 0)
+                        CookieJarService.SaveCookies(dialog.NormalizedContent);
+                    _settings.YtDlpCookiesEnabled = true;
+                    SaveSettingsSafe();
+                    RefreshCookieStatus();
+                    DownloadStatusText = $"{dialog.CookieCount} cookies saved and turned on for YouTube searches and downloads.";
+                }
+                catch (Exception ex)
+                {
+                    DownloadStatusText = "Couldn't save the cookie file: " + ex.Message;
+                }
+            }
         }
 
         private bool CanSearchDownloads()
@@ -215,7 +307,7 @@ namespace Needle.ViewModels
             DownloadStatusText = string.Empty;
             try
             {
-                var results = await service.SearchAsync(query, _settings.ProxyAddress, stop.Token);
+                var results = await service.SearchAsync(query, _settings.ProxyAddress, stop.Token, ActiveCookieFilePath());
                 foreach (var result in results)
                     DownloadResults.Add(result);
                 SelectedDownloadResult = DownloadResults.FirstOrDefault();
@@ -233,7 +325,7 @@ namespace Needle.ViewModels
             }
             catch (Exception ex)
             {
-                DownloadStatusText = FriendlyDownloadError(ex);
+                DownloadStatusText = FriendlyDownloadError(ex, _settings.YtDlpCookiesEnabled);
             }
             finally
             {
@@ -276,7 +368,8 @@ namespace Needle.ViewModels
             {
                 var progress = new Progress<double>(value => DownloadProgressPercent = value);
                 var status = new Progress<string>(text => DownloadStatusText = text);
-                savedFile = await service.DownloadAsync(url, folder, _settings.ProxyAddress, stop.Token, progress, status);
+                savedFile = await service.DownloadAsync(
+                    url, folder, _settings.ProxyAddress, stop.Token, progress, status, ActiveCookieFilePath());
                 if (savedFile != null)
                 {
                     savedFile = DownloadService.GiveCleanFileName(savedFile, candidate?.Artist, candidate?.Title);
@@ -290,7 +383,7 @@ namespace Needle.ViewModels
             }
             catch (Exception ex)
             {
-                DownloadStatusText = FriendlyDownloadError(ex);
+                DownloadStatusText = FriendlyDownloadError(ex, _settings.YtDlpCookiesEnabled);
                 return;
             }
             finally
@@ -499,17 +592,35 @@ namespace Needle.ViewModels
             }
         }
 
-        private static string FriendlyDownloadError(Exception ex)
+        /// <summary>True when yt-dlp's error points at a YouTube sign-in / bot-check or cookie problem.</summary>
+        internal static bool IsYtDlpCookieBlock(string? message)
+        {
+            var text = message ?? string.Empty;
+            return text.Contains("not a bot", StringComparison.OrdinalIgnoreCase)
+                   || text.Contains("Sign in to confirm", StringComparison.OrdinalIgnoreCase)
+                   || text.Contains("--cookies", StringComparison.OrdinalIgnoreCase)
+                   || text.Contains("cookies-from-browser", StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal static string FriendlyDownloadError(Exception ex, bool cookiesEnabled = false)
         {
             var message = ex.Message ?? string.Empty;
             if (message.Contains("yt-dlp wasn't found", StringComparison.OrdinalIgnoreCase))
                 return message;
-            if (message.Contains("timed out", StringComparison.OrdinalIgnoreCase)
-                || message.Contains("Name or service not known", StringComparison.OrdinalIgnoreCase)
-                || message.Contains("getaddrinfo", StringComparison.OrdinalIgnoreCase)
-                || message.Contains("Connection", StringComparison.OrdinalIgnoreCase)
-                || message.Contains("urlopen error", StringComparison.OrdinalIgnoreCase))
+            if (!IsYtDlpCookieBlock(message)
+                && (message.Contains("timed out", StringComparison.OrdinalIgnoreCase)
+                    || message.Contains("Name or service not known", StringComparison.OrdinalIgnoreCase)
+                    || message.Contains("getaddrinfo", StringComparison.OrdinalIgnoreCase)
+                    || message.Contains("Connection", StringComparison.OrdinalIgnoreCase)
+                    || message.Contains("urlopen error", StringComparison.OrdinalIgnoreCase)))
                 return "No connection — check your network and try again.";
+            if (IsYtDlpCookieBlock(message))
+            {
+                message = message.Length <= 300 ? message : message.Substring(0, 300);
+                return message + (cookiesEnabled
+                    ? " Your saved cookies may have expired — click Set up cookies under Cookies for YouTube to add a fresh export."
+                    : " You can work around this with your own YouTube cookies — click Set up cookies under Cookies for YouTube.");
+            }
             return string.IsNullOrWhiteSpace(message)
                 ? "That didn't work. Try again in a moment."
                 : message;

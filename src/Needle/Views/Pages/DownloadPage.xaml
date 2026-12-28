@@ -287,6 +287,35 @@
                         </TextBlock>
                     </StackPanel>
 
+                    <!-- Divider -->
+                    <Border Height="1" Background="{StaticResource BorderHairline}" Margin="0,18,0,0" SnapsToDevicePixels="True" />
+
+                    <!-- Cookies for YouTube -->
+                    <Grid Margin="0,16,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border Width="38" Height="38" CornerRadius="10" Background="{StaticResource BgBase}"
+                                BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" VerticalAlignment="Center">
+                            <c:Icon Data="{StaticResource I.Shield}" Width="17" Height="17" Foreground="{StaticResource Accent}"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="13,0,14,0" VerticalAlignment="Center">
+                            <TextBlock Text="COOKIES FOR YOUTUBE" Style="{StaticResource Eyebrow}" />
+                            <TextBlock Text="{Binding CookieStatusText}" FontSize="12" Foreground="{StaticResource TextSecondary}"
+                                       TextWrapping="Wrap" LineHeight="17" Margin="0,3,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right">
+                            <CheckBox Content="Use cookies" IsChecked="{Binding UseYtDlpCookies}" FontSize="12" Margin="0,0,0,8"
+                                      HorizontalAlignment="Right"
+                                      Visibility="{Binding HasSavedYtDlpCookies, Converter={StaticResource BoolToVis}}" />
+                            <Button Content="Set up cookies…" Style="{StaticResource SecondaryButton}" Tag="{StaticResource I.Shield}"
+                                    Command="{Binding OpenCookiesSetupCommand}" HorizontalAlignment="Right" />
+                        </StackPanel>
+                    </Grid>
+
                     <!-- Searching -->
                     <StackPanel Margin="0,18,0,0" Visibility="{Binding IsSearchingDownloads, Converter={StaticResource BoolToVis}}">
                         <Grid>

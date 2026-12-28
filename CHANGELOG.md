@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added optional user-supplied cookies for yt-dlp on the Download page ("Cookies for YouTube → Set up cookies…") to work around YouTube "Sign in to confirm you're not a bot" blocks. Includes a step-by-step guide for exporting a `cookies.txt` file with a browser extension or copying a `Cookie` header from DevTools, file import, clipboard paste, and live validation. Cookies are converted to a local Netscape `cookies.txt` under `LocalAppData\Needle\cookies` (never stored in SQLite or passed as command-line values) and given to yt-dlp via `--cookies` on explicit searches and downloads only while enabled, with a one-click toggle and removal. Bot-check errors now point directly to cookie setup (or to refreshing expired cookies).
+
 ## 1.2.3
 
 - Fixed downloads failing with "WinError 448: untrusted mount point" on machines whose PATH contains a junction (for example a driver tool folder): yt-dlp now gets a sanitized PATH with junction/symlink entries removed and the registry PATH merged in, so deno/ffmpeg installed since logon are still found.
