@@ -71,6 +71,7 @@ namespace Needle.Views
             _vm = new MainViewModel(harnessDb);
             DataContext = _vm;
             SyncPages();
+            SyncOverlays();
 
             _windowSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
             _windowSaveTimer.Tick += (_, _) =>
@@ -121,6 +122,23 @@ namespace Needle.Views
             UpdateExternalControls();
         }
 
+        private bool _restoredQueueLoadScheduled;
+
+        private void Window_ContentRendered(object? sender, EventArgs e)
+        {
+            if (_restoredQueueLoadScheduled)
+                return;
+            _restoredQueueLoadScheduled = true;
+            // Let the first frame settle before the paused queue opens the audio device.
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                _vm.EnsureRestoredQueueLoaded();
+            };
+            timer.Start();
+        }
+
         // Dark caption bar to match the window's own dark surfaces; also the earliest point
         // where the HWND exists, so media keys and SMTC hook in even for --minimized launches.
         private void Window_SourceInitialized(object sender, EventArgs e)
@@ -144,6 +162,8 @@ namespace Needle.Views
                 ShowToast(_vm.StatusMessage);
             else if (PageStatePropertyNames.Contains(e.PropertyName ?? string.Empty))
                 SyncPages();
+            else if (e.PropertyName is nameof(MainViewModel.IsDetailPanelOpen) or nameof(MainViewModel.ShowNowPlaying))
+                SyncOverlays();
         }
 
         // Page controls are heavy to parse and build; each one is created the first time its
@@ -175,6 +195,24 @@ namespace Needle.Views
             EnsurePage(nameof(MainViewModel.ShowDownload), 8, _vm.ShowDownload, () => new Pages.DownloadPage());
             EnsurePage(nameof(MainViewModel.ShowWelcome), 9, _vm.ShowWelcome, () => new Pages.WelcomePage());
             EnsurePage(nameof(MainViewModel.ShowLibraryEmpty), 10, _vm.ShowLibraryEmpty, () => new Pages.LibraryEmptyPage());
+        }
+
+        private DetailPanelView? _detailPanelView;
+        private NowPlayingView? _nowPlayingView;
+
+        // The detail panel and the full-window Now Playing overlay are only built when first opened.
+        private void SyncOverlays()
+        {
+            if (_vm.IsDetailPanelOpen && _detailPanelView == null)
+            {
+                _detailPanelView = new DetailPanelView { DataContext = _vm };
+                DetailPanelHost.Children.Add(_detailPanelView);
+            }
+            if (_vm.ShowNowPlaying && _nowPlayingView == null)
+            {
+                _nowPlayingView = new NowPlayingView { DataContext = _vm };
+                NowPlayingHost.Children.Add(_nowPlayingView);
+            }
         }
 
         private void EnsurePage(string key, int order, bool visible, Func<FrameworkElement> create)

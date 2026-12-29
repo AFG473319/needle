@@ -11,6 +11,7 @@
         WindowStartupLocation="CenterScreen"
         SourceInitialized="Window_SourceInitialized"
         Loaded="Window_Loaded"
+        ContentRendered="Window_ContentRendered"
         StateChanged="Window_StateChanged"
         Closing="Window_Closing"
         PreviewKeyDown="Window_PreviewKeyDown">
@@ -51,10 +52,10 @@
             </DockPanel>
 
             <!-- Right-hand detail panel: current track, lyrics, up next -->
-            <v:DetailPanelView Grid.Column="2" />
+            <Grid x:Name="DetailPanelHost" Grid.Column="2" />
 
             <!-- Now Playing covers the sidebar, the page and the panel underneath -->
-            <v:NowPlayingView Grid.Column="0" Grid.ColumnSpan="3" />
+            <Grid x:Name="NowPlayingHost" Grid.Column="0" Grid.ColumnSpan="3" />
         </Grid>
 
         <!-- Transport, queue, volume -->

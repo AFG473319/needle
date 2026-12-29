@@ -742,29 +742,39 @@ namespace Needle.ViewModels
             }
         }
 
-        /// <summary>Opens the audio device for a restored paused queue once startup has settled.
-        /// The queue, track and position are already visible, and Play before the timer fires
-        /// loads the track itself through the normal playback path.</summary>
+        private Track? _restoredQueueTrack;
+        private double _restoredQueuePosition;
+        private int _restoredQueueGeneration;
+
+        /// <summary>Remembers the restored paused track so the audio device is opened once the
+        /// window has painted. The queue, track and position are already visible, and Play
+        /// before then loads the track through the normal playback path.</summary>
         private void ScheduleRestoredQueueLoad(Track track, double resumePosition)
         {
-            var generation = _trackLoadGeneration;
-            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
-            timer.Tick += (_, _) =>
+            _restoredQueueTrack = track;
+            _restoredQueuePosition = resumePosition;
+            _restoredQueueGeneration = _trackLoadGeneration;
+        }
+
+        /// <summary>Opens the audio device for a restored paused queue, unless playback changed
+        /// or started in the meantime.</summary>
+        internal void EnsureRestoredQueueLoaded()
+        {
+            var track = _restoredQueueTrack;
+            if (track == null)
+                return;
+            _restoredQueueTrack = null;
+            if (_disposed || IsPlaying || _player.HasLoadedTrack || _restoredQueueGeneration != _trackLoadGeneration)
+                return;
+            if (!ReferenceEquals(CurrentTrack, track) || !ReferenceEquals(_queue.CurrentTrack, track))
+                return;
+            if (Math.Abs(PositionSeconds - _restoredQueuePosition) > 0.01)
+                return;
+            if (!_player.Load(track.FilePath, _restoredQueuePosition, autoPlay: false))
             {
-                timer.Stop();
-                if (_disposed || IsPlaying || _player.HasLoadedTrack || generation != _trackLoadGeneration)
-                    return;
-                if (!ReferenceEquals(CurrentTrack, track) || !ReferenceEquals(_queue.CurrentTrack, track))
-                    return;
-                if (Math.Abs(PositionSeconds - resumePosition) > 0.01)
-                    return;
-                if (!_player.Load(track.FilePath, resumePosition, autoPlay: false))
-                {
-                    IsPlaying = false;
-                    ClearCurrentPlayback();
-                }
-            };
-            timer.Start();
+                IsPlaying = false;
+                ClearCurrentPlayback();
+            }
         }
 
         public void SaveQueueState()
