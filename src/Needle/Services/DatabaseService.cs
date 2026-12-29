@@ -203,7 +203,9 @@ namespace Needle.Services
                 conn.Open();
                 conn.CreateCollation("UNICASE", (a, b) => string.Compare(a ?? string.Empty, b ?? string.Empty, StringComparison.OrdinalIgnoreCase));
                 using var pragma = conn.CreateCommand();
-                pragma.CommandText = "PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;";
+                // journal_mode is persisted in the database header, so it is set once when the
+                // schema is initialized instead of on every short-lived connection.
+                pragma.CommandText = "PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;";
                 pragma.ExecuteNonQuery();
                 return conn;
             }
@@ -227,6 +229,11 @@ namespace Needle.Services
             lock (_lock)
             {
                 using var conn = OpenConnection();
+                using (var wal = conn.CreateCommand())
+                {
+                    wal.CommandText = "PRAGMA journal_mode=WAL;";
+                    wal.ExecuteNonQuery();
+                }
 
                 var schemaVersion = 0;
                 using (var versionCmd = conn.CreateCommand())
