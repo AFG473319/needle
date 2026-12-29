@@ -43,7 +43,10 @@ namespace Needle.ViewModels
                         _pageBeforeNowPlaying = value;
 
                     if (value == NavPage.Wrapped)
+                    {
+                        RefreshWrappedYears();
                         RefreshWrapped();
+                    }
                     else if (value == NavPage.Home)
                         RefreshHome();
 
@@ -563,7 +566,7 @@ namespace Needle.ViewModels
         {
             Title = track.Title,
             Subtitle = track.Artist,
-            Artwork = _artwork.LoadImage(track.ArtworkPath, 300) ?? track.Thumbnail,
+            Artwork = _artwork.LoadImage(track.ArtworkPath, 224) ?? track.Thumbnail,
             Track = track
         };
 

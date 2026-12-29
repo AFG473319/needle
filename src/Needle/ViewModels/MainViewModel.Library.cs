@@ -203,9 +203,6 @@ namespace Needle.ViewModels
             if (HasMusicFolder)
                 _scanner.ConfigureWatcher(_settings.MusicFolder, _settings.WatchFolderChanges);
 
-            RefreshWrappedYears();
-            RefreshWrapped();
-            RefreshHome();
         }
 
         private int _artistImageGeneration;
@@ -303,7 +300,6 @@ namespace Needle.ViewModels
             RebuildGroups();
             RefreshDisplayedTracks();
             RefreshHome();
-            QueueArtworkWarmup();
             ReconcileQueueAndPlaylistAfterReload(adoptedPaths);
         }
 
@@ -388,13 +384,25 @@ namespace Needle.ViewModels
             if (tracks.Count == 0 && albums.Count == 0)
                 return;
 
-            _ = Task.Run(() =>
+            _ = Task.Run(async () =>
             {
+                // Let the window finish its first layout and paint before decoding covers.
+                await Task.Delay(300).ConfigureAwait(false);
+                if (generation != Volatile.Read(ref _artworkWarmupGeneration))
+                    return;
+
+                // Many tracks share one cover; decode each path once and fan the image out.
+                var trackImages = new Dictionary<string, BitmapImage?>(StringComparer.OrdinalIgnoreCase);
                 foreach (var track in tracks)
                 {
                     if (generation != Volatile.Read(ref _artworkWarmupGeneration))
                         return;
-                    var image = _artwork.LoadImage(track.ArtworkPath, 96);
+                    var path = track.ArtworkPath!;
+                    if (!trackImages.TryGetValue(path, out var image))
+                    {
+                        image = _artwork.LoadImage(path, 96);
+                        trackImages[path] = image;
+                    }
                     if (image == null)
                         continue;
                     Application.Current?.Dispatcher.BeginInvoke(new Action(() =>
@@ -404,11 +412,17 @@ namespace Needle.ViewModels
                     }));
                 }
 
+                var albumImages = new Dictionary<string, BitmapImage?>(StringComparer.OrdinalIgnoreCase);
                 foreach (var album in albums)
                 {
                     if (generation != Volatile.Read(ref _artworkWarmupGeneration))
                         return;
-                    var image = _artwork.LoadImage(album.ArtworkPath, 260);
+                    var path = album.ArtworkPath!;
+                    if (!albumImages.TryGetValue(path, out var image))
+                    {
+                        image = _artwork.LoadImage(path, 260);
+                        albumImages[path] = image;
+                    }
                     if (image == null)
                         continue;
                     Application.Current?.Dispatcher.BeginInvoke(new Action(() =>
