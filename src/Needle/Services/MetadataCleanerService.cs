@@ -32,6 +32,9 @@ namespace Needle.Services
         private static readonly Regex TopicSuffix = new(@"\s*[-–—]\s*Topic\s*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex VevoSuffix = new(@"VEVO\s*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex OfficialSuffix = new(@"\s+Official\s*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly char[] BracketOpenChars = { '[', '(', '（', '{', '【', '「', '<' };
+        private static readonly char[] VideoNoiseBracketChars = { '[', '(', '{' };
+        private static readonly char[] TitleSeparatorChars = { '-', '–', '—', '|' };
 
         // A blocklist word turns into one cached pattern reused for every tag; building
         // Regex.Replace with a pattern string per word overflows the runtime cache. These
@@ -71,7 +74,7 @@ namespace Needle.Services
             var artist = Clean(rawArtist, words);
             var fileName = Path2.GetFileNameWithoutExtension(filePath);
 
-            if (string.IsNullOrWhiteSpace(title) || IsJunk(title, words))
+            if (string.IsNullOrWhiteSpace(title) || IsJunk(title))
             {
                 var fromFile = Clean(fileName, words);
                 var parts = SeparatorSplit.Split(fromFile).Where(p => p.Trim().Length > 0).ToList();
@@ -110,9 +113,13 @@ namespace Needle.Services
             if (original.Length == 0)
                 return string.Empty;
 
-            var name = TopicSuffix.Replace(original, string.Empty);
-            name = VevoSuffix.Replace(name, string.Empty);
-            name = OfficialSuffix.Replace(name, string.Empty);
+            var name = original;
+            if (name.IndexOf("topic", StringComparison.OrdinalIgnoreCase) >= 0)
+                name = TopicSuffix.Replace(name, string.Empty);
+            if (name.IndexOf("vevo", StringComparison.OrdinalIgnoreCase) >= 0)
+                name = VevoSuffix.Replace(name, string.Empty);
+            if (name.IndexOf("official", StringComparison.OrdinalIgnoreCase) >= 0)
+                name = OfficialSuffix.Replace(name, string.Empty);
             name = Whitespace.Replace(name, " ").Trim().Trim('-', '–', '—', '|', ',', ';').Trim();
             return name.Length > 0 ? name : original;
         }
@@ -137,10 +144,19 @@ namespace Needle.Services
             if (original.Length == 0)
                 return string.Empty;
 
-            var text = BracketOrParen.Replace(original, m => LooksLikeVideoId(m.Groups[1].Value) || IsDecorationPhrase(m.Groups[1].Value)
-                ? " "
-                : m.Value);
-            text = ShortsTag.Replace(text, " ");
+            var text = original;
+            if (text.IndexOfAny(VideoNoiseBracketChars) >= 0)
+                text = BracketOrParen.Replace(text, m => LooksLikeVideoId(m.Groups[1].Value) || IsDecorationPhrase(m.Groups[1].Value)
+                    ? " "
+                    : m.Value);
+            if (text.IndexOf("#short", StringComparison.OrdinalIgnoreCase) >= 0)
+                text = ShortsTag.Replace(text, " ");
+
+            if (text.IndexOfAny(TitleSeparatorChars) < 0)
+            {
+                var single = Whitespace.Replace(text, " ").Trim().Trim('-', '–', '—', '|', ',', ';').Trim();
+                return single.Length > 0 ? single : original;
+            }
 
             var segments = TitleSeparator.Split(text)
                 .Select(segment => Whitespace.Replace(segment, " ").Trim())
@@ -234,14 +250,14 @@ namespace Needle.Services
         private static bool IsUnknown(string artist)
             => artist.Equals("Unknown Artist", StringComparison.OrdinalIgnoreCase) || artist.Equals("Unknown", StringComparison.OrdinalIgnoreCase);
 
-        private static bool IsJunk(string value, IReadOnlyCollection<string> words)
+        private static bool IsJunk(string value)
         {
             var compact = NonWordOrUnderscore.Replace(value, "");
             if (compact.Length == 0)
                 return true;
+            // The value is already cleaned; only placeholder names still count as junk.
             // All-digit titles such as "1999" or "4:44" are real songs, not watermark junk.
-            var bare = Clean(value, words);
-            return string.IsNullOrWhiteSpace(bare) || IsUnknown(bare);
+            return string.IsNullOrWhiteSpace(value) || IsUnknown(value);
         }
 
         private static string Clean(string? raw, IReadOnlyCollection<string> words)
@@ -251,13 +267,18 @@ namespace Needle.Services
 
             // Remove video-id brackets before '_' becomes a space, otherwise ids like
             // "MkElfR_NPBI" turn into "MkElfR NPBI" and hide from the id detector.
-            var withoutIds = BracketGroup.Replace(raw, m => LooksLikeVideoId(m.Groups[1].Value) ? " " : m.Value);
-            var value = withoutIds.Replace('_', ' ');
+            var value = raw.IndexOfAny(BracketOpenChars) >= 0
+                ? BracketGroup.Replace(raw, m => LooksLikeVideoId(m.Groups[1].Value) ? " " : m.Value)
+                : raw;
+            value = value.Replace('_', ' ');
 
             // Bracketed notes that mention a site, a URL or a quality tag: "[Site.com]", "(320kbps)", "{Official Video}"
-            value = BracketGroup.Replace(value, m => GroupIsJunk(m.Groups[1].Value, words) ? " " : m.Value);
-            value = Url.Replace(value, " ");
-            value = KbpsWord.Replace(value, " ");
+            if (value.IndexOfAny(BracketOpenChars) >= 0)
+                value = BracketGroup.Replace(value, m => GroupIsJunk(m.Groups[1].Value, words) ? " " : m.Value);
+            if (value.IndexOf('.') >= 0)
+                value = Url.Replace(value, " ");
+            if (value.IndexOf("kbps", StringComparison.OrdinalIgnoreCase) >= 0)
+                value = KbpsWord.Replace(value, " ");
 
             // Whole words from the blocklist, but only while something readable would remain
             foreach (var word in words.OrderByDescending(w => w.Length))
@@ -276,11 +297,11 @@ namespace Needle.Services
 
         private static bool GroupIsJunk(string inner, IReadOnlyCollection<string> words)
         {
-            if (Url.IsMatch(inner) || inner.Contains("www.", StringComparison.OrdinalIgnoreCase))
+            if ((inner.IndexOf('.') >= 0 && Url.IsMatch(inner)) || inner.Contains("www.", StringComparison.OrdinalIgnoreCase))
                 return true;
             if (LooksLikeVideoId(inner))
                 return true;
-            if (KbpsAnywhere.IsMatch(inner))
+            if (inner.IndexOf("kbps", StringComparison.OrdinalIgnoreCase) >= 0 && KbpsAnywhere.IsMatch(inner))
                 return true;
             var compact = NonWordOrUnderscore.Replace(inner, "");
             if (compact.Length > 0 && compact.All(char.IsDigit))
