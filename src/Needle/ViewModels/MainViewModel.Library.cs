@@ -206,12 +206,40 @@ namespace Needle.ViewModels
         }
 
         private int _artistImageGeneration;
+        private bool _windowRendered;
+        private bool _warmupPending;
+        private bool _artistImagesPending;
+
+        /// <summary>Starts the background work held back during the first frame: home artwork,
+        /// artist mosaics and library thumbnails.</summary>
+        internal void NotifyWindowRendered()
+        {
+            if (_windowRendered)
+                return;
+            _windowRendered = true;
+            FlushPendingShelfArtwork();
+            if (_artistImagesPending)
+            {
+                _artistImagesPending = false;
+                ApplyArtistImages();
+            }
+            if (_warmupPending)
+            {
+                _warmupPending = false;
+                QueueArtworkWarmup();
+            }
+        }
 
         /// <summary>Gives every artist its picture: the chosen one, or one built from the artist's covers.
         /// Mosaics are rendered off the UI thread and only the finished images are assigned back.</summary>
         private void ApplyArtistImages()
         {
             var generation = Interlocked.Increment(ref _artistImageGeneration);
+            if (!_windowRendered)
+            {
+                _artistImagesPending = true;
+                return;
+            }
             var chosen = _db.GetArtistImages();
             var work = Artists.Select(artist =>
             {
@@ -375,6 +403,11 @@ namespace Needle.ViewModels
         private void QueueArtworkWarmup()
         {
             var generation = Interlocked.Increment(ref _artworkWarmupGeneration);
+            if (!_windowRendered)
+            {
+                _warmupPending = true;
+                return;
+            }
             var tracks = _allTracks
                 .Where(t => !string.IsNullOrEmpty(t.ArtworkPath) && t.Thumbnail == null)
                 .ToList();
@@ -386,8 +419,8 @@ namespace Needle.ViewModels
 
             _ = Task.Run(async () =>
             {
-                // Let the window finish its first layout and paint before decoding covers.
-                await Task.Delay(300).ConfigureAwait(false);
+                // Let any pending first-frame work settle before decoding covers.
+                await Task.Delay(100).ConfigureAwait(false);
                 if (generation != Volatile.Read(ref _artworkWarmupGeneration))
                     return;
 
@@ -420,7 +453,7 @@ namespace Needle.ViewModels
                     var path = album.ArtworkPath!;
                     if (!albumImages.TryGetValue(path, out var image))
                     {
-                        image = _artwork.LoadImage(path, 260);
+                        image = _artwork.LoadImage(path, 224);
                         albumImages[path] = image;
                     }
                     if (image == null)

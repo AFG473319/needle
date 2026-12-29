@@ -129,6 +129,14 @@ namespace Needle.Views
             if (_restoredQueueLoadScheduled)
                 return;
             _restoredQueueLoadScheduled = true;
+            // Start background artwork once the first frame is on screen.
+            var renderTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+            renderTimer.Tick += (_, _) =>
+            {
+                renderTimer.Stop();
+                _vm.NotifyWindowRendered();
+            };
+            renderTimer.Start();
             // Let the first frame settle before the paused queue opens the audio device.
             var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
             timer.Tick += (_, _) =>

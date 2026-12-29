@@ -562,21 +562,70 @@ namespace Needle.ViewModels
                 CurrentPage = NavPage.NowPlaying;
         }
 
-        private ShelfItem SongCard(Track track) => new()
+        private ShelfItem SongCard(Track track)
         {
-            Title = track.Title,
-            Subtitle = track.Artist,
-            Artwork = _artwork.LoadImage(track.ArtworkPath, 224) ?? track.Thumbnail,
-            Track = track
-        };
+            var item = new ShelfItem
+            {
+                Title = track.Title,
+                Subtitle = track.Artist,
+                Artwork = track.Thumbnail,
+                Track = track
+            };
+            if (item.Artwork == null)
+                QueueShelfArtwork(item, track.ArtworkPath);
+            return item;
+        }
 
-        private ShelfItem AlbumCard(AlbumGroup album) => new()
+        private ShelfItem AlbumCard(AlbumGroup album)
         {
-            Title = album.Album,
-            Subtitle = album.Artist,
-            Artwork = album.CoverImage,
-            Album = album
-        };
+            var item = new ShelfItem
+            {
+                Title = album.Album,
+                Subtitle = album.Artist,
+                Artwork = album.CoverImage,
+                Album = album
+            };
+            if (item.Artwork == null)
+                QueueShelfArtwork(item, album.ArtworkPath);
+            return item;
+        }
+
+        private readonly List<(ShelfItem Item, string Path)> _pendingShelfArtwork = new();
+
+        private void QueueShelfArtwork(ShelfItem item, string? path)
+        {
+            if (string.IsNullOrEmpty(path))
+                return;
+            if (!_windowRendered)
+            {
+                _pendingShelfArtwork.Add((item, path));
+                return;
+            }
+            StartShelfArtwork(new[] { (item, path) });
+        }
+
+        private void FlushPendingShelfArtwork()
+        {
+            if (_pendingShelfArtwork.Count == 0)
+                return;
+            var pending = _pendingShelfArtwork.ToList();
+            _pendingShelfArtwork.Clear();
+            StartShelfArtwork(pending);
+        }
+
+        private void StartShelfArtwork(IReadOnlyList<(ShelfItem Item, string Path)> items)
+        {
+            _ = Task.Run(() =>
+            {
+                foreach (var (item, path) in items)
+                {
+                    var image = _artwork.LoadImage(path, 224);
+                    if (image == null)
+                        continue;
+                    Application.Current?.Dispatcher.BeginInvoke(new Action(() => item.Artwork = image));
+                }
+            });
+        }
 
         private void RefreshHome()
         {
