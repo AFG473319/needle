@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -22,8 +23,23 @@ namespace Needle.Services
         private static readonly Regex BracketOrParen = new(@"[\(\[\{]([^\(\)\[\]\{\}]*)[\)\]\}]", RegexOptions.Compiled);
         private static readonly Regex TitleSeparator = new(@"\s+[-–—|]\s+", RegexOptions.Compiled);
         private static readonly Regex Whitespace = new(@"\s+", RegexOptions.Compiled);
+        private static readonly Regex MultiWhitespace = new(@"\s{2,}", RegexOptions.Compiled);
         private static readonly Regex TokenSplit = new(@"[\s\-_/&,.]+", RegexOptions.Compiled);
         private static readonly Regex ShortsTag = new(@"\s*#shorts?\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex KbpsWord = new(@"\b\d{2,4}\s*kbps\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex KbpsAnywhere = new(@"\d{2,4}\s*kbps", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex NonWordOrUnderscore = new(@"[\W_]", RegexOptions.Compiled);
+        private static readonly Regex TopicSuffix = new(@"\s*[-–—]\s*Topic\s*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex VevoSuffix = new(@"VEVO\s*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex OfficialSuffix = new(@"\s+Official\s*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        // A blocklist word turns into a compiled pattern once and is reused for every tag;
+        // building Regex.Replace with a pattern string per word overflows the runtime cache.
+        private static readonly ConcurrentDictionary<string, Regex> WordPatterns = new(StringComparer.OrdinalIgnoreCase);
+        private static readonly ConcurrentDictionary<string, Regex> ArtistPrefixPatterns = new(StringComparer.OrdinalIgnoreCase);
+
+        private static Regex WordPattern(string word)
+            => WordPatterns.GetOrAdd(word, w => new Regex(@"(?<![\w@.])" + Regex.Escape(w) + @"(?![\w])", RegexOptions.Compiled | RegexOptions.IgnoreCase));
 
         private static readonly HashSet<string> DecorationWords = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -92,9 +108,9 @@ namespace Needle.Services
             if (original.Length == 0)
                 return string.Empty;
 
-            var name = Regex.Replace(original, @"\s*[-–—]\s*Topic\s*$", string.Empty, RegexOptions.IgnoreCase);
-            name = Regex.Replace(name, @"VEVO\s*$", string.Empty, RegexOptions.IgnoreCase);
-            name = Regex.Replace(name, @"\s+Official\s*$", string.Empty, RegexOptions.IgnoreCase);
+            var name = TopicSuffix.Replace(original, string.Empty);
+            name = VevoSuffix.Replace(name, string.Empty);
+            name = OfficialSuffix.Replace(name, string.Empty);
             name = Whitespace.Replace(name, " ").Trim().Trim('-', '–', '—', '|', ',', ';').Trim();
             return name.Length > 0 ? name : original;
         }
@@ -146,8 +162,9 @@ namespace Needle.Services
             if (value.Length == 0 || IsUnknownArtist(name))
                 return value;
 
-            var pattern = @"^" + Regex.Escape(name) + @"(?:\s*[-–—:|]\s*|\s+)(.+)$";
-            var match = Regex.Match(value, pattern, RegexOptions.IgnoreCase);
+            var pattern = ArtistPrefixPatterns.GetOrAdd(name,
+                n => new Regex(@"^" + Regex.Escape(n) + @"(?:\s*[-–—:|]\s*|\s+)(.+)$", RegexOptions.Compiled | RegexOptions.IgnoreCase));
+            var match = pattern.Match(value);
             if (match.Success)
             {
                 var rest = match.Groups[1].Value.Trim();
@@ -217,7 +234,7 @@ namespace Needle.Services
 
         private static bool IsJunk(string value, IReadOnlyCollection<string> words)
         {
-            var compact = Regex.Replace(value, @"[\W_]", "");
+            var compact = NonWordOrUnderscore.Replace(value, "");
             if (compact.Length == 0)
                 return true;
             // All-digit titles such as "1999" or "4:44" are real songs, not watermark junk.
@@ -238,19 +255,18 @@ namespace Needle.Services
             // Bracketed notes that mention a site, a URL or a quality tag: "[Site.com]", "(320kbps)", "{Official Video}"
             value = BracketGroup.Replace(value, m => GroupIsJunk(m.Groups[1].Value, words) ? " " : m.Value);
             value = Url.Replace(value, " ");
-            value = Regex.Replace(value, @"\b\d{2,4}\s*kbps\b", " ", RegexOptions.IgnoreCase);
+            value = KbpsWord.Replace(value, " ");
 
             // Whole words from the blocklist, but only while something readable would remain
             foreach (var word in words.OrderByDescending(w => w.Length))
             {
-                var pattern = @"(?<![\w@.])" + Regex.Escape(word) + @"(?![\w])";
-                var candidate = Regex.Replace(value, pattern, " ", RegexOptions.IgnoreCase);
+                var candidate = WordPattern(word).Replace(value, " ");
                 if (!string.IsNullOrWhiteSpace(StripSeparators(candidate)))
                     value = candidate;
             }
 
             value = StripSeparators(value);
-            value = Regex.Replace(value, @"\s{2,}", " ");
+            value = MultiWhitespace.Replace(value, " ");
             return value.Trim();
         }
 
@@ -260,12 +276,12 @@ namespace Needle.Services
                 return true;
             if (LooksLikeVideoId(inner))
                 return true;
-            if (Regex.IsMatch(inner, @"\d{2,4}\s*kbps", RegexOptions.IgnoreCase))
+            if (KbpsAnywhere.IsMatch(inner))
                 return true;
-            var compact = Regex.Replace(inner, @"[\W_]", "");
+            var compact = NonWordOrUnderscore.Replace(inner, "");
             if (compact.Length > 0 && compact.All(char.IsDigit))
                 return true;
-            return words.Any(w => Regex.IsMatch(inner, @"(?<![\w@.])" + Regex.Escape(w) + @"(?![\w])", RegexOptions.IgnoreCase));
+            return words.Any(w => WordPattern(w).IsMatch(inner));
         }
 
         private static string StripSeparators(string value)
