@@ -98,7 +98,7 @@
             </DataTemplate.Triggers>
         </DataTemplate>
 
-        <!-- Slim progress track: determinate fill for downloads, a moving sweep while searching -->
+        <!-- Slim progress track: determinate fill for downloads, a soft steady pulse while searching -->
         <Style x:Key="DownloadProgress" TargetType="{x:Type ProgressBar}">
             <Setter Property="Height" Value="6" />
             <Setter Property="BorderThickness" Value="0" />
@@ -112,8 +112,9 @@
                             <Border x:Name="Sweep" CornerRadius="3" Opacity="0">
                                 <Border.Background>
                                     <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                        <GradientStop x:Name="SweepHead" Color="{StaticResource AccentColor}" Offset="0" />
-                                        <GradientStop x:Name="SweepTail" Color="#00E6A23C" Offset="0.2" />
+                                        <GradientStop Color="{StaticResource AccentColor}" Offset="0" />
+                                        <GradientStop Color="{StaticResource AccentColor}" Offset="0.55" />
+                                        <GradientStop Color="#00E6A23C" Offset="1" />
                                     </LinearGradientBrush>
                                 </Border.Background>
                             </Border>
@@ -121,14 +122,17 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsIndeterminate" Value="True">
                                 <Setter TargetName="PART_Indicator" Property="Visibility" Value="Collapsed" />
-                                <Setter TargetName="Sweep" Property="Opacity" Value="1" />
+                                <Setter TargetName="Sweep" Property="Opacity" Value="0.7" />
                                 <Trigger.EnterActions>
                                     <BeginStoryboard>
                                         <Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="SweepHead" Storyboard.TargetProperty="Offset"
-                                                             From="-0.2" To="1.0" Duration="0:0:1.4" RepeatBehavior="Forever" />
-                                            <DoubleAnimation Storyboard.TargetName="SweepTail" Storyboard.TargetProperty="Offset"
-                                                             From="0" To="1.2" Duration="0:0:1.4" RepeatBehavior="Forever" />
+                                            <DoubleAnimation Storyboard.TargetName="Sweep" Storyboard.TargetProperty="Opacity"
+                                                             From="0.35" To="0.9" Duration="0:0:1.1" AutoReverse="True"
+                                                             RepeatBehavior="Forever">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <SineEase EasingMode="EaseInOut" />
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
                                         </Storyboard>
                                     </BeginStoryboard>
                                 </Trigger.EnterActions>
