@@ -1,5 +1,8 @@
 using System;
+using System.Diagnostics;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using NAudio.Vorbis;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
@@ -8,6 +11,9 @@ namespace Needle.Services
 {
     public sealed class AudioPlayerService : IDisposable
     {
+        /// <summary>A brief fade on pause/stop so ending a song never clicks or cuts abruptly.</summary>
+        private const int FadeOutMilliseconds = 150;
+
         private readonly object _lock = new object();
         private volatile WaveOut? _outputDevice;
         private WaveStream? _reader;
@@ -17,6 +23,8 @@ namespace Needle.Services
         private bool _isMuted;
         private volatile bool _isManualStop;
         private volatile bool _disposed;
+        private volatile bool _fadeActive;
+        private int _fadeGeneration;
         private volatile int _deviceGeneration;
         private string? _currentFilePath;
 
@@ -57,6 +65,16 @@ namespace Needle.Services
                     return _reader != null && _outputDevice != null;
                 }
             }
+        }
+
+        /// <summary>True while the short pause/stop fade is still ramping down.</summary>
+        public bool IsFadingOut => _fadeActive;
+
+        /// <summary>Cancels a running fade and brings the volume straight back (e.g. pressing Play again).</summary>
+        public void CancelFadeOut()
+        {
+            lock (_lock)
+                CancelFadeLocked(restoreVolume: true);
         }
 
         public double Volume
@@ -240,6 +258,7 @@ namespace Needle.Services
                 if (_outputDevice == null) return;
                 try
                 {
+                    CancelFadeLocked(restoreVolume: true);
                     if (_outputDevice.PlaybackState != PlaybackState.Playing)
                     {
                         // A queued PlaybackStopped from a preceding Stop() must not fire
@@ -275,13 +294,17 @@ namespace Needle.Services
             var changed = false;
             lock (_lock)
             {
-                if (_outputDevice == null) return;
+                var device = _outputDevice;
+                if (device == null) return;
                 try
                 {
-                    if (_outputDevice.PlaybackState == PlaybackState.Playing)
+                    if (device.PlaybackState == PlaybackState.Playing)
                     {
-                        _outputDevice.Pause();
-                        changed = true;
+                        if (!TryStartFadeOutLocked(device, stop: false, out error))
+                        {
+                            device.Pause();
+                            changed = true;
+                        }
                     }
                 }
                 catch (Exception ex)
@@ -291,6 +314,7 @@ namespace Needle.Services
                 }
             }
 
+            // When a fade is running, its completion raises PlayStateChanged(false).
             if (error != null)
             {
                 PlaybackError?.Invoke(this, $"Playback interrupted: {error}");
@@ -328,17 +352,32 @@ namespace Needle.Services
 
         public void Stop()
         {
+            var fadeStarted = false;
             lock (_lock)
             {
                 unchecked { _deviceGeneration++; }
                 _isManualStop = true;
-                try { _outputDevice?.Stop(); } catch { }
+                var device = _outputDevice;
+                // Reset the reported position at once; WaveOut's short buffer keeps the
+                // remaining audio fading out smoothly.
                 if (_reader != null)
                 {
                     try { _reader.CurrentTime = TimeSpan.Zero; } catch { }
                 }
+                fadeStarted = TryStartFadeOutLocked(device, stop: true, out _);
+                if (!fadeStarted)
+                {
+                    try { device?.Stop(); } catch { }
+                    if (_reader != null)
+                    {
+                        try { _reader.CurrentTime = TimeSpan.Zero; } catch { }
+                    }
+                    ApplyVolumeLocked();
+                }
             }
-            PlayStateChanged?.Invoke(this, false);
+            // When a fade is running, its completion raises PlayStateChanged(false).
+            if (!fadeStarted)
+                PlayStateChanged?.Invoke(this, false);
         }
 
         private void ApplyVolume()
@@ -355,7 +394,9 @@ namespace Needle.Services
             try
             {
                 var level = double.IsFinite(_volume) ? Math.Clamp(_volume, 0.0, 1.0) : 0.75;
-                _outputDevice.Volume = _isMuted ? 0f : (float)level;
+                // A running fade owns the device volume until it finishes or is cancelled.
+                if (!_fadeActive)
+                    _outputDevice.Volume = _isMuted ? 0f : (float)level;
                 if (_volumeProvider != null)
                     _volumeProvider.Volume = (float)_normalizationGain;
             }
@@ -363,6 +404,98 @@ namespace Needle.Services
             {
                 // Device may have been invalidated.
             }
+        }
+
+        /// <summary>Ramps the current device down on a background thread so the UI never waits for
+        /// the fade. Returns false when there is nothing to fade, so the caller stops immediately.</summary>
+        private bool TryStartFadeOutLocked(WaveOut? device, bool stop, out string? error)
+        {
+            error = null;
+            CancelFadeLocked(restoreVolume: false);
+            if (device == null || !ReferenceEquals(_outputDevice, device)
+                || device.PlaybackState != PlaybackState.Playing)
+                return false;
+
+            float startVolume;
+            try { startVolume = device.Volume; }
+            catch { return false; }
+            if (startVolume <= 0.001f) return false;
+
+            var deviceGeneration = _deviceGeneration;
+            var fadeGeneration = ++_fadeGeneration;
+            _fadeActive = true;
+            _ = Task.Run(() => RunFadeOut(device, deviceGeneration, fadeGeneration, startVolume, stop));
+            return true;
+        }
+
+        private void RunFadeOut(WaveOut device, int deviceGeneration, int fadeGeneration, float startVolume, bool stop)
+        {
+            var clock = Stopwatch.StartNew();
+            while (clock.ElapsedMilliseconds < FadeOutMilliseconds)
+            {
+                var remaining = Math.Clamp(1.0 - (double)clock.ElapsedMilliseconds / FadeOutMilliseconds, 0.0, 1.0);
+                lock (_lock)
+                {
+                    if (!FadeStillValidLocked(device, deviceGeneration, fadeGeneration))
+                        return;
+                    try { device.Volume = (float)(startVolume * remaining); }
+                    catch { return; }
+                }
+                Thread.Sleep(8);
+            }
+
+            string? error = null;
+            var changed = false;
+            lock (_lock)
+            {
+                if (!FadeStillValidLocked(device, deviceGeneration, fadeGeneration))
+                    return;
+                _fadeActive = false;
+                unchecked { _fadeGeneration++; }
+                try
+                {
+                    if (stop)
+                    {
+                        device.Stop();
+                        if (_reader != null)
+                            _reader.CurrentTime = TimeSpan.Zero;
+                    }
+                    else
+                    {
+                        device.Pause();
+                    }
+                    ApplyVolumeLocked();
+                    changed = true;
+                }
+                catch (Exception ex)
+                {
+                    error = ex.Message;
+                    DisposeCurrentLocked();
+                }
+            }
+
+            if (error != null)
+            {
+                PlaybackError?.Invoke(this, $"Playback interrupted: {error}");
+                PlayStateChanged?.Invoke(this, false);
+            }
+            else if (changed)
+            {
+                PlayStateChanged?.Invoke(this, false);
+            }
+        }
+
+        private bool FadeStillValidLocked(WaveOut device, int deviceGeneration, int fadeGeneration)
+            => !_disposed && _fadeActive && fadeGeneration == _fadeGeneration
+               && deviceGeneration == _deviceGeneration && ReferenceEquals(_outputDevice, device);
+
+        private void CancelFadeLocked(bool restoreVolume)
+        {
+            if (!_fadeActive && _fadeGeneration == 0) return;
+            unchecked { _fadeGeneration++; }
+            _fadeActive = false;
+            if (restoreVolume)
+                ApplyVolumeLocked();
         }
 
         private void OnPlaybackStopped(object? sender, StoppedEventArgs e)
@@ -405,6 +538,7 @@ namespace Needle.Services
 
         private void DisposeCurrentLocked()
         {
+            CancelFadeLocked(restoreVolume: false);
             unchecked { _deviceGeneration++; }
             _isManualStop = true;
             if (_outputDevice != null)

@@ -402,6 +402,16 @@ namespace Needle.ViewModels
 
         public void TogglePlayPause()
         {
+            // Pressing Play (or the play/pause button) during a brief stop fade cancels it
+            // immediately instead of being treated as a second Pause.
+            if (_player.IsFadingOut)
+            {
+                _player.CancelFadeOut();
+                if (CurrentTrack != null)
+                    _history.ResumeTrack(CurrentTrack);
+                return;
+            }
+
             if (!_player.HasLoadedTrack)
             {
                 if (_queue.CurrentTrack != null)

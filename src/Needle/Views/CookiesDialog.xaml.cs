@@ -1,3 +1,4 @@
+using System;
 using System.Windows;
 using System.Windows.Media;
 using Needle.Services;
@@ -30,6 +31,9 @@ namespace Needle.Views
         {
             InitializeComponent();
             DarkTitleBar.Apply(this);
+            // The steps scroll inside Row 1; keep the whole dialog (including Cancel / Save)
+            // within the screen's work area on shorter displays.
+            MaxHeight = Math.Max(420, Math.Min(880, SystemParameters.WorkArea.Height - 48));
             _savedCount = savedCount;
 
             if (_savedCount > 0)
