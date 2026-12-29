@@ -1311,10 +1311,11 @@ namespace Needle.ViewModels
             var kept = items.Where(i => i.Checked && i.Release != null).ToList();
             if (kept.Count == 0) return;
 
-            var changed = 0;
             var wroteTags = 0;
             var failedTags = 0;
             var skippedPlaying = 0;
+            var savedLibrary = 0;
+            var stopped = false;
             var playingPath = _player.HasLoadedTrack ? _player.CurrentFilePath : null;
             var writesToRun = new List<(Track Live, string? Artist, string? Album)>();
             var uncovered = new Dictionary<string, (OnlineRelease Release, List<Track> Tracks)>(StringComparer.OrdinalIgnoreCase);
@@ -1331,13 +1332,7 @@ namespace Needle.ViewModels
                     var artist = IsMissing(live.Artist) && !string.IsNullOrWhiteSpace(release.Artist) ? release.Artist.Trim() : null;
                     // Only correct an album tag that already exists; never invent one for a single.
                     var album = HasAlbumTag(live) && !string.IsNullOrWhiteSpace(release.Title) ? release.Title.Trim() : null;
-                    if (writeToFiles)
-                        writesToRun.Add((live, artist, album));
-                    else
-                    {
-                        try { _db.SaveOverride(live.FilePath, new DatabaseService.Override(null, artist, album)); }
-                        catch { continue; }
-                    }
+                    writesToRun.Add((live, artist, album));
                     if (HasNoArt(live))
                     {
                         var key = release.Source + ":" + release.Id;
@@ -1345,64 +1340,110 @@ namespace Needle.ViewModels
                             uncovered[key] = entry = (release, new List<Track>());
                         entry.Tracks.Add(live);
                     }
-                    changed++;
                 }
             }
 
-            var onlineWrittenPaths = new List<string>();
-            if (writeToFiles && writesToRun.Count > 0)
+            var totalSteps = writesToRun.Count + uncovered.Count;
+            var progress = totalSteps >= 6
+                ? new ApplyProgress("Applying matches",
+                    $"Applying {kept.Count} confirmed online match{(kept.Count == 1 ? "" : "es")}" + (writeToFiles ? " to your library and files." : " to your library."),
+                    totalSteps)
+                : null;
+            try
             {
-                StatusMessage = $"Writing album info to {writesToRun.Count} audio file(s)…";
-                var result = await Task.Run(() =>
+                var onlineWrittenPaths = new List<string>();
+                if (writesToRun.Count > 0)
                 {
-                    var ok = 0;
-                    var bad = 0;
-                    foreach (var (live, artist, album) in writesToRun)
-                    {
-                        if (playingPath != null && string.Equals(live.FilePath, playingPath, StringComparison.OrdinalIgnoreCase))
-                        {
-                            // The file is open in the player: keep the library override for now.
-                            try { _db.SaveOverride(live.FilePath, new DatabaseService.Override(null, artist, album)); } catch { }
-                            skippedPlaying++;
-                            continue;
-                        }
-                        var edit = new TrackFileEditorService.TagEdit(null, artist, album, null, null, RemoveCover: false);
-                        var (written, _, _) = TrackFileEditorService.WriteTags(live.FilePath, edit);
-                        if (written)
-                        {
-                            ok++;
-                            onlineWrittenPaths.Add(live.FilePath);
-                            try { _db.ClearOverrideFields(live.FilePath, title: false, artist: artist != null, album: album != null); } catch { }
-                        }
-                        else
-                        {
-                            bad++;
-                            try { _db.SaveOverride(live.FilePath, new DatabaseService.Override(null, artist, album)); } catch { }
-                        }
-                    }
-                    return (ok, bad);
-                });
-                wroteTags = result.ok;
-                failedTags = result.bad;
-                _overrides = _db.GetOverrides();
-                await ReloadAfterDirectFileEditsAsync(new Dictionary<string, string>(), onlineWrittenPaths);
-            }
+                    StatusMessage = writeToFiles
+                        ? $"Writing album info to {writesToRun.Count} audio file(s)…"
+                        : $"Applying matches to {writesToRun.Count} song(s)…";
+                    progress?.Report(0, totalSteps, null, phase: writeToFiles ? "Writing files" : "Updating library");
 
-            RecleanLibrary();
-            var baseMessage = $"Artist matches applied to {changed} song" + (changed == 1 ? "." : "s.");
-            if (writeToFiles)
-            {
-                baseMessage = $"Matches written to {wroteTags} file(s)";
-                if (skippedPlaying > 0) baseMessage += $"; {skippedPlaying} playing file(s) kept in Needle only";
-                if (failedTags > 0) baseMessage += $"; {failedTags} couldn't be written (kept in Needle)";
-                baseMessage += ".";
+                    await Task.Run(() =>
+                    {
+                        for (var i = 0; i < writesToRun.Count; i++)
+                        {
+                            if (progress?.IsCancellationRequested == true)
+                            {
+                                stopped = true;
+                                break;
+                            }
+                            var (live, artist, album) = writesToRun[i];
+                            if (writeToFiles)
+                            {
+                                if (playingPath != null && string.Equals(live.FilePath, playingPath, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    // The file is open in the player: keep the library override for now.
+                                    try { _db.SaveOverride(live.FilePath, new DatabaseService.Override(null, artist, album)); } catch { }
+                                    skippedPlaying++;
+                                }
+                                else
+                                {
+                                    var edit = new TrackFileEditorService.TagEdit(null, artist, album, null, null, RemoveCover: false);
+                                    var (written, _, _) = TrackFileEditorService.WriteTags(live.FilePath, edit);
+                                    if (written)
+                                    {
+                                        wroteTags++;
+                                        onlineWrittenPaths.Add(live.FilePath);
+                                        try { _db.ClearOverrideFields(live.FilePath, title: false, artist: artist != null, album: album != null); } catch { }
+                                    }
+                                    else
+                                    {
+                                        failedTags++;
+                                        try { _db.SaveOverride(live.FilePath, new DatabaseService.Override(null, artist, album)); } catch { }
+                                    }
+                                }
+                            }
+                            else
+                            {
+                                try { _db.SaveOverride(live.FilePath, new DatabaseService.Override(null, artist, album)); savedLibrary++; }
+                                catch { }
+                            }
+                            progress?.Report(i + 1, totalSteps, live.Title,
+                                BuildProgressDetails(wroteTags + savedLibrary, 0, skippedPlaying, failedTags),
+                                writeToFiles ? "Writing files" : "Updating library");
+                        }
+                    });
+
+                    if (writeToFiles && onlineWrittenPaths.Count > 0)
+                    {
+                        _overrides = _db.GetOverrides();
+                        await ReloadAfterDirectFileEditsAsync(new Dictionary<string, string>(), onlineWrittenPaths);
+                    }
+                }
+
+                progress?.Report(writesToRun.Count, totalSteps, null,
+                    BuildProgressDetails(wroteTags + savedLibrary, 0, skippedPlaying, failedTags),
+                    uncovered.Count > 0 && !stopped ? "Fetching covers" : "Refreshing library");
+                await YieldForProgressAsync();
+
+                RecleanLibrary();
+                var baseMessage = !writeToFiles
+                    ? $"Artist matches applied to {savedLibrary} song{(savedLibrary == 1 ? "" : "s")}."
+                    : $"Matches written to {wroteTags} file(s)";
+                if (writeToFiles)
+                {
+                    if (skippedPlaying > 0) baseMessage += $"; {skippedPlaying} playing file(s) kept in Needle only";
+                    if (failedTags > 0) baseMessage += $"; {failedTags} couldn't be written (kept in Needle)";
+                    baseMessage += ".";
+                }
+                if (stopped) baseMessage += " Stopped — the remaining matches were skipped.";
+                StatusMessage = baseMessage;
+
+                if (uncovered.Count > 0 && !stopped)
+                    await FetchCoversAsync(uncovered, writeToFiles, progress, writesToRun.Count, totalSteps);
+                else
+                    progress?.Finish(baseMessage, stopped: stopped);
             }
-            StatusMessage = baseMessage;
-            if (uncovered.Count > 0) _ = FetchCoversAsync(uncovered, writeToFiles);
+            finally
+            {
+                progress?.Dispose();
+            }
         }
 
         // Covers come after the names, a few at a time, so the library is usable while they arrive.
-        private async Task FetchCoversAsync(Dictionary<string, (OnlineRelease Release, List<Track> Tracks)> releases, bool writeToFiles = false)
+        private async Task FetchCoversAsync(Dictionary<string, (OnlineRelease Release, List<Track> Tracks)> releases,
+            bool writeToFiles = false, ApplyProgress? progress = null, int stepOffset = 0, int totalSteps = 0)
         {
             var queue = new Queue<KeyValuePair<string, (OnlineRelease Release, List<Track> Tracks)>>(releases);
             var flying = new List<(Task<string?> Fetch, List<Track> Tracks)>();
@@ -1411,6 +1452,8 @@ namespace Needle.ViewModels
             var embedded = 0;
             var embeddedPaths = new List<string>();
             var anyCoverEmbedded = false;
+            var stopped = false;
+            var total = totalSteps > 0 ? totalSteps : stepOffset + releases.Count;
             var playingPath = _player.HasLoadedTrack ? _player.CurrentFilePath : null;
             StatusMessage = $"Fetching cover art for {releases.Count} album" + (releases.Count == 1 ? "" : "s") + "…";
             try
@@ -1418,10 +1461,17 @@ namespace Needle.ViewModels
                 using var online = new OnlineMetadataService(OnlineCacheDirectory(), _settings.ProxyAddress);
                 while (queue.Count > 0 || flying.Count > 0)
                 {
+                    if (progress?.IsCancellationRequested == true)
+                    {
+                        stopped = true;
+                        break;
+                    }
                     while (queue.Count > 0 && flying.Count < 3)
                     {
                         var next = queue.Dequeue();
-                        flying.Add((online.DownloadCoverAsync(next.Value.Release, next.Value.Tracks[0].Artist + " - " + next.Value.Tracks[0].Album), next.Value.Tracks));
+                        flying.Add((online.DownloadCoverAsync(next.Value.Release,
+                            next.Value.Tracks[0].Artist + " - " + next.Value.Tracks[0].Album,
+                            progress?.Token ?? System.Threading.CancellationToken.None), next.Value.Tracks));
                     }
 
                     var finished = await Task.WhenAny(flying.Select(f => f.Fetch));
@@ -1434,22 +1484,27 @@ namespace Needle.ViewModels
                     if (path != null)
                     {
                         added++;
-                        foreach (var t in current.Tracks)
-                            SetCover(t, path);
+                        await ApplyCoverToLibraryAsync(current.Tracks, path);
 
                         if (writeToFiles)
                         {
                             byte[]? jpeg = await Task.Run(() => TrackFileEditorService.PrepareCoverJpeg(path));
                             if (jpeg != null)
                             {
+                                var edits = new List<(string Path, bool ShouldWrite)>();
                                 foreach (var t in current.Tracks)
                                 {
                                     var live = _allTracks.FirstOrDefault(x => string.Equals(x.FilePath, t.FilePath, StringComparison.OrdinalIgnoreCase)) ?? t;
-                                    if (playingPath != null && string.Equals(live.FilePath, playingPath, StringComparison.OrdinalIgnoreCase))
+                                    var pathToWrite = live.FilePath;
+                                    if (playingPath != null && string.Equals(pathToWrite, playingPath, StringComparison.OrdinalIgnoreCase))
                                         continue;
-                                    var localPath = live.FilePath;
-                                    var ok = await Task.Run(() => TrackFileEditorService.WriteTags(
-                                        localPath, new TrackFileEditorService.TagEdit(null, null, null, null, jpeg, RemoveCover: false)));
+                                    edits.Add((pathToWrite, true));
+                                }
+                                var results = await Task.Run(() => edits.Select(e => (e.Path,
+                                    TrackFileEditorService.WriteTags(e.Path,
+                                        new TrackFileEditorService.TagEdit(null, null, null, null, jpeg, RemoveCover: false)))).ToList());
+                                foreach (var (localPath, ok) in results)
+                                {
                                     if (ok.Ok)
                                     {
                                         if (ok.Changed) embeddedPaths.Add(localPath);
@@ -1460,6 +1515,8 @@ namespace Needle.ViewModels
                             }
                         }
                     }
+                    progress?.Report(stepOffset + done, total, current.Tracks[0].Album,
+                        $"{added} cover{(added == 1 ? "" : "s")} added", "Fetching covers");
                     if (done % 5 == 0 || done == releases.Count)
                         StatusMessage = $"Cover art {done} of {releases.Count}…";
                 }
@@ -1470,18 +1527,38 @@ namespace Needle.ViewModels
                     RebuildGroups();
                     UpdatePlaylistCovers();
                 }
-                StatusMessage = added > 0
+                var coverSummary = added > 0
                     ? $"Cover art added for {added} album" + (added == 1 ? "." : "s.") + (writeToFiles && embedded > 0 ? $" Embedded into {embedded} file(s)." : string.Empty)
                     : string.Empty;
+                StatusMessage = coverSummary;
+                progress?.Finish(stopped ? "Stopped — remaining covers were not fetched." : coverSummary, stopped: stopped);
             }
             catch (Exception)
             {
                 // Covers are a bonus; losing the connection on the way leaves the names in place.
-                try { StatusMessage = added > 0 ? $"Cover art added for {added} album" + (added == 1 ? "." : "s.") : string.Empty; } catch { }
+                try
+                {
+                    var coverSummary = added > 0 ? $"Cover art added for {added} album" + (added == 1 ? "." : "s.") : string.Empty;
+                    StatusMessage = coverSummary;
+                    progress?.Finish(coverSummary);
+                } catch { }
             }
         }
 
-        private void SetCover(Track t, string path)
+        /// <summary>Persists a fetched cover and decodes its thumbnail off the UI thread.</summary>
+        private async Task ApplyCoverToLibraryAsync(IReadOnlyList<Track> tracks, string path)
+        {
+            var prepared = await Task.Run(() => tracks.Select(t => (Track: t,
+                Thumbnail: _artwork.LoadImage(path, 96),
+                Large: CurrentTrack != null && string.Equals(CurrentTrack.FilePath, t.FilePath, StringComparison.OrdinalIgnoreCase)
+                    ? _artwork.LoadImage(path, 600) : null)).ToList());
+            foreach (var (t, thumb, large) in prepared)
+            {
+                SetCover(t, path, thumb, large);
+            }
+        }
+
+        private void SetCover(Track t, string path, BitmapImage? thumbnail = null, BitmapImage? large = null)
         {
             if (t == null) return;
             try { _db.SetArtworkPath(t.FilePath, path); } catch { }
@@ -1489,11 +1566,9 @@ namespace Needle.ViewModels
             // the live library copy so tiles and rows show the new art without another reload.
             var live = _allTracks.FirstOrDefault(x => string.Equals(x.FilePath, t.FilePath, StringComparison.OrdinalIgnoreCase)) ?? t;
             live.ArtworkPath = path;
-            try { live.Thumbnail = _artwork.LoadImage(path, 96); } catch { }
-            if (CurrentTrack != null && string.Equals(CurrentTrack.FilePath, live.FilePath, StringComparison.OrdinalIgnoreCase))
-            {
-                try { CurrentArtwork = _artwork.LoadImage(path, 600) ?? CurrentArtwork; } catch { }
-            }
+            try { live.Thumbnail = thumbnail ?? _artwork.LoadImage(path, 96); } catch { }
+            if (large != null)
+                CurrentArtwork = large;
         }
     }
 }
