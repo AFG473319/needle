@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.1
+
+- **Faster startup and browsing:** Page views and overlay controls are created on demand, restored queue audio loads after the first frame, home covers load asynchronously, and background artwork and Wrapped work is deferred so the window opens sooner.
+- **Lighter tag cleaning and database work:** Compiled cleaner patterns are cached and reused, plain tags skip unnecessary cleaner passes, and SQLite WAL mode is set once during schema initialization.
+- **Navigation and accessibility:** Album and playlist pages support column-header sorting, artist album counts are faster, shared search inputs keep visible focus rings, and shared animation durations honor the reduced-motion setting.
+- **Fixes:** Corrected navigation history restore, queue Escape handling and the playlist prompt heading; added a confirmation guard to the one-song album tag cleanup; isolated yt-dlp cookie storage by data directory; removed unused resources, converters and duplicate view-model work.
+
 ## 1.3.0
 
 - **Direct tag, cover and file editing:** Right-click a song, album, artist, Home card, player view or queue item to edit tags, track number and cover art directly on the original audio files, or use the selection action bar and `Ctrl+E` / `F2`. The single and batch Edit dialogs show a live `old → new` rename preview, find-and-replace titles, renumbering, cover embed/remove, and a pre-flight review before bulk writes. **Apply changes to the original audio files** is checked by default, with an explicit library-only option backed by partial SQLite overrides for tags, track number and cover. **Copy library tags & cover to files…** reviews every change before writing, skips already-matching files, and reports read-only, locked or unsupported files clearly. Saving refreshes only the edited files instead of rescanning the whole library; audio streams are never re-encoded.
