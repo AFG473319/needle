@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -69,6 +70,7 @@ namespace Needle.Views
                 : null;
             _vm = new MainViewModel(harnessDb);
             DataContext = _vm;
+            SyncPages();
 
             _windowSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
             _windowSaveTimer.Tick += (_, _) =>
@@ -140,7 +142,71 @@ namespace Needle.Views
         {
             if (e.PropertyName == nameof(MainViewModel.StatusMessage))
                 ShowToast(_vm.StatusMessage);
+            else if (PageStatePropertyNames.Contains(e.PropertyName ?? string.Empty))
+                SyncPages();
         }
+
+        // Page controls are heavy to parse and build; each one is created the first time its
+        // page state becomes visible, then kept so selection, scroll and search state survive
+        // navigation. The order matches the original layer stack: the empty-library and
+        // welcome overlays sit above the browsing pages.
+        private static readonly string[] PageStatePropertyNames =
+        {
+            nameof(MainViewModel.ShowHome), nameof(MainViewModel.ShowListPage), nameof(MainViewModel.ShowAlbumsGrid),
+            nameof(MainViewModel.ShowArtistsGrid), nameof(MainViewModel.ShowFoldersGrid), nameof(MainViewModel.ShowPlaylistsHome),
+            nameof(MainViewModel.ShowWrapped), nameof(MainViewModel.ShowSettings), nameof(MainViewModel.ShowDownload),
+            nameof(MainViewModel.ShowWelcome), nameof(MainViewModel.ShowLibraryEmpty)
+        };
+
+        private readonly Dictionary<string, FrameworkElement> _pages = new();
+
+        private void SyncPages()
+        {
+            if (PageHost == null)
+                return;
+            EnsurePage(nameof(MainViewModel.ShowHome), 0, _vm.ShowHome, () => new Pages.HomePage());
+            EnsurePage(nameof(MainViewModel.ShowListPage), 1, _vm.ShowListPage, () => new Pages.ListPage());
+            EnsurePage(nameof(MainViewModel.ShowAlbumsGrid), 2, _vm.ShowAlbumsGrid, () => new Pages.AlbumsPage());
+            EnsurePage(nameof(MainViewModel.ShowArtistsGrid), 3, _vm.ShowArtistsGrid, () => new Pages.ArtistsPage());
+            EnsurePage(nameof(MainViewModel.ShowFoldersGrid), 4, _vm.ShowFoldersGrid, () => new Pages.FoldersPage());
+            EnsurePage(nameof(MainViewModel.ShowPlaylistsHome), 5, _vm.ShowPlaylistsHome, () => new Pages.PlaylistsHomePage());
+            EnsurePage(nameof(MainViewModel.ShowWrapped), 6, _vm.ShowWrapped, () => new Pages.WrappedPage());
+            EnsurePage(nameof(MainViewModel.ShowSettings), 7, _vm.ShowSettings, () => new Pages.SettingsPage());
+            EnsurePage(nameof(MainViewModel.ShowDownload), 8, _vm.ShowDownload, () => new Pages.DownloadPage());
+            EnsurePage(nameof(MainViewModel.ShowWelcome), 9, _vm.ShowWelcome, () => new Pages.WelcomePage());
+            EnsurePage(nameof(MainViewModel.ShowLibraryEmpty), 10, _vm.ShowLibraryEmpty, () => new Pages.LibraryEmptyPage());
+        }
+
+        private void EnsurePage(string key, int order, bool visible, Func<FrameworkElement> create)
+        {
+            if (!visible || _pages.ContainsKey(key))
+                return;
+            var page = create();
+            _pages[key] = page;
+            var index = 0;
+            foreach (var other in _pages.Keys)
+            {
+                if (other != key && PageOrder(other) < order)
+                    index++;
+            }
+            PageHost.Children.Insert(index, page);
+        }
+
+        private static int PageOrder(string key) => key switch
+        {
+            nameof(MainViewModel.ShowHome) => 0,
+            nameof(MainViewModel.ShowListPage) => 1,
+            nameof(MainViewModel.ShowAlbumsGrid) => 2,
+            nameof(MainViewModel.ShowArtistsGrid) => 3,
+            nameof(MainViewModel.ShowFoldersGrid) => 4,
+            nameof(MainViewModel.ShowPlaylistsHome) => 5,
+            nameof(MainViewModel.ShowWrapped) => 6,
+            nameof(MainViewModel.ShowSettings) => 7,
+            nameof(MainViewModel.ShowDownload) => 8,
+            nameof(MainViewModel.ShowWelcome) => 9,
+            nameof(MainViewModel.ShowLibraryEmpty) => 10,
+            _ => 11
+        };
 
         private void UpdateExternalControls()
         {

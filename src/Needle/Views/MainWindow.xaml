@@ -46,19 +46,8 @@
 
             <DockPanel Grid.Column="1" Background="{StaticResource BgBase}">
                 <v:TopBarView x:Name="TopBar" DockPanel.Dock="Top" />
-                <Grid>
-                    <pages:HomePage />
-                    <pages:ListPage />
-                    <pages:AlbumsPage />
-                    <pages:ArtistsPage />
-                    <pages:FoldersPage />
-                    <pages:PlaylistsHomePage />
-                    <pages:WrappedPage />
-                    <pages:SettingsPage />
-                    <pages:DownloadPage />
-                    <pages:WelcomePage />
-                    <pages:LibraryEmptyPage />
-                </Grid>
+                <!-- Pages are created the first time they become visible (see MainWindow.SyncPages). -->
+                <Grid x:Name="PageHost" />
             </DockPanel>
 
             <!-- Right-hand detail panel: current track, lyrics, up next -->
