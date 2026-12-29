@@ -738,12 +738,33 @@ namespace Needle.ViewModels
                 DurationSeconds = track.DurationSeconds;
                 LoadLyrics(track);
                 ApplyNormalizationForTrack(track);
+                ScheduleRestoredQueueLoad(track, resumePosition);
+            }
+        }
+
+        /// <summary>Opens the audio device for a restored paused queue once startup has settled.
+        /// The queue, track and position are already visible, and Play before the timer fires
+        /// loads the track itself through the normal playback path.</summary>
+        private void ScheduleRestoredQueueLoad(Track track, double resumePosition)
+        {
+            var generation = _trackLoadGeneration;
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                if (_disposed || IsPlaying || _player.HasLoadedTrack || generation != _trackLoadGeneration)
+                    return;
+                if (!ReferenceEquals(CurrentTrack, track) || !ReferenceEquals(_queue.CurrentTrack, track))
+                    return;
+                if (Math.Abs(PositionSeconds - resumePosition) > 0.01)
+                    return;
                 if (!_player.Load(track.FilePath, resumePosition, autoPlay: false))
                 {
                     IsPlaying = false;
                     ClearCurrentPlayback();
                 }
-            }
+            };
+            timer.Start();
         }
 
         public void SaveQueueState()
