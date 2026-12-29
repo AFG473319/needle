@@ -34,7 +34,12 @@ namespace Needle.Checks
             app.InitializeComponent();
 
             Check(DownloadPageLoadsCleanly(), "DownloadPage XAML loads with cover thumbnail template");
-            Check(PageLoads(() => new CookiesDialog()), "CookiesDialog XAML loads cleanly");
+            CookiesDialog? fitCheck = null;
+            Check(PageLoads(() => fitCheck = new CookiesDialog()), "CookiesDialog XAML loads cleanly");
+            Check(fitCheck != null && fitCheck.MaxHeight <= SystemParameters.WorkArea.Height - 40,
+                "cookies dialog caps its height to the screen work area");
+            Check(PageLoads(() => new ApplyProgressWindow("Writing to files", "Copying tags and covers.", 120)),
+                "ApplyProgressWindow XAML loads cleanly");
             RenderCookiesDialog(outputDirectory, Check);
             Check(HomePageLoadsCleanly(), "HomePage XAML loads with shelf context menu handlers");
             Check(ListPageLoadsCleanly(), "ListPage XAML loads with Edit buttons and context menu");
@@ -219,6 +224,15 @@ namespace Needle.Checks
             Check(preview?.Text.Contains("One") == true && preview.Text.Contains("Alpha"),
                 "bulk apply-to-files previews the actual library tags that will be written");
             applyDialog.Close();
+
+            var progressWindow = new ApplyProgressWindow("Writing to files",
+                "Copying Needle's tags and covers into 120 original files on disk.", 120);
+            progressWindow.SetProgress(42, 120, "Black Magic", "18 updated · 24 unchanged", "Writing files");
+            SaveContent(progressWindow, Path.Combine(outputDirectory, "apply-progress.png"));
+            progressWindow.Finish("Updated 118 of 120 files on disk. 2 failed.");
+            SaveContent(progressWindow, Path.Combine(outputDirectory, "apply-progress-done.png"));
+            Check(progressWindow.IsFinished, "apply progress window reaches a finished state");
+            progressWindow.Close();
 
             var bulkItems = new List<Needle.Models.BulkWriteItemInfo>
             {
