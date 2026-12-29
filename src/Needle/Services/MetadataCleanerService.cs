@@ -33,13 +33,15 @@ namespace Needle.Services
         private static readonly Regex VevoSuffix = new(@"VEVO\s*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex OfficialSuffix = new(@"\s+Official\s*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-        // A blocklist word turns into a compiled pattern once and is reused for every tag;
-        // building Regex.Replace with a pattern string per word overflows the runtime cache.
+        // A blocklist word turns into one cached pattern reused for every tag; building
+        // Regex.Replace with a pattern string per word overflows the runtime cache. These
+        // run a handful of times per library, so interpreted matching avoids the one-time
+        // compilation cost of RegexOptions.Compiled.
         private static readonly ConcurrentDictionary<string, Regex> WordPatterns = new(StringComparer.OrdinalIgnoreCase);
         private static readonly ConcurrentDictionary<string, Regex> ArtistPrefixPatterns = new(StringComparer.OrdinalIgnoreCase);
 
         private static Regex WordPattern(string word)
-            => WordPatterns.GetOrAdd(word, w => new Regex(@"(?<![\w@.])" + Regex.Escape(w) + @"(?![\w])", RegexOptions.Compiled | RegexOptions.IgnoreCase));
+            => WordPatterns.GetOrAdd(word, w => new Regex(@"(?<![\w@.])" + Regex.Escape(w) + @"(?![\w])", RegexOptions.IgnoreCase));
 
         private static readonly HashSet<string> DecorationWords = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -163,7 +165,7 @@ namespace Needle.Services
                 return value;
 
             var pattern = ArtistPrefixPatterns.GetOrAdd(name,
-                n => new Regex(@"^" + Regex.Escape(n) + @"(?:\s*[-–—:|]\s*|\s+)(.+)$", RegexOptions.Compiled | RegexOptions.IgnoreCase));
+                n => new Regex(@"^" + Regex.Escape(n) + @"(?:\s*[-–—:|]\s*|\s+)(.+)$", RegexOptions.IgnoreCase));
             var match = pattern.Match(value);
             if (match.Success)
             {
@@ -260,6 +262,8 @@ namespace Needle.Services
             // Whole words from the blocklist, but only while something readable would remain
             foreach (var word in words.OrderByDescending(w => w.Length))
             {
+                if (value.IndexOf(word, StringComparison.OrdinalIgnoreCase) < 0)
+                    continue;
                 var candidate = WordPattern(word).Replace(value, " ");
                 if (!string.IsNullOrWhiteSpace(StripSeparators(candidate)))
                     value = candidate;
@@ -281,7 +285,7 @@ namespace Needle.Services
             var compact = NonWordOrUnderscore.Replace(inner, "");
             if (compact.Length > 0 && compact.All(char.IsDigit))
                 return true;
-            return words.Any(w => WordPattern(w).IsMatch(inner));
+            return words.Any(w => inner.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0 && WordPattern(w).IsMatch(inner));
         }
 
         private static string StripSeparators(string value)
