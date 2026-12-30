@@ -728,25 +728,9 @@
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <!-- The Needle mark: amber tile, ink record and tonearm, matching the app icon -->
-                                    <Viewbox Width="56" Height="56" VerticalAlignment="Center" IsHitTestVisible="False">
-                                        <Canvas Width="24" Height="24">
-                                            <Border Width="24" Height="24" CornerRadius="5.6">
-                                                <Border.Background>
-                                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                                        <GradientStop Color="#E6A23C" Offset="0" />
-                                                        <GradientStop Color="#D08A26" Offset="1" />
-                                                    </LinearGradientBrush>
-                                                </Border.Background>
-                                            </Border>
-                                            <Ellipse Canvas.Left="3.96" Canvas.Top="4.68" Width="16.08" Height="16.08" Fill="#1A1408" />
-                                            <Ellipse Canvas.Left="6" Canvas.Top="6.72" Width="12" Height="12" Stroke="#E6A23C" StrokeThickness="1.15" />
-                                            <Ellipse Canvas.Left="9.48" Canvas.Top="10.2" Width="5.04" Height="5.04" Fill="#E6A23C" />
-                                            <Ellipse Canvas.Left="11.04" Canvas.Top="11.76" Width="1.92" Height="1.92" Fill="#1A1408" />
-                                            <Line X1="20.64" Y1="3.12" X2="13.44" Y2="11.28" Stroke="#1A1408" StrokeThickness="2.3"
-                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                                        </Canvas>
-                                    </Viewbox>
+                                    <!-- The exact app icon, shared with the window, installer, Start Menu and tray -->
+                                    <Image Source="pack://application:,,,/Needle.ico" Width="56" Height="56"
+                                           VerticalAlignment="Center" IsHitTestVisible="False" />
                                     <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center" HorizontalAlignment="Left">
                                         <TextBlock Text="{Binding AppVersion}" Style="{StaticResource SectionTitle}" FontSize="20" HorizontalAlignment="Left" />
                                         <TextBlock Text="An offline music player for Windows." Style="{StaticResource RowDescription}"
