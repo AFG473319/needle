@@ -22,6 +22,13 @@ namespace Needle.Views
                 Vm.OpenPlaylistCommand.Execute(playlist);
         }
 
+        private void PlaylistSidebar_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            // The playlist list does not scroll on its own; let the wheel move the whole sidebar.
+            e.Handled = true;
+            SidebarScroll.ScrollToVerticalOffset(SidebarScroll.VerticalOffset - e.Delta);
+        }
+
         private void PlaylistSidebar_KeyDown(object sender, KeyEventArgs e)
         {
             if (e.Key == Key.Enter && PlaylistSidebar.SelectedItem is Playlist playlist)

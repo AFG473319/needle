@@ -17,7 +17,7 @@
                              IsChecked="{Binding CurrentPage, Converter={StaticResource EnumEquals}, ConverterParameter=Settings, Mode=OneWay}" />
             </StackPanel>
 
-            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ScrollViewer x:Name="SidebarScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Margin="14,0">
                     <TextBlock Text="BROWSE" Style="{StaticResource Eyebrow}" Margin="12,0,0,6" />
                     <RadioButton Style="{StaticResource NavButtonStyle}" Tag="{StaticResource I.Home}" Content="Home"
@@ -50,6 +50,7 @@
                              Background="Transparent" BorderThickness="0" Padding="0"
                              ScrollViewer.VerticalScrollBarVisibility="Disabled" ItemContainerStyle="{StaticResource PlaylistItem}"
                              PreviewMouseLeftButtonDown="PlaylistSidebar_PreviewMouseLeftButtonDown"
+                             PreviewMouseWheel="PlaylistSidebar_PreviewMouseWheel"
                              KeyDown="PlaylistSidebar_KeyDown"
                               SelectionChanged="PlaylistSidebar_SelectionChanged"
                               ContextMenuOpening="PlaylistSidebar_ContextMenuOpening" />
