@@ -29,6 +29,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Resource Include="Needle.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Needle.Checks" />
   </ItemGroup>
 

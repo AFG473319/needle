@@ -1,6 +1,5 @@
 using System;
 using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
 namespace Needle.Services
@@ -13,7 +12,6 @@ namespace Needle.Services
         private readonly ToolStripMenuItem _playPauseItem;
         private readonly ToolStripMenuItem _muteItem;
         private Icon? _icon;
-        private IntPtr _fallbackIconHandle;
 
         public event EventHandler? ShowRequested;
         public event EventHandler? PlayPauseRequested;
@@ -89,9 +87,24 @@ namespace Needle.Services
             catch { }
         }
 
-        // The tray uses the application's own icon, scaled down from the executable.
+        // The tray uses the exact same embedded icon as the application itself.
         private Icon? CreateAppIcon()
         {
+            try
+            {
+                if (System.Windows.Application.Current != null)
+                {
+                    var info = System.Windows.Application.GetResourceStream(
+                        new Uri("pack://application:,,,/Needle.ico"));
+                    if (info?.Stream != null)
+                    {
+                        using var stream = info.Stream;
+                        return new Icon(stream);
+                    }
+                }
+            }
+            catch (Exception) { }
+
             try
             {
                 using var associated = Icon.ExtractAssociatedIcon(Environment.ProcessPath ?? System.Windows.Forms.Application.ExecutablePath);
@@ -99,31 +112,8 @@ namespace Needle.Services
                     return (Icon)associated.Clone();
             }
             catch (Exception) { }
-
-            // Fallback: a small disc in the accent color.
-            try
-            {
-                using var bmp = new Bitmap(32, 32);
-                using (var g = Graphics.FromImage(bmp))
-                {
-                    g.SmoothingMode = SmoothingMode.AntiAlias;
-                    g.Clear(Color.Transparent);
-                    using var ring = new Pen(Color.FromArgb(233, 180, 86), 3f);
-                    g.DrawEllipse(ring, 3, 3, 26, 26);
-                    using var center = new SolidBrush(Color.FromArgb(233, 180, 86));
-                    g.FillEllipse(center, 12, 12, 8, 8);
-                }
-                _fallbackIconHandle = bmp.GetHicon();
-                return Icon.FromHandle(_fallbackIconHandle);
-            }
-            catch (Exception)
-            {
-                return null;
-            }
+            return null;
         }
-
-        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Auto)]
-        private static extern bool DestroyIcon(IntPtr handle);
 
         public void Dispose()
         {
@@ -134,11 +124,6 @@ namespace Needle.Services
             try { _menuFont.Dispose(); } catch { }
             try { _icon?.Dispose(); } catch { }
             _icon = null;
-            if (_fallbackIconHandle != IntPtr.Zero)
-            {
-                try { DestroyIcon(_fallbackIconHandle); } catch { }
-                _fallbackIconHandle = IntPtr.Zero;
-            }
         }
     }
 }
