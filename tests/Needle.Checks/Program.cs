@@ -104,10 +104,11 @@ namespace Needle.Checks
             Check(loaded.MusicFolder == folder && Math.Abs(loaded.Volume - 0.5) < 0.001,
                 "settings save and load atomically");
 
-            db.SaveQueueState(new[] { one.FilePath, two.FilePath }, 1, 42.5);
+            db.SaveQueueState(new[] { one.FilePath, two.FilePath }, 1, 42.5, new[] { false, true });
             var queue = new DatabaseService(dbPath).LoadQueueState();
-            Check(queue.TrackPaths.Count == 2 && queue.CurrentIndex == 1 && Math.Abs(queue.PositionSeconds - 42.5) < 0.01,
-                "queue state round-trips");
+            Check(queue.TrackPaths.Count == 2 && queue.CurrentIndex == 1 && Math.Abs(queue.PositionSeconds - 42.5) < 0.01
+                  && queue.ManualIndices.SequenceEqual(new[] { 1 }),
+                "queue state and manual picks round-trip");
             db.SaveQueuePosition(0, 7.25);
             var moved = new DatabaseService(dbPath).LoadQueueState();
             Check(moved.TrackPaths.Count == 2 && moved.CurrentIndex == 0 && Math.Abs(moved.PositionSeconds - 7.25) < 0.01,
@@ -233,6 +234,32 @@ namespace Needle.Checks
 
             queue.RemoveAt(queue.GetTrackPaths().ToList().IndexOf(d.FilePath));
             Check(queue.Items.Count == 5 && queue.CurrentTrack != null, "remove keeps queue usable");
+
+            // Manual picks stay in order and ahead of auto-filled context songs.
+            var ordered = new QueueService();
+            ordered.SetQueue(new[] { a, b, c, d }, 0);
+            ordered.PlayNext(a);
+            ordered.PlayNext(b);
+            ordered.AddToEnd(c);
+            Check(ordered.Items.Skip(1).Select(t => t.FilePath).SequenceEqual(new[] { a.FilePath, b.FilePath, c.FilePath, b.FilePath, c.FilePath, d.FilePath }),
+                "repeated Play next and Add to queue keep manual songs in order ahead of auto-queued songs");
+            Check(ordered.ManualFlags.SequenceEqual(new[] { false, true, true, true, false, false, false }),
+                "manual flags follow songs through inserts");
+            ordered.Next(false);
+            Check(ReferenceEquals(ordered.Next(false), b) && ReferenceEquals(ordered.Next(false), c),
+                "manual songs play in the order they were added");
+
+            var orderedShuffle = new QueueService();
+            orderedShuffle.SetQueue(new[] { a, b, c, d }, 0);
+            orderedShuffle.IsShuffle = true;
+            orderedShuffle.SelectIndex(0);
+            orderedShuffle.PlayNext(a);
+            orderedShuffle.PlayNext(b);
+            orderedShuffle.AddToEnd(c);
+            Check(ReferenceEquals(orderedShuffle.Next(false), a)
+                  && ReferenceEquals(orderedShuffle.Next(false), b)
+                  && ReferenceEquals(orderedShuffle.Next(false), c),
+                "manual songs play in order under shuffle too");
 
             // Removing a track ahead of the shuffle cursor must not skip the next track.
             var q2 = new QueueService();

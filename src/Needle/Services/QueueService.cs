@@ -8,6 +8,10 @@ namespace Needle.Services
     public sealed class QueueService
     {
         private readonly List<Track> _items = new List<Track>();
+        // Parallel to _items: true for songs the user queued explicitly (Play next / Add to
+        // queue), false for songs Needle filled as playback context. Manual songs always play
+        // before context songs and keep the order in which they were added.
+        private readonly List<bool> _manual = new List<bool>();
         private readonly List<int> _shuffleOrder = new List<int>();
         private readonly Random _random = new Random();
         private int _currentIndex = -1;
@@ -16,6 +20,7 @@ namespace Needle.Services
         private RepeatMode _repeatMode = RepeatMode.Off;
 
         public IReadOnlyList<Track> Items => _items;
+        public IReadOnlyList<bool> ManualFlags => _manual;
         public int CurrentIndex => _currentIndex;
         public Track? CurrentTrack => (_currentIndex >= 0 && _currentIndex < _items.Count) ? _items[_currentIndex] : null;
         public RepeatMode RepeatMode
@@ -35,10 +40,13 @@ namespace Needle.Services
             }
         }
 
-        public void SetQueue(IEnumerable<Track> tracks, int startIndex = 0)
+        public void SetQueue(IEnumerable<Track> tracks, int startIndex = 0, IReadOnlyList<bool>? manualFlags = null)
         {
             _items.Clear();
             _items.AddRange(tracks);
+            _manual.Clear();
+            for (var i = 0; i < _items.Count; i++)
+                _manual.Add(manualFlags != null && i < manualFlags.Count && manualFlags[i]);
             _currentIndex = _items.Count == 0 ? -1 : Math.Clamp(startIndex, 0, _items.Count - 1);
             RebuildShuffleOrder();
         }
@@ -46,55 +54,77 @@ namespace Needle.Services
         public void Clear()
         {
             _items.Clear();
+            _manual.Clear();
             _shuffleOrder.Clear();
             _currentIndex = -1;
             _shuffleCursor = -1;
         }
 
-        public void AddToEnd(Track track)
+        /// <summary>Queues a song the user picked: after any earlier manual picks, before the
+        /// songs Needle filled automatically as playback context.</summary>
+        public void AddToEnd(Track track) => AddManualRange(new[] { track });
+
+        /// <summary>Inserts a song right after the current one, or after previously queued
+        /// manual picks so adding several songs one by one keeps their order.</summary>
+        public void PlayNext(Track track) => AddManualRange(new[] { track });
+
+        /// <summary>Adds a batch of user-picked songs in order, ahead of automatically queued ones.</summary>
+        public void AddManualRange(IReadOnlyList<Track> tracks)
         {
+            if (tracks.Count == 0)
+                return;
+
+            var insertAt = ManualInsertIndex();
+            var count = tracks.Count;
             var wasEmpty = _items.Count == 0;
-            _items.Add(track);
+
+            _items.InsertRange(insertAt, tracks);
+            _manual.InsertRange(insertAt, Enumerable.Repeat(true, count));
             if (_currentIndex < 0)
                 _currentIndex = 0;
-            if (_shuffleOrder.Count == _items.Count - 1)
+
+            var oldShuffleCount = _shuffleOrder.Count;
+            if (oldShuffleCount == _items.Count - count)
             {
-                _shuffleOrder.Add(_items.Count - 1);
+                for (var i = 0; i < oldShuffleCount; i++)
+                {
+                    if (_shuffleOrder[i] >= insertAt)
+                        _shuffleOrder[i] += count;
+                }
+
+                // Find the slot right after the preceding manual pick (or the current song),
+                // and keep the batch in the same order in shuffle mode.
+                var anchor = insertAt - 1;
+                var anchorPos = anchor >= 0 ? _shuffleOrder.IndexOf(anchor) : -1;
+                var insertPos = anchorPos >= 0
+                    ? anchorPos + 1
+                    : (_isShuffle && _shuffleCursor >= 0
+                        ? Math.Min(_shuffleCursor + 1, _shuffleOrder.Count)
+                        : _shuffleOrder.Count);
+                for (var i = 0; i < count; i++)
+                    _shuffleOrder.Insert(insertPos + i, insertAt + i);
                 if (wasEmpty)
                     _shuffleCursor = 0;
             }
             else
+            {
                 RebuildShuffleOrder(keepCursorAtCurrent: true);
+            }
         }
 
-        public void PlayNext(Track track)
+        /// <summary>First upcoming auto-queued position, i.e. right after the last manual pick.</summary>
+        private int ManualInsertIndex()
         {
             if (_items.Count == 0 || _currentIndex < 0)
-            {
-                AddToEnd(track);
-                return;
-            }
+                return _items.Count;
 
             var insertAt = Math.Min(_currentIndex + 1, _items.Count);
-            _items.Insert(insertAt, track);
-
-            if (_shuffleOrder.Count == _items.Count - 1)
+            for (var i = _currentIndex + 1; i < _items.Count; i++)
             {
-                for (var i = 0; i < _shuffleOrder.Count; i++)
-                {
-                    if (_shuffleOrder[i] >= insertAt)
-                        _shuffleOrder[i]++;
-                }
-
-                if (_isShuffle && _shuffleCursor >= 0)
-                    _shuffleOrder.Insert(Math.Min(_shuffleCursor + 1, _shuffleOrder.Count), insertAt);
-                else
-                    _shuffleOrder.Add(insertAt);
+                if (i < _manual.Count && _manual[i])
+                    insertAt = i + 1;
             }
-            else
-            {
-                RebuildShuffleOrder(keepCursorAtCurrent: true);
-            }
+            return insertAt;
         }
 
         public bool RemoveAt(int index)
@@ -102,6 +132,8 @@ namespace Needle.Services
             if (index < 0 || index >= _items.Count) return false;
             bool removedCurrent = index == _currentIndex;
             _items.RemoveAt(index);
+            if (index < _manual.Count)
+                _manual.RemoveAt(index);
 
             if (_items.Count == 0)
             {
@@ -165,6 +197,12 @@ namespace Needle.Services
             var item = _items[oldIndex];
             _items.RemoveAt(oldIndex);
             _items.Insert(newIndex, item);
+            if (oldIndex < _manual.Count)
+            {
+                var manual = _manual[oldIndex];
+                _manual.RemoveAt(oldIndex);
+                _manual.Insert(newIndex, manual);
+            }
 
             if (_currentIndex == oldIndex)
                 _currentIndex = newIndex;

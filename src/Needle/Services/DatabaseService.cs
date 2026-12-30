@@ -1863,7 +1863,7 @@ VALUES (
 
                 using var settingsCmd = conn.CreateCommand();
                 settingsCmd.Transaction = tx;
-                settingsCmd.CommandText = "SELECT key, value FROM settings WHERE key IN ('queue_index', 'queue_position');";
+                settingsCmd.CommandText = "SELECT key, value FROM settings WHERE key IN ('queue_index', 'queue_position', 'queue_manual');";
                 using var settingsReader = settingsCmd.ExecuteReader();
                 while (settingsReader.Read())
                 {
@@ -1873,12 +1873,22 @@ VALUES (
                         state.CurrentIndex = iVal;
                     else if (key == "queue_position" && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var dVal) && double.IsFinite(dVal))
                         state.PositionSeconds = Math.Clamp(dVal, 0, MaxSeconds);
+                    else if (key == "queue_manual")
+                    {
+                        foreach (var part in value.Split(',', StringSplitOptions.RemoveEmptyEntries))
+                        {
+                            if (int.TryParse(part, NumberStyles.Integer, CultureInfo.InvariantCulture, out var idx)
+                                && idx >= 0 && idx < state.TrackPaths.Count)
+                                state.ManualIndices.Add(idx);
+                        }
+                    }
                 }
             }
             return state;
         }
 
-        public void SaveQueueState(IReadOnlyList<string> trackPaths, int currentIndex, double positionSeconds)
+        public void SaveQueueState(IReadOnlyList<string> trackPaths, int currentIndex, double positionSeconds,
+            IReadOnlyList<bool>? manualFlags = null)
         {
             lock (_lock)
             {
@@ -1907,6 +1917,11 @@ VALUES (
 
                 UpsertSettingInTx(conn, tx, "queue_index", currentIndex.ToString(CultureInfo.InvariantCulture));
                 UpsertSettingInTx(conn, tx, "queue_position", FiniteSeconds(positionSeconds).ToString("0.00", CultureInfo.InvariantCulture));
+                var manual = manualFlags == null
+                    ? string.Empty
+                    : string.Join(",", manualFlags.Select((isManual, i) => (isManual, i))
+                        .Where(x => x.isManual).Select(x => x.i.ToString(CultureInfo.InvariantCulture)));
+                UpsertSettingInTx(conn, tx, "queue_manual", manual);
                 tx.Commit();
             }
         }

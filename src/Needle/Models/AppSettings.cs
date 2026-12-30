@@ -33,5 +33,6 @@ namespace Needle.Models
         public List<string> TrackPaths { get; set; } = new List<string>();
         public int CurrentIndex { get; set; } = -1;
         public double PositionSeconds { get; set; }
+        public HashSet<int> ManualIndices { get; set; } = new HashSet<int>();
     }
 }

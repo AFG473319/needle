@@ -617,8 +617,7 @@ namespace Needle.ViewModels
             var list = tracks.Where(t => t != null).ToList();
             if (list.Count == 0) return;
 
-            for (var i = list.Count - 1; i >= 0; i--)
-                _queue.PlayNext(list[i]);
+            _queue.AddManualRange(list);
 
             SyncQueueObservable();
             SaveQueueState();
@@ -630,8 +629,7 @@ namespace Needle.ViewModels
             var list = tracks.Where(t => t != null).ToList();
             if (list.Count == 0) return;
 
-            foreach (var t in list)
-                _queue.AddToEnd(t);
+            _queue.AddManualRange(list);
 
             SyncQueueObservable();
             SaveQueueState();
@@ -735,7 +733,9 @@ namespace Needle.ViewModels
                     idx = restored.Count - 1;
             }
             var resumePosition = exactCurrent ? state.PositionSeconds : 0;
-            _queue.SetQueue(restored, idx);
+            var manualFlags = Enumerable.Range(0, restored.Count)
+                .Select(i => state.ManualIndices.Contains(restoredFrom[i])).ToList();
+            _queue.SetQueue(restored, idx, manualFlags);
             SyncQueueObservable();
 
             var track = _queue.CurrentTrack;
@@ -789,7 +789,7 @@ namespace Needle.ViewModels
 
         public void SaveQueueState()
         {
-            try { _db.SaveQueueState(_queue.GetTrackPaths(), _queue.CurrentIndex, PositionSeconds); } catch { }
+            try { _db.SaveQueueState(_queue.GetTrackPaths(), _queue.CurrentIndex, PositionSeconds, _queue.ManualFlags); } catch { }
         }
 
         /// <summary>Called after a music-folder purge: the saved queue has already been repaired,
