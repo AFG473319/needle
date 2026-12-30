@@ -4,12 +4,39 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace Needle
 {
     public partial class App : Application
     {
+        private static BitmapImage? _appMark;
+
+        /// <summary>The app icon decoded once from the embedded PNG, shared by in-app branding.</summary>
+        public static BitmapImage? AppMark
+        {
+            get
+            {
+                if (_appMark != null) return _appMark;
+                try
+                {
+                    var info = GetResourceStream(new Uri("pack://application:,,,/NeedleMark.png"));
+                    if (info?.Stream == null) return null;
+                    using var stream = info.Stream;
+                    var image = new BitmapImage();
+                    image.BeginInit();
+                    image.CacheOption = BitmapCacheOption.OnLoad;
+                    image.StreamSource = stream;
+                    image.EndInit();
+                    image.Freeze();
+                    _appMark = image;
+                }
+                catch { }
+                return _appMark;
+            }
+        }
+
         private static Mutex? _singleInstanceMutex;
         private static readonly object CrashLogLock = new object();
         private static string? _harnessDataDirectory;
