@@ -326,7 +326,8 @@ namespace Needle.Checks
             check(version != null && subtitle != null
                   && Math.Abs(RectOf(version, about).Left - RectOf(subtitle, about).Left) <= 1,
                 "About version and subtitle share the same left edge");
-            check(about.Children.Count > 0 && Descendants(about).OfType<Image>().Any(i => i.Width == 56),
+            var aboutImage = Descendants(about).OfType<Image>().FirstOrDefault(i => i.Width == 56);
+            check(about.Children.Count > 0 && aboutImage?.Source != null && Needle.App.AppMark != null,
                 "About card shows the app icon");
 
             var visual = new DrawingVisual();

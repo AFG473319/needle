@@ -21,7 +21,7 @@ namespace Needle
                 if (_appMark != null) return _appMark;
                 try
                 {
-                    var info = GetResourceStream(new Uri("pack://application:,,,/NeedleMark.png"));
+                    var info = GetResourceStream(new Uri("pack://application:,,,/Needle;component/NeedleMark.png"));
                     if (info?.Stream == null) return null;
                     using var stream = info.Stream;
                     var image = new BitmapImage();

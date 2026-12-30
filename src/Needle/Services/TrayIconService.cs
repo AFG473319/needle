@@ -95,7 +95,7 @@ namespace Needle.Services
                 if (System.Windows.Application.Current != null)
                 {
                     var info = System.Windows.Application.GetResourceStream(
-                        new Uri("pack://application:,,,/Needle.ico"));
+                        new Uri("pack://application:,,,/Needle;component/Needle.ico"));
                     if (info?.Stream != null)
                     {
                         using var stream = info.Stream;
