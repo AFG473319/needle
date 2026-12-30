@@ -30,6 +30,7 @@
 
   <ItemGroup>
     <Resource Include="Needle.ico" />
+    <Resource Include="NeedleMark.png" />
   </ItemGroup>
 
   <ItemGroup>

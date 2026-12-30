@@ -729,7 +729,7 @@
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <!-- The exact app icon, shared with the window, installer, Start Menu and tray -->
-                                    <Image Source="pack://application:,,,/Needle.ico" Width="56" Height="56"
+                                    <Image Source="pack://application:,,,/NeedleMark.png" Width="56" Height="56"
                                            VerticalAlignment="Center" IsHitTestVisible="False" />
                                     <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center" HorizontalAlignment="Left">
                                         <TextBlock Text="{Binding AppVersion}" Style="{StaticResource SectionTitle}" FontSize="20" HorizontalAlignment="Left" />
