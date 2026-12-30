@@ -98,6 +98,12 @@ namespace Needle.Views.Pages
             Vm.PlayTracks(selected, selected[0]);
         }
 
+        /// <summary>Right-click opens the song menu without touching the left-click selection bar.</summary>
+        private void TrackList_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            e.Handled = true;
+        }
+
         private void TrackList_ContextMenuOpening(object sender, ContextMenuEventArgs e)
         {
             // Build and open by hand: swapping ContextMenu during its own opening makes the
@@ -106,11 +112,9 @@ namespace Needle.Views.Pages
             if (AppMenus.FindAncestor<ListViewItem>(e.OriginalSource as DependencyObject)?.DataContext is not Track track)
                 return; // the empty area under the rows has no menu
 
-            // A right-click on a row that is not part of the selection selects that row instead
-            if (!TrackList.SelectedItems.Contains(track))
-                TrackList.SelectedItem = track;
-
-            var menu = AppMenus.TrackMenu(Vm, SelectedTracks(), track);
+            var selected = SelectedTracks();
+            var menuTracks = selected.Contains(track) ? selected : new List<Track> { track };
+            var menu = AppMenus.TrackMenu(Vm, menuTracks, track);
             menu.PlacementTarget = TrackList;
             menu.IsOpen = true;
         }

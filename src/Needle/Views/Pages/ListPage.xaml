@@ -233,6 +233,7 @@
                       SelectionMode="Extended" AlternationCount="{Binding DisplayedTracks.Count}"
                       VirtualizingPanel.ScrollUnit="Pixel" BorderThickness="0" Background="Transparent"
                       MouseDoubleClick="TrackList_MouseDoubleClick" PreviewKeyDown="TrackList_PreviewKeyDown"
+                      PreviewMouseRightButtonDown="TrackList_PreviewMouseRightButtonDown"
                       ContextMenuOpening="TrackList_ContextMenuOpening" />
 
             <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,-30,0,0"
