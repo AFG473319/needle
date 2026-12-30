@@ -50,6 +50,13 @@ namespace Needle.Models
         Year = 1
     }
 
+    /// <summary>Where the Download page searches for music through yt-dlp.</summary>
+    public enum DownloadSource
+    {
+        YouTube = 0,
+        SoundCloud = 1
+    }
+
     /// <summary>How per-track loudness measurements turn into a playback gain.</summary>
     public enum LoudnessMode
     {

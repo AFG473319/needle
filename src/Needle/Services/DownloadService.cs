@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using Needle.Models;
 using Needle.ViewModels;
 using ImageSource = System.Windows.Media.ImageSource;
 
@@ -75,7 +76,8 @@ namespace Needle.Services
         /// <summary>Bandwidth cap for downloads, so a song never saturates the connection.</summary>
         internal const string RateLimit = "20M";
 
-        private const string SearchPrefix = "ytsearch";
+        private const string YouTubeSearchPrefix = "ytsearch";
+        private const string SoundCloudSearchPrefix = "scsearch";
         private const string DestinationMarker = "Destination:";
 
         /// <summary>Clips and shorts shorter than this are dropped from search results; a song is never this brief.</summary>
@@ -128,12 +130,15 @@ namespace Needle.Services
             return null;
         }
 
-        /// <summary>Turns free text into a yt-dlp search argument. Control characters are
-        /// stripped; the query is still passed as one process argument either way.</summary>
-        public static string BuildSearchArgument(string? query)
+        /// <summary>Turns free text into a yt-dlp search argument for the chosen source.
+        /// Control characters are stripped; the query is still passed as one process argument either way.</summary>
+        public static string BuildSearchArgument(string? query, DownloadSource source = DownloadSource.YouTube)
         {
             var cleaned = CleanQuery(query);
-            return cleaned.Length == 0 ? string.Empty : $"{SearchPrefix}{SearchResultLimit}:{cleaned}";
+            if (cleaned.Length == 0)
+                return string.Empty;
+            var prefix = source == DownloadSource.SoundCloud ? SoundCloudSearchPrefix : YouTubeSearchPrefix;
+            return $"{prefix}{SearchResultLimit}:{cleaned}";
         }
 
         internal static string CleanQuery(string? query)
@@ -255,7 +260,11 @@ namespace Needle.Services
                     if (!IsHttpUrl(url, out var _) && IsHttpUrl(GetString(entry, "url"), out var directUrl))
                         url = directUrl;
                     if (!IsHttpUrl(url, out var _))
-                        url = id.Length > 0 ? "https://www.youtube.com/watch?v=" + id : string.Empty;
+                    {
+                        // Only fabricate a watch link for a real YouTube id; other sources
+                        // (such as SoundCloud) carry their own webpage_url.
+                        url = YouTubeVideoId.IsMatch(id) ? "https://www.youtube.com/watch?v=" + id : string.Empty;
+                    }
                     if (url.Length == 0 || rawTitle.Length == 0)
                         continue;
 
@@ -358,10 +367,11 @@ namespace Needle.Services
             string query,
             string? proxyAddress,
             CancellationToken cancellationToken,
-            string? cookieFilePath = null)
+            string? cookieFilePath = null,
+            DownloadSource source = DownloadSource.YouTube)
         {
             var ytDlp = RequirePath();
-            var searchArgument = BuildSearchArgument(query);
+            var searchArgument = BuildSearchArgument(query, source);
             if (searchArgument.Length == 0)
                 return new List<DownloadResultItem>();
 
@@ -370,7 +380,7 @@ namespace Needle.Services
             var token = timeout.Token;
 
             var arguments = BuildSearchArguments(
-                query, proxyAddress, cookieFilePath != null && File.Exists(cookieFilePath) ? cookieFilePath : null);
+                query, proxyAddress, cookieFilePath != null && File.Exists(cookieFilePath) ? cookieFilePath : null, source);
 
             try
             {
@@ -456,7 +466,8 @@ namespace Needle.Services
         }
 
         /// <summary>The full yt-dlp argument list for one search. Pure: testable without launching anything.</summary>
-        public static List<string> BuildSearchArguments(string query, string? proxyAddress, string? cookieFilePath = null)
+        public static List<string> BuildSearchArguments(string query, string? proxyAddress, string? cookieFilePath = null,
+            DownloadSource source = DownloadSource.YouTube)
         {
             var arguments = new List<string>
             {
@@ -467,7 +478,7 @@ namespace Needle.Services
             };
             AddProxy(arguments, proxyAddress);
             AddCookies(arguments, cookieFilePath);
-            var searchArgument = BuildSearchArgument(query);
+            var searchArgument = BuildSearchArgument(query, source);
             if (searchArgument.Length > 0)
                 arguments.Add(searchArgument);
             return arguments;

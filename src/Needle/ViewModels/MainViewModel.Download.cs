@@ -20,6 +20,7 @@ namespace Needle.ViewModels
         private CancellationTokenSource? _downloadStop;
         private CancellationTokenSource? _downloadThumbsStop;
         private string _downloadQuery = string.Empty;
+        private DownloadSource _downloadSource = DownloadSource.YouTube;
         private DownloadResultItem? _selectedDownloadResult;
         private bool _isDownloadBusy;
         private bool _isSearchingDownloads;
@@ -42,6 +43,27 @@ namespace Needle.ViewModels
                 }
             }
         }
+
+        public DownloadSource DownloadSource
+        {
+            get => _downloadSource;
+            set
+            {
+                if (SetProperty(ref _downloadSource, value))
+                {
+                    OnPropertyChanged(nameof(DownloadSearchHint));
+                    OnPropertyChanged(nameof(CookieSectionTitle));
+                }
+            }
+        }
+
+        public string DownloadSearchHint => _downloadSource == DownloadSource.SoundCloud
+            ? "Search SoundCloud for public tracks, or paste a SoundCloud link to download it directly."
+            : "Paste a link and press Download link to save it directly, or type a song and artist to search.";
+
+        public string CookieSectionTitle => _downloadSource == DownloadSource.SoundCloud
+            ? "COOKIES FOR YOUTUBE & SOUNDCLOUD"
+            : "COOKIES FOR YOUTUBE";
 
         public string SearchButtonText => _isSearchingDownloads
             ? "Searching…"
@@ -309,7 +331,7 @@ namespace Needle.ViewModels
             DownloadStatusText = string.Empty;
             try
             {
-                var results = await service.SearchAsync(query, _settings.ProxyAddress, stop.Token, ActiveCookieFilePath());
+                var results = await service.SearchAsync(query, _settings.ProxyAddress, stop.Token, ActiveCookieFilePath(), DownloadSource);
                 foreach (var result in results)
                     DownloadResults.Add(result);
                 SelectedDownloadResult = DownloadResults.FirstOrDefault();
@@ -621,8 +643,8 @@ namespace Needle.ViewModels
             {
                 message = message.Length <= 300 ? message : message.Substring(0, 300);
                 return message + (cookiesEnabled
-                    ? " Your saved cookies may have expired — click Set up cookies under Cookies for YouTube to add a fresh export."
-                    : " You can work around this with your own YouTube cookies — click Set up cookies under Cookies for YouTube.");
+                    ? " Your saved cookies may have expired — click Set up cookies in the Cookie section to add a fresh export."
+                    : " You can work around this with your own cookies — click Set up cookies in the Cookie section.");
             }
             return string.IsNullOrWhiteSpace(message)
                 ? "That didn't work. Try again in a moment."

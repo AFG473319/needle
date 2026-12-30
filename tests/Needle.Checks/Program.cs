@@ -535,6 +535,11 @@ namespace Needle.Checks
             Check(DownloadService.BuildSearchArgument("  Daft   Punk\nOne  More\tTime ") == "ytsearch10:Daft Punk One More Time",
                 "search query is cleaned into one ytsearch argument");
             Check(DownloadService.BuildSearchArgument("   ") == string.Empty, "blank search query stays blank");
+            Check(DownloadService.BuildSearchArgument("Daft Punk One More Time", DownloadSource.SoundCloud) == "scsearch10:Daft Punk One More Time",
+                "SoundCloud search uses yt-dlp scsearch prefix");
+            var scArgs = DownloadService.BuildSearchArguments("Daft Punk", null, null, DownloadSource.SoundCloud);
+            Check(scArgs.Contains("scsearch10:Daft Punk") && !scArgs.Contains("ytsearch10:Daft Punk"),
+                "SoundCloud search arguments use scsearch instead of ytsearch");
             Check(DownloadService.BuildSearchArgument("ab") == "ytsearch10:ab", "short search query still searches");
 
             Check(DownloadService.IsHttpUrl("https://www.youtube.com/watch?v=abc", out _), "https watch link recognized");
@@ -594,6 +599,19 @@ namespace Needle.Checks
                 "official result shows the clean song name and artist");
             Check(cleaned[1].Title == "Another Love" && cleaned[1].Artist == "7clouds",
                 "third-party channel result keeps its channel as artist");
+
+            const string soundCloudJson = """
+                {"entries":[
+                  {"id":"123456789","title":"Forss - Flickermood","webpage_url":"https://soundcloud.com/forss/flickermood","uploader":"Forss","duration":231,
+                   "thumbnails":[{"url":"https://i1.sndcdn.com/artworks-abc-large.jpg","width":500},{"url":"https://i1.sndcdn.com/artworks-abc-t500x500.jpg","width":500}]}
+                ]}
+                """;
+            var scResults = DownloadService.ParseSearchResults(soundCloudJson);
+            Check(scResults.Count == 1 && scResults[0].Artist == "Forss" && scResults[0].Title == "Flickermood"
+                  && scResults[0].Url == "https://soundcloud.com/forss/flickermood" && scResults[0].DurationText == "3:51",
+                "SoundCloud flat-playlist JSON parses into a clean artist, title, link and duration");
+            Check(scResults.Count == 1 && scResults[0].ThumbnailUrl == "https://i1.sndcdn.com/artworks-abc-large.jpg",
+                "SoundCloud result keeps its own artwork URL instead of a fabricated YouTube thumbnail");
 
             Check(new DownloadResultItem { DurationSeconds = 3661 }.DurationText == "1:01:01",
                 "hour-long durations format with hours");

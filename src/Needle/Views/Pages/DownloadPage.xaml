@@ -22,6 +22,31 @@
             </Style.Triggers>
         </Style>
 
+        <!-- Source tab: quiet until chosen -->
+        <Style x:Key="SourceTab" TargetType="{x:Type RadioButton}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="Padding" Value="14,6" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type RadioButton}">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter Property="Background" Value="{StaticResource BgActive}" />
+                    <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
         <!-- Result row: quiet hover, accent-tinted selection -->
         <Style x:Key="DownloadResultItem" TargetType="{x:Type ListBoxItem}">
             <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
@@ -176,6 +201,20 @@
             <Border Style="{StaticResource Card}" Padding="20" Margin="0,22,0,0">
                 <StackPanel>
 
+                    <!-- Source selector -->
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                        <Border Background="{StaticResource BgBase}" BorderBrush="{StaticResource BorderHairline}"
+                                BorderThickness="1" CornerRadius="8" Padding="3">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton GroupName="DownloadSource" Content="YouTube" Style="{StaticResource SourceTab}"
+                                             IsChecked="{Binding DownloadSource, Converter={StaticResource EnumEquals}, ConverterParameter=YouTube, Mode=TwoWay}" />
+                                <RadioButton GroupName="DownloadSource" Content="SoundCloud" Style="{StaticResource SourceTab}"
+                                             IsChecked="{Binding DownloadSource, Converter={StaticResource EnumEquals}, ConverterParameter=SoundCloud, Mode=TwoWay}"
+                                             Margin="2,0,0,0" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
                     <!-- Search row -->
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -229,7 +268,7 @@
                             </Button.Style>
                         </Button>
                     </Grid>
-                    <TextBlock Text="Paste a link and press Download link to save it directly, or type a song and artist to search."
+                    <TextBlock Text="{Binding DownloadSearchHint}"
                                Style="{StaticResource Caption}" FontSize="12" Margin="2,9,0,0" />
 
                     <!-- Results -->
@@ -307,7 +346,7 @@
                                     HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <StackPanel Grid.Column="1" Margin="13,0,14,0" VerticalAlignment="Center">
-                            <TextBlock Text="COOKIES FOR YOUTUBE" Style="{StaticResource Eyebrow}" />
+                            <TextBlock Text="{Binding CookieSectionTitle}" Style="{StaticResource Eyebrow}" />
                             <TextBlock Text="{Binding CookieStatusText}" FontSize="12" Foreground="{StaticResource TextSecondary}"
                                        TextWrapping="Wrap" LineHeight="17" Margin="0,3,0,0" />
                         </StackPanel>
