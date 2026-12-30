@@ -10,7 +10,7 @@
         <Grid Margin="24,14,48,30">
             <Button Style="{StaticResource SecondaryButton}" Tag="{StaticResource I.ChevronDown}" Content="Back" Padding="10,6" MinHeight="32"
                     ToolTip="Back (Esc)" AutomationProperties.Name="Close Now Playing" Command="{Binding ToggleNowPlayingCommand}"
-                    HorizontalAlignment="Left" VerticalAlignment="Top" />
+                    HorizontalAlignment="Left" VerticalAlignment="Top" Panel.ZIndex="2" />
             <Button x:Name="MoreButton" Style="{StaticResource IconButton}" c:IconState.Filled="True" Tag="{StaticResource I.More}"
                     ToolTip="Song options" AutomationProperties.Name="Song options" Click="MoreButton_Click"
                     HorizontalAlignment="Right" VerticalAlignment="Top" Panel.ZIndex="2" />

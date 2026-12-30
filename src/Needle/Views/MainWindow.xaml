@@ -54,8 +54,8 @@
             <!-- Right-hand detail panel: current track, lyrics, up next -->
             <Grid x:Name="DetailPanelHost" Grid.Column="2" />
 
-            <!-- Now Playing covers the sidebar, the page and the panel underneath -->
-            <Grid x:Name="NowPlayingHost" Grid.Column="0" Grid.ColumnSpan="3" />
+            <!-- Now Playing fills the page area while the sidebar stays available -->
+            <Grid x:Name="NowPlayingHost" Grid.Column="1" />
         </Grid>
 
         <!-- Transport, queue, volume -->
