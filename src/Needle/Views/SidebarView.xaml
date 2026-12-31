@@ -4,6 +4,27 @@
              xmlns:c="clr-namespace:Needle.Controls"
              xmlns:m="clr-namespace:Needle.Models">
 
+    <UserControl.Resources>
+        <!-- No inner ScrollViewer: the playlist list lays out in full so the sidebar
+             ScrollViewer is the only scrollable surface and the wheel moves it at one speed. -->
+        <Style x:Key="SidebarPlaylistList" TargetType="{x:Type ListBox}" BasedOn="{StaticResource {x:Type ListBox}}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type ListBox}">
+                        <ItemsPresenter />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="ItemsPanel">
+                <Setter.Value>
+                    <ItemsPanelTemplate>
+                        <StackPanel />
+                    </ItemsPanelTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
     <Border Width="236" Background="{StaticResource BgSidebar}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="0,0,1,0">
         <DockPanel>
             <!-- Wordmark -->
@@ -48,9 +69,8 @@
                     </Grid>
                     <ListBox x:Name="PlaylistSidebar" ItemsSource="{Binding Playlists}" SelectedItem="{Binding SelectedPlaylist, Mode=TwoWay}"
                              Background="Transparent" BorderThickness="0" Padding="0"
-                             ScrollViewer.VerticalScrollBarVisibility="Disabled" ItemContainerStyle="{StaticResource PlaylistItem}"
+                             Style="{StaticResource SidebarPlaylistList}" ItemContainerStyle="{StaticResource PlaylistItem}"
                              PreviewMouseLeftButtonDown="PlaylistSidebar_PreviewMouseLeftButtonDown"
-                             PreviewMouseWheel="PlaylistSidebar_PreviewMouseWheel"
                              KeyDown="PlaylistSidebar_KeyDown"
                               SelectionChanged="PlaylistSidebar_SelectionChanged"
                               ContextMenuOpening="PlaylistSidebar_ContextMenuOpening" />
