@@ -105,7 +105,7 @@ namespace Needle.ViewModels
                     LoudnessMeasurement? result = null;
                     try
                     {
-                        result = await Task.Run(() => LoudnessService.Measure(track.FilePath, token), token);
+                        result = await Task.Run(() => BackgroundPriority.Run(() => LoudnessService.Measure(track.FilePath, token)), token);
                     }
                     catch (OperationCanceledException)
                     {

@@ -253,6 +253,7 @@ namespace Needle.ViewModels
 
             _ = Task.Run(() =>
             {
+                using var background = BackgroundPriority.Lower();
                 var results = new List<(ArtistGroup Artist, ImageSource? Image)>();
                 foreach (var (artist, covers) in work)
                 {
@@ -419,6 +420,7 @@ namespace Needle.ViewModels
 
             _ = Task.Run(async () =>
             {
+                using var background = BackgroundPriority.Lower();
                 // Let any pending first-frame work settle before decoding covers.
                 await Task.Delay(100).ConfigureAwait(false);
                 if (generation != Volatile.Read(ref _artworkWarmupGeneration))

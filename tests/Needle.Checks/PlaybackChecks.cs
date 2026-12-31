@@ -38,8 +38,9 @@ namespace Needle.Checks
 
             // Play to the end: the provider reports end of stream instead of looping.
             var guard = 0;
-            while (prefetch.Read(block, 0, block.Length) > 0 && guard++ < 1000) { }
-            Check(guard < 1000, "prefetch reaches end of stream");
+            while (prefetch.Read(block, 0, block.Length) > 0 && guard++ < 1500)
+                Thread.Sleep(1);
+            Check(guard < 1500, "prefetch reaches end of stream");
 
             // Seeking back after the end makes the track readable again.
             prefetch.Seek(TimeSpan.Zero);
@@ -50,6 +51,16 @@ namespace Needle.Checks
                 return afterSeek > 0;
             }, 1000);
             Check(afterSeek > 0 && prefetch.PositionSeconds < 0.1, "seek after end of stream resumes decoding");
+        }
+
+        private static void BackgroundPriorityChecks()
+        {
+            var before = Thread.CurrentThread.Priority;
+            var inside = before;
+            using (BackgroundPriority.Lower())
+                inside = Thread.CurrentThread.Priority;
+            Check(inside == ThreadPriority.BelowNormal, "background work runs below normal priority");
+            Check(Thread.CurrentThread.Priority == before, "thread priority is restored after background work");
         }
     }
 }

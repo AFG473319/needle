@@ -617,6 +617,7 @@ namespace Needle.ViewModels
         {
             _ = Task.Run(() =>
             {
+                using var background = BackgroundPriority.Lower();
                 foreach (var (item, path) in items)
                 {
                     var image = _artwork.LoadImage(path, 224);

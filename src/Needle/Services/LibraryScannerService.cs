@@ -50,6 +50,7 @@ namespace Needle.Services
             {
                 return await Task.Run(() =>
                 {
+                    using var background = BackgroundPriority.Lower();
                     // Tag IDs are new: re-read each folder once so existing files gain them without being touched.
                     var backfillKey = "tag_ids_backfill_v1:" + rootFolder.TrimEnd('\\', '/').ToLowerInvariant();
                     var refreshIds = _db.GetSettingValue(backfillKey) != "1";

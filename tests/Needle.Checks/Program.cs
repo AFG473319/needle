@@ -37,6 +37,7 @@ namespace Needle.Checks
                 FileEditorChecks(tempRoot);
                 RegressionChecks(tempRoot);
                 AudioPrefetchChecks(tempRoot);
+                BackgroundPriorityChecks();
                 SleepTimerChecks();
             }
             catch (Exception ex)

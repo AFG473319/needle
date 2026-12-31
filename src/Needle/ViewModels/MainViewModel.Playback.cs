@@ -813,8 +813,8 @@ namespace Needle.ViewModels
             List<LyricLine> parsed;
             try
             {
-                var artworkTask = Task.Run(() => _artwork.LoadImage(track.ArtworkPath, 600));
-                var lyricsTask = Task.Run(() => _lyricsService.LoadLyricsForTrack(track, LyricsCacheDirectory));
+                var artworkTask = Task.Run(() => BackgroundPriority.Run(() => _artwork.LoadImage(track.ArtworkPath, 600)));
+                var lyricsTask = Task.Run(() => BackgroundPriority.Run(() => _lyricsService.LoadLyricsForTrack(track, LyricsCacheDirectory)));
                 artwork = await artworkTask;
                 parsed = await lyricsTask;
             }
