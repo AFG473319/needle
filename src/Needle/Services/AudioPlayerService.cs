@@ -17,6 +17,7 @@ namespace Needle.Services
         private readonly object _lock = new object();
         private volatile WaveOut? _outputDevice;
         private WaveStream? _reader;
+        private PrefetchingSampleProvider? _prefetch;
         private VolumeSampleProvider? _volumeProvider;
         private double _volume = 0.75;
         private double _normalizationGain = 1.0;
@@ -119,8 +120,8 @@ namespace Needle.Services
             {
                 lock (_lock)
                 {
-                    if (_reader == null) return 0;
-                    try { return Math.Max(0, _reader.CurrentTime.TotalSeconds); }
+                    if (_prefetch == null) return 0;
+                    try { return Math.Max(0, _prefetch.PositionSeconds); }
                     catch { return 0; }
                 }
             }
@@ -165,19 +166,39 @@ namespace Needle.Services
                 DisposeCurrentLocked();
 
                 WaveStream? reader = null;
+                PrefetchingSampleProvider? prefetch = null;
                 WaveOut? output = null;
                 try
                 {
                     reader = CreateReader(filePath);
-                    var volumeProvider = new VolumeSampleProvider(reader.ToSampleProvider())
+
+                    var startSeconds = 0.0;
+                    if (double.IsFinite(initialPositionSeconds) && initialPositionSeconds > 0)
+                    {
+                        // A corrupt or VBR file can report a bogus length; play from the start
+                        // instead of throwing away an otherwise playable track.
+                        try
+                        {
+                            if (reader.TotalTime.TotalSeconds > 1)
+                                startSeconds = Math.Clamp(initialPositionSeconds, 0, reader.TotalTime.TotalSeconds - 0.5);
+                        }
+                        catch { }
+                    }
+
+                    // Decode ahead on a high-priority thread so the device thread only copies
+                    // samples and never starves under heavy CPU or disk load.
+                    prefetch = new PrefetchingSampleProvider(reader, startSeconds);
+                    var volumeProvider = new VolumeSampleProvider(prefetch)
                     {
                         Volume = (float)_normalizationGain
                     };
-                    output = new WaveOut { BufferMilliseconds = 150 };
+                    // A deeper device buffer rides out scheduler stalls and GC pauses.
+                    output = new WaveOut { BufferMilliseconds = 200, NumberOfBuffers = 4 };
                     output.PlaybackStopped += OnPlaybackStopped;
                     output.Init(volumeProvider);
 
                     _reader = reader;
+                    _prefetch = prefetch;
                     _volumeProvider = volumeProvider;
                     _outputDevice = output;
                     _currentFilePath = filePath;
@@ -185,19 +206,6 @@ namespace Needle.Services
                     unchecked { _deviceGeneration++; }
 
                     ApplyVolumeLocked();
-
-                    if (double.IsFinite(initialPositionSeconds) && initialPositionSeconds > 0
-                        && reader.TotalTime.TotalSeconds > 1)
-                    {
-                        // A corrupt or VBR file can refuse the seek; play from the start instead
-                        // of throwing away an otherwise playable track.
-                        try
-                        {
-                            var clamped = Math.Clamp(initialPositionSeconds, 0, reader.TotalTime.TotalSeconds - 0.5);
-                            reader.CurrentTime = TimeSpan.FromSeconds(clamped);
-                        }
-                        catch { }
-                    }
 
                     if (autoPlay)
                     {
@@ -213,6 +221,10 @@ namespace Needle.Services
                     {
                         try { output.PlaybackStopped -= OnPlaybackStopped; } catch { }
                         try { output.Dispose(); } catch { }
+                    }
+                    if (prefetch != null && !ReferenceEquals(_prefetch, prefetch))
+                    {
+                        try { prefetch.Dispose(); } catch { }
                     }
                     if (reader != null && !ReferenceEquals(_reader, reader))
                     {
@@ -336,12 +348,12 @@ namespace Needle.Services
         {
             lock (_lock)
             {
-                if (_reader == null) return;
+                if (_reader == null || _prefetch == null) return;
                 try
                 {
                     var max = Math.Max(0, _reader.TotalTime.TotalSeconds - 0.1);
                     var target = Math.Clamp(seconds, 0, max);
-                    _reader.CurrentTime = TimeSpan.FromSeconds(target);
+                    _prefetch.Seek(TimeSpan.FromSeconds(target));
                 }
                 catch
                 {
@@ -358,20 +370,14 @@ namespace Needle.Services
                 unchecked { _deviceGeneration++; }
                 _isManualStop = true;
                 var device = _outputDevice;
-                // Reset the reported position at once; WaveOut's short buffer keeps the
+                // Reset the reported position at once; WaveOut's queued buffers keep the
                 // remaining audio fading out smoothly.
-                if (_reader != null)
-                {
-                    try { _reader.CurrentTime = TimeSpan.Zero; } catch { }
-                }
+                try { _prefetch?.Seek(TimeSpan.Zero); } catch { }
                 fadeStarted = TryStartFadeOutLocked(device, stop: true, out _);
                 if (!fadeStarted)
                 {
                     try { device?.Stop(); } catch { }
-                    if (_reader != null)
-                    {
-                        try { _reader.CurrentTime = TimeSpan.Zero; } catch { }
-                    }
+                    try { _prefetch?.Seek(TimeSpan.Zero); } catch { }
                     ApplyVolumeLocked();
                 }
             }
@@ -457,8 +463,7 @@ namespace Needle.Services
                     if (stop)
                     {
                         device.Stop();
-                        if (_reader != null)
-                            _reader.CurrentTime = TimeSpan.Zero;
+                        _prefetch?.Seek(TimeSpan.Zero);
                     }
                     else
                     {
@@ -550,6 +555,11 @@ namespace Needle.Services
             }
 
             _volumeProvider = null;
+            if (_prefetch != null)
+            {
+                try { _prefetch.Dispose(); } catch { }
+                _prefetch = null;
+            }
             if (_reader != null)
             {
                 try { _reader.Dispose(); } catch { }

@@ -36,6 +36,7 @@ namespace Needle.Checks
                 CookieChecks(tempRoot);
                 FileEditorChecks(tempRoot);
                 RegressionChecks(tempRoot);
+                AudioPrefetchChecks(tempRoot);
                 SleepTimerChecks();
             }
             catch (Exception ex)
