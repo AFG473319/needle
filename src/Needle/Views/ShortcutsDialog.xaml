@@ -11,15 +11,15 @@
         PreviewKeyDown="Window_PreviewKeyDown">
     <Window.Resources>
         <Style x:Key="KeyChip" TargetType="{x:Type Border}">
-            <Setter Property="Background" Value="{StaticResource BgElevated}" />
-            <Setter Property="BorderBrush" Value="{StaticResource BorderHairline}" />
+            <Setter Property="Background" Value="{DynamicResource BgElevated}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderHairline}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="5" />
             <Setter Property="Padding" Value="7,2" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="MinWidth" Value="28" />
             <Setter Property="TextElement.FontSize" Value="12" />
-            <Setter Property="TextElement.Foreground" Value="{StaticResource TextSecondary}" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource TextSecondary}" />
         </Style>
         <Style x:Key="Row" TargetType="{x:Type Grid}">
             <Setter Property="Margin" Value="0,5" />

@@ -5,7 +5,7 @@
              xmlns:m="clr-namespace:Needle.Models"
              Style="{StaticResource PageHost}" Visibility="{Binding IsDetailPanelOpen, Converter={StaticResource BoolToVis}}">
 
-    <Border Width="320" Background="{StaticResource BgSidebar}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1,0,0,0">
+    <Border Width="320" Background="{DynamicResource BgSidebar}" BorderBrush="{DynamicResource BorderHairline}" BorderThickness="1,0,0,0">
         <DockPanel>
             <!-- Header -->
             <Grid DockPanel.Dock="Top" Margin="16,14,10,6">
@@ -22,7 +22,7 @@
                     <!-- Current track -->
                     <Border Width="188" Height="188" HorizontalAlignment="Left" Style="{StaticResource CoverTile}" CornerRadius="10">
                         <Grid>
-                            <c:Icon Data="{StaticResource I.Note}" Width="52" Height="52" StrokeThickness="1.2" Foreground="{StaticResource TextTertiary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <c:Icon Data="{StaticResource I.Note}" Width="52" Height="52" StrokeThickness="1.2" Foreground="{DynamicResource TextTertiary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             <Image Source="{Binding CurrentArtwork}" />
                         </Grid>
                     </Border>
@@ -35,12 +35,12 @@
                             <Button.Style>
                                 <Style TargetType="{x:Type Button}" BasedOn="{StaticResource IconButton}">
                                     <Setter Property="Tag" Value="{StaticResource I.Heart}" />
-                                    <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
                                     <Setter Property="ToolTip" Value="Add to Favorites" />
                                     <Setter Property="AutomationProperties.Name" Value="Add to Favorites" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding CurrentTrack.IsFavorite}" Value="True">
-                                            <Setter Property="Foreground" Value="{StaticResource Accent}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource Accent}" />
                                             <Setter Property="c:IconState.Filled" Value="True" />
                                             <Setter Property="ToolTip" Value="Remove from Favorites" />
                                             <Setter Property="AutomationProperties.Name" Value="Remove from Favorites" />
@@ -49,7 +49,7 @@
                                 </Style>
                             </Button.Style>
                         </Button>
-                        <Button Content="{Binding CurrentAlbum}" FontSize="12.5" Style="{StaticResource LinkButton}" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" Margin="8,0,0,0" MaxWidth="230"
+                        <Button Content="{Binding CurrentAlbum}" FontSize="12.5" Style="{StaticResource LinkButton}" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center" Margin="8,0,0,0" MaxWidth="230"
                                 AutomationProperties.Name="Open album" Command="{Binding OpenAlbumNamedCommand}" CommandParameter="{Binding CurrentTrack}"
                                 Visibility="{Binding HasCurrentAlbum, Converter={StaticResource BoolToVis}}" />
                     </StackPanel>
@@ -57,7 +57,7 @@
                     <!-- Lyrics: a short preview window around the active line; the full text lives in the full-screen view -->
                     <Grid Margin="0,20,0,6">
                         <TextBlock Text="LYRICS" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" />
-                        <Button Content="Full-screen lyrics" Style="{StaticResource LinkButton}" FontSize="11.5" Foreground="{StaticResource TextTertiary}"
+                        <Button Content="Full-screen lyrics" Style="{StaticResource LinkButton}" FontSize="11.5" Foreground="{DynamicResource TextTertiary}"
                                 HorizontalAlignment="Right" VerticalAlignment="Center" AutomationProperties.Name="Open full-screen lyrics"
                                 Command="{Binding ToggleNowPlayingCommand}" Visibility="{Binding HasLyrics, Converter={StaticResource BoolToVis}}" />
                     </Grid>

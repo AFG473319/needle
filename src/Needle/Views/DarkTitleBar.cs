@@ -2,12 +2,14 @@ using System;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Media;
+using Needle.Services;
 
 namespace Needle.Views
 {
     /// <summary>
-    /// Paints a standard-chrome window's title bar in the app's colors via DWM, so dialogs
-    /// never show the light system caption. Borderless windows don't need this.
+    /// Paints a standard-chrome window's title bar in the app's current palette via DWM, so
+    /// dialogs never show a mismatched system caption. Borderless windows don't need this.
     /// </summary>
     public static class DarkTitleBar
     {
@@ -15,28 +17,40 @@ namespace Needle.Views
         private const int DwmwaCaptionColor = 35;
         private const int DwmwaTextColor = 36;
 
-        // Palette BgSurface #1F1C18 and TextPrimary #F3EEE5 as COLORREF (0x00BBGGRR).
-        private const int CaptionColor = 0x00181C1F;
-        private const int TextColor = 0x00E5EEF3;
-
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
         public static void Apply(Window window)
         {
+            EventHandler? onThemeChanged = null;
             window.SourceInitialized += (_, _) =>
             {
-                var hwnd = new WindowInteropHelper(window).Handle;
-                if (hwnd == IntPtr.Zero)
-                    return;
-                var dark = 1;
-                if (DwmSetWindowAttribute(hwnd, DwmwaUseImmersiveDarkMode, ref dark, sizeof(int)) != 0)
-                    DwmSetWindowAttribute(hwnd, 19, ref dark, sizeof(int));
-                var caption = CaptionColor;
-                DwmSetWindowAttribute(hwnd, DwmwaCaptionColor, ref caption, sizeof(int));
-                var text = TextColor;
-                DwmSetWindowAttribute(hwnd, DwmwaTextColor, ref text, sizeof(int));
+                ApplyToHandle(new WindowInteropHelper(window).Handle);
+                onThemeChanged = (_, _) => ApplyToHandle(new WindowInteropHelper(window).Handle);
+                ThemeService.ThemeChanged += onThemeChanged;
+            };
+            window.Closed += (_, _) =>
+            {
+                if (onThemeChanged != null)
+                    ThemeService.ThemeChanged -= onThemeChanged;
             };
         }
+
+        public static void ApplyToHandle(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero)
+                return;
+            var palette = ThemeService.CurrentPalette;
+            var dark = ThemeService.IsLightMode ? 0 : 1;
+            if (DwmSetWindowAttribute(hwnd, DwmwaUseImmersiveDarkMode, ref dark, sizeof(int)) != 0)
+                DwmSetWindowAttribute(hwnd, 19, ref dark, sizeof(int));
+            var caption = ToColorRef(palette.BgSurface);
+            DwmSetWindowAttribute(hwnd, DwmwaCaptionColor, ref caption, sizeof(int));
+            var text = ToColorRef(palette.TextPrimary);
+            DwmSetWindowAttribute(hwnd, DwmwaTextColor, ref text, sizeof(int));
+        }
+
+        // COLORREF is 0x00BBGGRR.
+        private static int ToColorRef(Color color) => color.R | (color.G << 8) | (color.B << 16);
     }
 }

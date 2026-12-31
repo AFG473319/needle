@@ -6,7 +6,7 @@
         SizeToContent="Height"
         MaxHeight="640"
         Style="{StaticResource AppWindow}"
-        Background="{StaticResource BgSurface}"
+        Background="{DynamicResource BgSurface}"
         WindowStyle="None"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
@@ -18,7 +18,7 @@
         </Grid.RowDefinitions>
 
         <!-- Custom title bar: a borderless modeless window keeps one look, active or not -->
-        <Border Background="{StaticResource BgBase}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="0,0,0,1"
+        <Border Background="{DynamicResource BgBase}" BorderBrush="{DynamicResource BorderHairline}" BorderThickness="0,0,0,1"
                 MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
             <Grid>
                 <TextBlock Text="Needle" Style="{StaticResource Caption}" FontSize="12" VerticalAlignment="Center" Margin="14,0,0,0" />
@@ -46,23 +46,23 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="CountText" FontSize="13" Foreground="{StaticResource TextPrimary}" />
-                    <TextBlock x:Name="PhaseText" Grid.Column="1" FontSize="11.5" Foreground="{StaticResource TextTertiary}"
+                    <TextBlock x:Name="CountText" FontSize="13" Foreground="{DynamicResource TextPrimary}" />
+                    <TextBlock x:Name="PhaseText" Grid.Column="1" FontSize="11.5" Foreground="{DynamicResource TextTertiary}"
                                TextTrimming="CharacterEllipsis" Margin="12,0,0,0" />
                 </Grid>
-                <Border x:Name="Track" Height="6" CornerRadius="3" Background="{StaticResource BgActive}" Margin="0,10,0,0"
+                <Border x:Name="Track" Height="6" CornerRadius="3" Background="{DynamicResource BgActive}" Margin="0,10,0,0"
                         ClipToBounds="True" SizeChanged="SizeBar">
-                    <Border x:Name="Bar" HorizontalAlignment="Left" CornerRadius="3" Background="{StaticResource Accent}" Width="0" />
+                    <Border x:Name="Bar" HorizontalAlignment="Left" CornerRadius="3" Background="{DynamicResource Accent}" Width="0" />
                 </Border>
-                <TextBlock x:Name="SongText" Style="{StaticResource Caption}" FontSize="12.5" Foreground="{StaticResource TextSecondary}"
+                <TextBlock x:Name="SongText" Style="{StaticResource Caption}" FontSize="12.5" Foreground="{DynamicResource TextSecondary}"
                            TextTrimming="CharacterEllipsis" Margin="0,10,0,0" />
-                <TextBlock x:Name="DetailText" Style="{StaticResource Caption}" FontSize="12" Foreground="{StaticResource TextTertiary}"
+                <TextBlock x:Name="DetailText" Style="{StaticResource Caption}" FontSize="12" Foreground="{DynamicResource TextTertiary}"
                            TextWrapping="Wrap" Margin="0,5,0,0" />
             </StackPanel>
 
             <Grid Grid.Row="2" Margin="0,18,0,0">
                 <TextBlock Text="Playback and browsing keep working meanwhile." Style="{StaticResource Caption}" FontSize="11.5"
-                           Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                           Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center" Margin="0,0,12,0" />
                 <Button x:Name="StopButton" Content="Stop" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Right"
                         MinWidth="96" Click="StopButton_Click" />
             </Grid>

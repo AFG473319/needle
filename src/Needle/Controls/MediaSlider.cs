@@ -41,9 +41,9 @@ namespace Needle.Controls
         // How far the thumb centre stops from each edge, so the circle never overhangs.
         private const double TravelMargin = ThumbRadius + 1;
 
-        private readonly Brush _trackBrush;
-        private readonly Brush _fillBrush;
-        private readonly Brush _thumbBrush;
+        private Brush _trackBrush = Brushes.Transparent;
+        private Brush _fillBrush = Brushes.Transparent;
+        private Brush _thumbBrush = Brushes.Transparent;
         private bool _dragging;
 
         public MediaSlider()
@@ -53,9 +53,28 @@ namespace Needle.Controls
             SnapsToDevicePixels = true;
             Cursor = Cursors.Hand;
             Background = Brushes.Transparent;
-            _trackBrush = TryFindResource("TrackBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0x3A, 0x34, 0x2D));
-            _fillBrush = TryFindResource("Accent") as Brush ?? new SolidColorBrush(Color.FromRgb(0xE6, 0xA2, 0x3C));
-            _thumbBrush = TryFindResource("TextPrimary") as Brush ?? new SolidColorBrush(Color.FromRgb(0xF3, 0xEE, 0xE5));
+            RefreshPaletteBrushes();
+            Unloaded += (_, _) => Needle.Services.ThemeService.ThemeChanged -= OnThemeChanged;
+            Loaded += (_, _) =>
+            {
+                RefreshPaletteBrushes();
+                Needle.Services.ThemeService.ThemeChanged -= OnThemeChanged;
+                Needle.Services.ThemeService.ThemeChanged += OnThemeChanged;
+            };
+        }
+
+        private void OnThemeChanged(object? sender, EventArgs e)
+        {
+            RefreshPaletteBrushes();
+            InvalidateVisual();
+        }
+
+        private void RefreshPaletteBrushes()
+        {
+            var palette = Needle.Services.ThemeService.CurrentPalette;
+            _trackBrush = TryFindResource("TrackBrush") as Brush ?? new SolidColorBrush(palette.Track);
+            _fillBrush = TryFindResource("Accent") as Brush ?? new SolidColorBrush(palette.Accent);
+            _thumbBrush = TryFindResource("TextPrimary") as Brush ?? new SolidColorBrush(palette.TextPrimary);
         }
 
         protected override void OnValueChanged(double oldValue, double newValue) => InvalidateVisual();

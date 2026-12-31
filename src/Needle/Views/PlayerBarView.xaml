@@ -11,8 +11,8 @@
             <Setter Property="AutomationProperties.Name" Value="Shuffle" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsShuffle}" Value="True">
-                    <Setter Property="Foreground" Value="{StaticResource Accent}" />
-                    <Setter Property="Background" Value="{StaticResource AccentSoft}" />
+                    <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+                    <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -23,12 +23,12 @@
             <Setter Property="AutomationProperties.Name" Value="Repeat" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding RepeatMode}" Value="All">
-                    <Setter Property="Foreground" Value="{StaticResource Accent}" />
-                    <Setter Property="Background" Value="{StaticResource AccentSoft}" />
+                    <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+                    <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding RepeatMode}" Value="One">
-                    <Setter Property="Foreground" Value="{StaticResource Accent}" />
-                    <Setter Property="Background" Value="{StaticResource AccentSoft}" />
+                    <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+                    <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
                     <Setter Property="Tag" Value="{StaticResource I.RepeatOne}" />
                 </DataTrigger>
             </Style.Triggers>
@@ -43,8 +43,8 @@
             <Setter Property="Padding" Value="0" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsDetailPanelOpen}" Value="True">
-                    <Setter Property="Foreground" Value="{StaticResource Accent}" />
-                    <Setter Property="Background" Value="{StaticResource AccentSoft}" />
+                    <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+                    <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -78,7 +78,7 @@
 
     <Grid>
         <!-- ===================== Player bar ===================== -->
-        <Border x:Name="PlayerBar" Grid.Row="1" Background="{StaticResource BgSidebar}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="0,1,0,0" Padding="14,10,12,10">
+        <Border x:Name="PlayerBar" Grid.Row="1" Background="{DynamicResource BgSidebar}" BorderBrush="{DynamicResource BorderHairline}" BorderThickness="0,1,0,0" Padding="14,10,12,10">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -113,12 +113,12 @@
                         <Button.Style>
                             <Style TargetType="{x:Type Button}" BasedOn="{StaticResource IconButton}">
                                 <Setter Property="Tag" Value="{StaticResource I.Heart}" />
-                                <Setter Property="Foreground" Value="{StaticResource TextTertiary}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextTertiary}" />
                                 <Setter Property="ToolTip" Value="Add to Favorites" />
                                 <Setter Property="AutomationProperties.Name" Value="Add to Favorites" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding CurrentTrack.IsFavorite}" Value="True">
-                                        <Setter Property="Foreground" Value="{StaticResource Accent}" />
+                                        <Setter Property="Foreground" Value="{DynamicResource Accent}" />
                                         <Setter Property="c:IconState.Filled" Value="True" />
                                         <Setter Property="ToolTip" Value="Remove from Favorites" />
                                         <Setter Property="AutomationProperties.Name" Value="Remove from Favorites" />
@@ -144,11 +144,11 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="{Binding PositionText}" FontSize="11" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" MinWidth="34" Margin="0,0,8,0" />
+                        <TextBlock Text="{Binding PositionText}" FontSize="11" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center" MinWidth="34" Margin="0,0,8,0" />
                         <c:MediaSlider x:Name="SeekSlider" Grid.Column="1" Height="24" SmallChange="5" LargeChange="10" AutomationProperties.Name="Seek" Maximum="{Binding DurationSeconds}" Value="{Binding PositionSeconds, Mode=TwoWay}"
                                 IsEnabled="{Binding HasCurrentTrack}" VerticalAlignment="Center"
                                 DragStarted="SeekSlider_DragStarted" DragCompleted="SeekSlider_DragCompleted" />
-                        <TextBlock Grid.Column="2" Text="{Binding DurationText}" FontSize="11" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" MinWidth="34" Margin="8,0,0,0" TextAlignment="Right" />
+                        <TextBlock Grid.Column="2" Text="{Binding DurationText}" FontSize="11" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center" MinWidth="34" Margin="8,0,0,0" TextAlignment="Right" />
                     </Grid>
                 </StackPanel>
 
@@ -162,8 +162,8 @@
                             <Style TargetType="{x:Type Button}" BasedOn="{StaticResource IconButton}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsQueueOpen}" Value="True">
-                                        <Setter Property="Foreground" Value="{StaticResource Accent}" />
-                                        <Setter Property="Background" Value="{StaticResource AccentSoft}" />
+                                        <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+                                        <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -177,8 +177,8 @@
                                 <Setter Property="ToolTip" Value="Sleep timer" />
                                 <Style.Triggers>
                                 <DataTrigger Binding="{Binding SleepTimerOption, Converter={StaticResource EnumEquals}, ConverterParameter=Off}" Value="False">
-                                    <Setter Property="Foreground" Value="{StaticResource Accent}" />
-                                    <Setter Property="Background" Value="{StaticResource AccentSoft}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+                                    <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
                                     <Setter Property="ToolTip" Value="{Binding SleepTimerStatus}" />
                                 </DataTrigger>
                                 </Style.Triggers>
@@ -252,7 +252,7 @@
         <!-- Up next -->
         <Popup x:Name="QueuePopup" Placement="Custom" PlacementTarget="{Binding ElementName=PlayerBar}" IsOpen="{Binding IsQueueOpen, Mode=TwoWay}"
                StaysOpen="False" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
-            <Border Width="364" Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" CornerRadius="12"
+            <Border Width="364" Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderHairline}" BorderThickness="1" CornerRadius="12"
                     Padding="14,12,10,10" Style="{StaticResource DialogHost}">
                 <Border.Effect>
                     <DropShadowEffect BlurRadius="28" ShadowDepth="8" Opacity="0.55" RenderingBias="Performance" />
@@ -274,7 +274,7 @@
                               Visibility="{Binding HasQueueItems, Converter={StaticResource BoolToVis}}" />
                     <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,20,0,20"
                                 Visibility="{Binding HasQueueItems, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
-                        <c:Icon Data="{StaticResource I.Queue}" Width="32" Height="32" StrokeThickness="1.4" Foreground="{StaticResource TextTertiary}" HorizontalAlignment="Center" />
+                        <c:Icon Data="{StaticResource I.Queue}" Width="32" Height="32" StrokeThickness="1.4" Foreground="{DynamicResource TextTertiary}" HorizontalAlignment="Center" />
                         <TextBlock Text="Up next is empty" FontFamily="{StaticResource DisplayFont}" FontSize="18" TextAlignment="Center" Margin="0,12,0,0" />
                         <TextBlock Text="Right-click any track and choose Play next or Add to queue." Style="{StaticResource EmptyHint}" Margin="0,6,0,0" />
                     </StackPanel>

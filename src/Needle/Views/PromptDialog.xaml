@@ -21,13 +21,13 @@
         </Grid.RowDefinitions>
 
         <TextBlock x:Name="PromptHeading" FontFamily="{StaticResource DisplayFont}" FontWeight="SemiBold"
-                   FontSize="21" Foreground="{StaticResource TextPrimary}" />
+                   FontSize="21" Foreground="{DynamicResource TextPrimary}" />
 
         <TextBlock x:Name="PromptLabel" Grid.Row="1" Style="{StaticResource FieldLabel}"
                    Margin="0,16,0,6" />
 
-        <Border x:Name="InputBorder" Grid.Row="2" Background="{StaticResource BgBase}"
-                BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" CornerRadius="8"
+        <Border x:Name="InputBorder" Grid.Row="2" Background="{DynamicResource BgBase}"
+                BorderBrush="{DynamicResource BorderHairline}" BorderThickness="1" CornerRadius="8"
                 Padding="11,0,10,0" Height="38">
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -36,19 +36,19 @@
                 </Grid.ColumnDefinitions>
                 <TextBox x:Name="InputBox" Style="{StaticResource SearchTextBox}" FontSize="13.5"
                          VerticalAlignment="Stretch" KeyDown="InputBox_KeyDown" />
-                <Border x:Name="ExtensionBadge" Grid.Column="1" Background="{StaticResource BgElevated}"
+                <Border x:Name="ExtensionBadge" Grid.Column="1" Background="{DynamicResource BgElevated}"
                         CornerRadius="5" Padding="7,2" Margin="8,0,0,0" VerticalAlignment="Center"
                         Visibility="Collapsed">
-                    <TextBlock x:Name="ExtensionText" FontSize="12" Foreground="{StaticResource TextSecondary}" />
+                    <TextBlock x:Name="ExtensionText" FontSize="12" Foreground="{DynamicResource TextSecondary}" />
                 </Border>
             </Grid>
         </Border>
 
         <StackPanel Grid.Row="3">
             <StackPanel x:Name="ValidationPanel" Orientation="Horizontal" Margin="1,7,0,0" Visibility="Collapsed">
-                <c:Icon Data="{StaticResource I.Warning}" Width="13" Height="13" Foreground="{StaticResource DangerBrush}"
+                <c:Icon Data="{StaticResource I.Warning}" Width="13" Height="13" Foreground="{DynamicResource DangerBrush}"
                         VerticalAlignment="Center" Margin="0,0,6,0" />
-                <TextBlock x:Name="ValidationText" FontSize="12" Foreground="{StaticResource DangerBrush}"
+                <TextBlock x:Name="ValidationText" FontSize="12" Foreground="{DynamicResource DangerBrush}"
                            TextWrapping="Wrap" VerticalAlignment="Center" />
             </StackPanel>
             <TextBlock x:Name="HintText" Style="{StaticResource Caption}" FontSize="11.5"

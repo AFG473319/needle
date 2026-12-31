@@ -6,8 +6,8 @@
 
     <!-- Cards -->
     <Style x:Key="Card" TargetType="{x:Type Border}">
-        <Setter Property="Background" Value="{StaticResource BgSurface}" />
-        <Setter Property="BorderBrush" Value="{StaticResource BorderHairline}" />
+        <Setter Property="Background" Value="{DynamicResource BgSurface}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderHairline}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="12" />
         <Setter Property="Padding" Value="20" />
@@ -57,10 +57,10 @@
 
     <!-- Album art tile: rounded clip, warm placeholder -->
     <Style x:Key="CoverTile" TargetType="{x:Type Border}">
-        <Setter Property="Background" Value="{StaticResource BgElevated}" />
+        <Setter Property="Background" Value="{DynamicResource BgElevated}" />
         <Setter Property="CornerRadius" Value="8" />
         <Setter Property="c:CornerClip.IsEnabled" Value="True" />
-        <Setter Property="TextElement.Foreground" Value="{StaticResource TextTertiary}" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource TextTertiary}" />
     </Style>
 
 </ResourceDictionary>

@@ -8,7 +8,7 @@
 
     <!-- Toggle switch -->
     <Style x:Key="ToggleSwitch" TargetType="{x:Type CheckBox}">
-        <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
         <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
         <Setter Property="FontSize" Value="13.5" />
         <Setter Property="Cursor" Value="Hand" />
@@ -24,10 +24,10 @@
                         </Grid.ColumnDefinitions>
                         <Grid Width="40" Height="22"
                               VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
-                            <Border Background="{StaticResource BgActive}" CornerRadius="11" />
-                            <Border x:Name="On" Background="{StaticResource Accent}" CornerRadius="11" Opacity="0" />
+                            <Border Background="{DynamicResource BgActive}" CornerRadius="11" />
+                            <Border x:Name="On" Background="{DynamicResource Accent}" CornerRadius="11" Opacity="0" />
                             <Ellipse Width="16" Height="16"
-                                     Fill="{StaticResource TextPrimary}"
+                                     Fill="{DynamicResource TextPrimary}"
                                      HorizontalAlignment="Left"
                                      Margin="3,0,0,0">
                                 <Ellipse.RenderTransform>
@@ -77,7 +77,7 @@
 
     <!-- Square checkbox (default look) -->
     <Style TargetType="{x:Type CheckBox}">
-        <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
         <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="Cursor" Value="Hand" />
@@ -96,15 +96,15 @@
                               VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
                             <Border x:Name="Outline"
                                     Background="Transparent"
-                                    BorderBrush="{StaticResource TextTertiary}"
+                                    BorderBrush="{DynamicResource TextTertiary}"
                                     BorderThickness="1.5"
                                     CornerRadius="5" />
-                            <Border x:Name="FillOn" Background="{StaticResource Accent}" CornerRadius="5" Opacity="0" />
+                            <Border x:Name="FillOn" Background="{DynamicResource Accent}" CornerRadius="5" Opacity="0" />
                             <c:Icon x:Name="Mark"
                                     Data="{StaticResource I.Check}"
                                     Width="12" Height="12"
                                     StrokeThickness="2.6"
-                                    Foreground="{StaticResource Ink}"
+                                    Foreground="{DynamicResource Ink}"
                                     Opacity="0" />
                         </Grid>
                         <ContentPresenter Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center" />
@@ -127,10 +127,10 @@
                                     </Storyboard>
                                 </BeginStoryboard>
                             </Trigger.ExitActions>
-                            <Setter TargetName="Outline" Property="BorderBrush" Value="{StaticResource Accent}" />
+                            <Setter TargetName="Outline" Property="BorderBrush" Value="{DynamicResource Accent}" />
                         </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Outline" Property="BorderBrush" Value="{StaticResource TextPrimary}" />
+                            <Setter TargetName="Outline" Property="BorderBrush" Value="{DynamicResource TextPrimary}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -140,12 +140,12 @@
 
     <!-- Text input -->
     <Style TargetType="{x:Type TextBox}">
-        <Setter Property="Background" Value="{StaticResource BgBase}" />
-        <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
-        <Setter Property="CaretBrush" Value="{StaticResource Accent}" />
-        <Setter Property="SelectionBrush" Value="{StaticResource Accent}" />
+        <Setter Property="Background" Value="{DynamicResource BgBase}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+        <Setter Property="CaretBrush" Value="{DynamicResource Accent}" />
+        <Setter Property="SelectionBrush" Value="{DynamicResource Accent}" />
         <Setter Property="SelectionOpacity" Value="0.35" />
-        <Setter Property="BorderBrush" Value="{StaticResource BorderHairline}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderHairline}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
         <Setter Property="FontSize" Value="13" />
@@ -167,10 +167,10 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource TextTertiary}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource TextTertiary}" />
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Accent}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.5" />
@@ -184,9 +184,9 @@
     <!-- Borderless input used inside a pill -->
     <Style x:Key="SearchTextBox" TargetType="{x:Type TextBox}">
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
-        <Setter Property="CaretBrush" Value="{StaticResource Accent}" />
-        <Setter Property="SelectionBrush" Value="{StaticResource Accent}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+        <Setter Property="CaretBrush" Value="{DynamicResource Accent}" />
+        <Setter Property="SelectionBrush" Value="{DynamicResource Accent}" />
         <Setter Property="SelectionOpacity" Value="0.35" />
         <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
         <Setter Property="FontSize" Value="13" />
@@ -207,9 +207,9 @@
 
     <!-- Dropdown -->
     <Style x:Key="DarkComboBox" TargetType="{x:Type ComboBox}">
-        <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
-        <Setter Property="Background" Value="{StaticResource BgElevated}" />
-        <Setter Property="BorderBrush" Value="{StaticResource BorderHairline}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+        <Setter Property="Background" Value="{DynamicResource BgElevated}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderHairline}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
         <Setter Property="FontSize" Value="13" />
@@ -236,11 +236,11 @@
                                                 BorderBrush="{TemplateBinding BorderBrush}"
                                                 BorderThickness="{TemplateBinding BorderThickness}"
                                                 CornerRadius="8" />
-                                        <Border x:Name="Hover" Background="{StaticResource BgHover}" CornerRadius="8" Opacity="0" />
+                                        <Border x:Name="Hover" Background="{DynamicResource BgHover}" CornerRadius="8" Opacity="0" />
                                         <c:Icon x:Name="Chevron"
                                                 Data="{StaticResource I.ChevronDown}"
                                                 Width="14" Height="14"
-                                                Foreground="{StaticResource TextSecondary}"
+                                                Foreground="{DynamicResource TextSecondary}"
                                                 HorizontalAlignment="Right"
                                                 VerticalAlignment="Center"
                                                 Margin="0,0,11,0"
@@ -253,7 +253,7 @@
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True">
                                             <Setter TargetName="Hover" Property="Opacity" Value="1" />
-                                            <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource TextTertiary}" />
+                                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource TextTertiary}" />
                                         </Trigger>
                                         <Trigger Property="IsChecked" Value="True">
                                             <Setter TargetName="Chevron" Property="RenderTransform">
@@ -283,8 +283,8 @@
                             <Grid MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
                                   MaxHeight="{TemplateBinding MaxDropDownHeight}"
                                   Margin="0,0,0,12">
-                                <Border Background="{StaticResource BgElevated}"
-                                        BorderBrush="{StaticResource BorderHairline}"
+                                <Border Background="{DynamicResource BgElevated}"
+                                        BorderBrush="{DynamicResource BorderHairline}"
                                         BorderThickness="1"
                                         CornerRadius="10"
                                         Padding="4">
@@ -304,7 +304,7 @@
     </Style>
 
     <Style TargetType="{x:Type ComboBoxItem}">
-        <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
         <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="Padding" Value="10,7" />
@@ -322,11 +322,11 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource BgHover}" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgHover}" />
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentSoft}" />
-                            <Setter Property="Foreground" Value="{StaticResource Accent}" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoft}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Accent}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -346,24 +346,24 @@
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type CheckBox}">
                     <Grid>
-                        <Border x:Name="Box" Background="Transparent" BorderBrush="{StaticResource TextTertiary}" BorderThickness="1.5" CornerRadius="5" />
-                        <Border x:Name="FillOn" Background="{StaticResource Accent}" CornerRadius="5" Opacity="0" />
+                        <Border x:Name="Box" Background="Transparent" BorderBrush="{DynamicResource TextTertiary}" BorderThickness="1.5" CornerRadius="5" />
+                        <Border x:Name="FillOn" Background="{DynamicResource Accent}" CornerRadius="5" Opacity="0" />
                         <c:Icon x:Name="Mark"
                                 Data="{StaticResource I.Check}"
                                 Width="11"
                                 Height="11"
                                 StrokeThickness="2.6"
-                                Foreground="{StaticResource Ink}"
+                                Foreground="{DynamicResource Ink}"
                                 Opacity="0" />
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="FillOn" Property="Opacity" Value="1" />
                             <Setter TargetName="Mark" Property="Opacity" Value="1" />
-                            <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Accent}" />
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Accent}" />
                         </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource TextPrimary}" />
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource TextPrimary}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="Box" Property="Opacity" Value="0.4" />

@@ -6,6 +6,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Needle.Models;
+using Needle.Services;
 using Needle.ViewModels;
 
 namespace Needle.Views
@@ -19,8 +20,16 @@ namespace Needle.Views
         {
             InitializeComponent();
             DataContextChanged += OnDataContextChanged;
+            Loaded += (_, _) =>
+            {
+                ThemeService.ThemeChanged += OnThemeChanged;
+                UpdateBackdrop(_vm?.CurrentArtwork);
+            };
+            Unloaded += (_, _) => ThemeService.ThemeChanged -= OnThemeChanged;
             UpdateBackdrop(null);
         }
+
+        private void OnThemeChanged(object? sender, EventArgs e) => UpdateBackdrop(_vm?.CurrentArtwork);
 
         private void MoreButton_Click(object sender, RoutedEventArgs e)
         {
@@ -65,8 +74,9 @@ namespace Needle.Views
 
         private static Color AverageColor(BitmapSource? bitmap)
         {
+            var fallback = ThemeService.CurrentPalette.BgElevated;
             if (bitmap == null || bitmap.PixelWidth == 0 || bitmap.PixelHeight == 0)
-                return Color.FromRgb(0x27, 0x23, 0x20);
+                return fallback;
 
             try
             {
@@ -93,12 +103,12 @@ namespace Needle.Views
                 }
 
                 return weight <= 0
-                    ? Color.FromRgb(0x27, 0x23, 0x20)
+                    ? fallback
                     : Color.FromRgb((byte)(r / weight), (byte)(g / weight), (byte)(b / weight));
             }
             catch (Exception)
             {
-                return Color.FromRgb(0x27, 0x23, 0x20);
+                return fallback;
             }
         }
 

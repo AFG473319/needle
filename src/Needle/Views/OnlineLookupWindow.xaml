@@ -16,7 +16,7 @@
     <Window.Resources>
         <Style x:Key="ModeTab" TargetType="{x:Type Button}">
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="Padding" Value="13,6" />
             <Setter Property="Cursor" Value="Hand" />
@@ -32,18 +32,18 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+                    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
                 </Trigger>
                 <Trigger Property="Tag" Value="active">
-                    <Setter Property="Background" Value="{StaticResource BgActive}" />
-                    <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+                    <Setter Property="Background" Value="{DynamicResource BgActive}" />
+                    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
                 </Trigger>
             </Style.Triggers>
         </Style>
 
         <Style x:Key="ResultNote" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource Caption}">
             <Setter Property="FontSize" Value="11.5" />
-            <Setter Property="Foreground" Value="{StaticResource Accent}" />
+            <Setter Property="Foreground" Value="{DynamicResource Accent}" />
             <Setter Property="Margin" Value="0,4,0,0" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Caution}" Value="">
@@ -55,7 +55,7 @@
         <!-- Release cards: clear accent border on the selected row, dark text-friendly fills -->
         <Style x:Key="ReleaseItemStyle" TargetType="{x:Type ListBoxItem}">
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Padding" Value="0" />
@@ -75,11 +75,11 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource BgHover}" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgHover}" />
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource BgElevated}" />
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Accent}" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgElevated}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -90,7 +90,7 @@
         <!-- Track rows are selectable so the user can pick the exact song on an edition -->
         <Style x:Key="TrackItemStyle" TargetType="{x:Type ListBoxItem}">
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Padding" Value="0" />
@@ -107,29 +107,29 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock x:Name="TrackNo" Text="{Binding Number}" FontSize="12" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" />
-                                <TextBlock x:Name="TrackTitle" Grid.Column="1" Text="{Binding Title}" FontSize="13" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                <TextBlock x:Name="TrackNo" Text="{Binding Number}" FontSize="12" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="TrackTitle" Grid.Column="1" Text="{Binding Title}" FontSize="13" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <TextBlock x:Name="MatchBadge" Text="This song" FontSize="11" Foreground="{StaticResource Accent}" Margin="0,0,10,0" Visibility="Collapsed" VerticalAlignment="Center" />
-                                    <TextBlock x:Name="Len" Text="{Binding LengthText}" FontSize="11.5" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="MatchBadge" Text="This song" FontSize="11" Foreground="{DynamicResource Accent}" Margin="0,0,10,0" Visibility="Collapsed" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="Len" Text="{Binding LengthText}" FontSize="11.5" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource BgHover}" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgHover}" />
                             </Trigger>
                             <DataTrigger Binding="{Binding LengthText}" Value="">
                                 <Setter TargetName="Len" Property="Visibility" Value="Collapsed" />
                             </DataTrigger>
                             <DataTrigger Binding="{Binding IsMatch}" Value="True">
                                 <Setter TargetName="MatchBadge" Property="Visibility" Value="Visible" />
-                                <Setter TargetName="TrackNo" Property="Foreground" Value="{StaticResource Accent}" />
+                                <Setter TargetName="TrackNo" Property="Foreground" Value="{DynamicResource Accent}" />
                                 <Setter TargetName="TrackTitle" Property="FontWeight" Value="SemiBold" />
                             </DataTrigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentSoft}" />
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Accent}" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoft}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -157,7 +157,7 @@
                 <TextBlock Style="{StaticResource Caption}" FontSize="12.5" Margin="0,4,16,0" TextWrapping="Wrap"
                            Text="Nothing changes until you confirm a release and press Save." />
             </StackPanel>
-            <Border Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Top" Background="{StaticResource BgBase}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" CornerRadius="9" Padding="3">
+            <Border Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Top" Background="{DynamicResource BgBase}" BorderBrush="{DynamicResource BorderHairline}" BorderThickness="1" CornerRadius="9" Padding="3">
                 <StackPanel Orientation="Horizontal">
                     <Button x:Name="ModeSong" Content="By song" Style="{StaticResource ModeTab}" Click="ModeSong_Click" />
                     <Button x:Name="ModeAlbum" Content="By album" Style="{StaticResource ModeTab}" Click="ModeAlbum_Click" Margin="2,0,0,0" />
@@ -166,13 +166,13 @@
         </Grid>
 
         <!-- Search box -->
-        <Border Grid.Row="1" Background="{StaticResource BgBase}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" CornerRadius="12" Padding="16,12" Margin="0,14,0,12">
+        <Border Grid.Row="1" Background="{DynamicResource BgBase}" BorderBrush="{DynamicResource BorderHairline}" BorderThickness="1" CornerRadius="12" Padding="16,12" Margin="0,14,0,12">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <Border HorizontalAlignment="Left" Background="{StaticResource BgSurface}" CornerRadius="8" Padding="3">
+                <Border HorizontalAlignment="Left" Background="{DynamicResource BgSurface}" CornerRadius="8" Padding="3">
                     <StackPanel Orientation="Horizontal">
                         <Button x:Name="SourceMb" Content="MusicBrainz" Style="{StaticResource ModeTab}" Click="SourceMb_Click" />
                         <Button x:Name="SourceItunes" Content="iTunes" Style="{StaticResource ModeTab}" Click="SourceItunes_Click" Margin="2,0,0,0" />
@@ -216,7 +216,7 @@
                     <TextBlock x:Name="ResultCount" Text="" Style="{StaticResource Caption}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" />
                 </Grid>
                 <Grid Grid.Row="1">
-                    <Border Background="{StaticResource BgBase}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" CornerRadius="12" Padding="6">
+                    <Border Background="{DynamicResource BgBase}" BorderBrush="{DynamicResource BorderHairline}" BorderThickness="1" CornerRadius="12" Padding="6">
                         <ListBox x:Name="Releases"
                                  Visibility="Collapsed"
                                  ItemContainerStyle="{StaticResource ReleaseItemStyle}"
@@ -231,17 +231,17 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <Border Width="40" Height="40" CornerRadius="9" Background="{StaticResource BgElevated}" VerticalAlignment="Center">
-                                            <c:Icon Data="{StaticResource I.Disc}" Width="20" Height="20" Foreground="{StaticResource TextSecondary}" />
+                                        <Border Width="40" Height="40" CornerRadius="9" Background="{DynamicResource BgElevated}" VerticalAlignment="Center">
+                                            <c:Icon Data="{StaticResource I.Disc}" Width="20" Height="20" Foreground="{DynamicResource TextSecondary}" />
                                         </Border>
                                         <StackPanel Grid.Column="1" Margin="12,0,12,0" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{Binding Artist}" FontSize="12.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                            <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Artist}" FontSize="12.5" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
                                             <TextBlock Text="{Binding Caution}" Style="{StaticResource ResultNote}" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="2" VerticalAlignment="Center" MaxWidth="140">
                                             <TextBlock Text="{Binding KindLine}" Style="{StaticResource Caption}" FontSize="11.5" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{Binding Detail}" Style="{StaticResource Caption}" FontSize="11.5" TextAlignment="Right" Foreground="{StaticResource TextTertiary}" TextTrimming="CharacterEllipsis" Margin="0,3,0,0" />
+                                            <TextBlock Text="{Binding Detail}" Style="{StaticResource Caption}" FontSize="11.5" TextAlignment="Right" Foreground="{DynamicResource TextTertiary}" TextTrimming="CharacterEllipsis" Margin="0,3,0,0" />
                                         </StackPanel>
                                     </Grid>
                                 </DataTemplate>
@@ -261,8 +261,8 @@
             </Grid>
 
             <Border Grid.Column="1"
-                    Background="{StaticResource BgBase}"
-                    BorderBrush="{StaticResource BorderHairline}"
+                    Background="{DynamicResource BgBase}"
+                    BorderBrush="{DynamicResource BorderHairline}"
                     BorderThickness="1"
                     CornerRadius="12"
                     Padding="18,16"
@@ -280,7 +280,7 @@
                         <TextBlock x:Name="PreviewTitle" Text="Release details" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,8,0,3" />
                         <TextBlock x:Name="PreviewSubtitle" Text="" Style="{StaticResource Caption}" FontSize="12.5" TextWrapping="Wrap" />
                         <TextBlock x:Name="TrackHint" Text="Select a release on the left to see its tracks."
-                                   Style="{StaticResource Caption}" FontSize="11.5" Foreground="{StaticResource TextTertiary}" TextWrapping="Wrap" Margin="0,6,0,8" />
+                                   Style="{StaticResource Caption}" FontSize="11.5" Foreground="{DynamicResource TextTertiary}" TextWrapping="Wrap" Margin="0,6,0,8" />
                     </StackPanel>
                     <Grid Grid.Row="1">
                         <ListBox x:Name="TrackList"
@@ -291,7 +291,7 @@
                                    Text="Tracks will appear here."
                                    Style="{StaticResource Caption}"
                                    FontSize="12.5"
-                                   Foreground="{StaticResource TextTertiary}"
+                                   Foreground="{DynamicResource TextTertiary}"
                                    HorizontalAlignment="Center"
                                    VerticalAlignment="Center"
                                    TextAlignment="Center"

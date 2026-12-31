@@ -9,13 +9,13 @@
             <Setter Property="Padding" Value="4,3" />
             <Setter Property="MinHeight" Value="0" />
             <Setter Property="HorizontalAlignment" Value="Left" />
-            <Setter Property="Foreground" Value="{StaticResource TextTertiary}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextTertiary}" />
         </Style>
         <Style x:Key="HeaderSortArrow" TargetType="{x:Type c:Icon}">
             <Setter Property="Width" Value="11" />
             <Setter Property="Height" Value="11" />
             <Setter Property="Margin" Value="5,0,0,0" />
-            <Setter Property="Foreground" Value="{StaticResource Accent}" />
+            <Setter Property="Foreground" Value="{DynamicResource Accent}" />
             <Setter Property="Data" Value="{StaticResource I.ArrowDown}" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding EffectiveSortAscending}" Value="True">
@@ -46,14 +46,14 @@
                     </Border.Effect>
                     <Border Style="{StaticResource CoverTile}">
                         <Grid>
-                            <c:Icon Data="{StaticResource I.Note}" Width="46" Height="46" StrokeThickness="1.2" Foreground="{StaticResource TextTertiary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <c:Icon Data="{StaticResource I.Note}" Width="46" Height="46" StrokeThickness="1.2" Foreground="{DynamicResource TextTertiary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             <Image Source="{Binding PageArtwork}" />
                         </Grid>
                     </Border>
                 </Border>
 
                 <!-- Playlist: a 2x2 mosaic of its covers -->
-                <Border Style="{StaticResource CoverTile}" Background="{StaticResource BgSidebar}" Padding="1"
+                <Border Style="{StaticResource CoverTile}" Background="{DynamicResource BgSidebar}" Padding="1"
                         Visibility="{Binding PageTile, Converter={StaticResource TextIs}, ConverterParameter=mosaic}">
                     <Grid>
                         <Grid.RowDefinitions>
@@ -77,11 +77,11 @@
                         <DropShadowEffect BlurRadius="26" ShadowDepth="6" Opacity="0.5" RenderingBias="Performance" />
                     </Border.Effect>
                     <Border Width="140" Height="140" CornerRadius="70" c:CornerClip.IsEnabled="True"
-                            Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1">
+                            Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderHairline}" BorderThickness="1">
                         <Grid>
     <Image Source="{Binding SelectedArtist.Image}" />
                             <TextBlock Text="{Binding SelectedArtist.Artist, Converter={StaticResource Initials}}" FontFamily="{StaticResource DisplayFont}" FontWeight="Light"
-                                       FontSize="56" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                       FontSize="56" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Grid>
                     </Border>
                 </Border>
@@ -94,8 +94,8 @@
                             <Setter Property="Background">
                                 <Setter.Value>
                                     <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                        <GradientStop Color="{StaticResource BgElevatedColor}" Offset="0" />
-                                        <GradientStop Color="{StaticResource BgActiveColor}" Offset="1" />
+                                        <GradientStop Color="{DynamicResource BgElevatedColor}" Offset="0" />
+                                        <GradientStop Color="{DynamicResource BgActiveColor}" Offset="1" />
                                     </LinearGradientBrush>
                                 </Setter.Value>
                             </Setter>
@@ -116,13 +116,13 @@
                         </Style>
                     </Border.Style>
                     <Grid>
-                        <c:Icon Data="{StaticResource I.Note}" Width="52" Height="52" StrokeThickness="1.1" Foreground="{StaticResource Accent}"
+                        <c:Icon Data="{StaticResource I.Note}" Width="52" Height="52" StrokeThickness="1.1" Foreground="{DynamicResource Accent}"
                                 HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding PageTile, Converter={StaticResource TextIs}, ConverterParameter=disc}" />
-                        <c:Icon Data="{StaticResource I.Heart}" Width="60" Height="60" StrokeThickness="1.1" Foreground="{StaticResource Accent}" c:IconState.Filled="True"
+                        <c:Icon Data="{StaticResource I.Heart}" Width="60" Height="60" StrokeThickness="1.1" Foreground="{DynamicResource Accent}" c:IconState.Filled="True"
                                 HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding PageTile, Converter={StaticResource TextIs}, ConverterParameter=heart}" />
-                        <c:Icon Data="{StaticResource I.Folder}" Width="60" Height="60" StrokeThickness="1.1" Foreground="{StaticResource Accent}"
+                        <c:Icon Data="{StaticResource I.Folder}" Width="60" Height="60" StrokeThickness="1.1" Foreground="{DynamicResource Accent}"
                                 HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding PageTile, Converter={StaticResource TextIs}, ConverterParameter=folder}" />
-                        <c:Icon Data="{StaticResource I.PlaylistPlus}" Width="60" Height="60" StrokeThickness="1.1" Foreground="{StaticResource Accent}"
+                        <c:Icon Data="{StaticResource I.PlaylistPlus}" Width="60" Height="60" StrokeThickness="1.1" Foreground="{DynamicResource Accent}"
                                 HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding PageTile, Converter={StaticResource TextIs}, ConverterParameter=playlist}" />
                     </Grid>
                 </Border>
@@ -135,10 +135,10 @@
                            ToolTip="{Binding PageTitle}" Margin="0,4,0,0" />
                 <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                     <Button Content="{Binding PageArtist}" Style="{StaticResource GhostButton}" Padding="2,3" MinHeight="0" FontSize="14" Margin="-2,0,0,0"
-                            Foreground="{StaticResource TextSecondary}"
+                            Foreground="{DynamicResource TextSecondary}"
                             Command="{Binding OpenArtistNamedCommand}" CommandParameter="{Binding PageArtist}"
                             Visibility="{Binding PageArtist, Converter={StaticResource NullToVis}}" />
-                    <TextBlock Text="·" FontSize="14" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" Margin="6,0"
+                    <TextBlock Text="·" FontSize="14" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center" Margin="6,0"
                                Visibility="{Binding PageArtist, Converter={StaticResource NullToVis}}" />
                     <TextBlock Text="{Binding PageSubtitle}" Style="{StaticResource Caption}" FontSize="14" VerticalAlignment="Center" />
                 </StackPanel>
@@ -146,7 +146,7 @@
 
                 <!-- Actions -->
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
-                    <Button Style="{StaticResource PlayCircleButton}" Width="46" Height="46" Background="{StaticResource Accent}" Foreground="{StaticResource Ink}"
+                    <Button Style="{StaticResource PlayCircleButton}" Width="46" Height="46" Background="{DynamicResource Accent}" Foreground="{DynamicResource Ink}"
                             Tag="{StaticResource I.Play}" c:IconState.Filled="True" ToolTip="Play" AutomationProperties.Name="Play" Command="{Binding PlayAllDisplayedCommand}" />
                     <Button Style="{StaticResource IconButton}" Tag="{StaticResource I.Shuffle}" ToolTip="Shuffle" AutomationProperties.Name="Shuffle"
                             Command="{Binding ShufflePlayDisplayedCommand}" Margin="8,0,0,0" />
@@ -168,12 +168,12 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <c:Icon Data="{StaticResource I.Search}" Width="22" Height="22" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" />
+                <c:Icon Data="{StaticResource I.Search}" Width="22" Height="22" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="1" Text="{Binding PageTitle}" FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="28" VerticalAlignment="Center" Margin="14,0,0,0" TextTrimming="CharacterEllipsis" />
                 <TextBlock Grid.Column="2" Text="{Binding PageSubtitle}" Style="{StaticResource Caption}" FontSize="13.5" VerticalAlignment="Center" Margin="14,0,0,3" />
             </Grid>
             <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <Button Style="{StaticResource PlayCircleButton}" Width="44" Height="44" Background="{StaticResource Accent}" Foreground="{StaticResource Ink}"
+                <Button Style="{StaticResource PlayCircleButton}" Width="44" Height="44" Background="{DynamicResource Accent}" Foreground="{DynamicResource Ink}"
                         Tag="{StaticResource I.Play}" c:IconState.Filled="True" ToolTip="Play results" AutomationProperties.Name="Play" Command="{Binding PlayAllDisplayedCommand}" />
                 <Button Style="{StaticResource IconButton}" Tag="{StaticResource I.Shuffle}" ToolTip="Shuffle" AutomationProperties.Name="Shuffle"
                         Command="{Binding ShufflePlayDisplayedCommand}" Margin="8,0,0,0" />
@@ -238,7 +238,7 @@
 
             <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,-30,0,0"
                         Visibility="{Binding DisplayedTracks.Count, Converter={StaticResource CountToVis}, ConverterParameter=invert}">
-                <c:Icon Data="{StaticResource I.Note}" Width="40" Height="40" StrokeThickness="1.2" Foreground="{StaticResource TextTertiary}" HorizontalAlignment="Center" />
+                <c:Icon Data="{StaticResource I.Note}" Width="40" Height="40" StrokeThickness="1.2" Foreground="{DynamicResource TextTertiary}" HorizontalAlignment="Center" />
                 <TextBlock Text="{Binding EmptyListTitle}" FontFamily="{StaticResource DisplayFont}" FontSize="20" TextAlignment="Center" Margin="0,16,0,0" />
                 <TextBlock Text="{Binding EmptyListMessage}" Style="{StaticResource EmptyHint}" Margin="0,6,0,0" />
             </StackPanel>
@@ -246,13 +246,13 @@
             <!-- Contextual bulk actions appear whenever rows are selected -->
             <Border x:Name="SelectionBar" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Bottom"
                     Margin="0,0,0,18" Panel.ZIndex="10" Visibility="Collapsed"
-                    Background="{StaticResource BgElevated}" BorderBrush="{StaticResource BorderHairline}"
+                    Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderHairline}"
                     BorderThickness="1" CornerRadius="10" Padding="8,6">
                 <Border.Effect>
                     <DropShadowEffect BlurRadius="16" ShadowDepth="3" Opacity="0.5" RenderingBias="Performance" />
                 </Border.Effect>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock x:Name="SelectionCountText" FontSize="12.5" Foreground="{StaticResource TextPrimary}"
+                    <TextBlock x:Name="SelectionCountText" FontSize="12.5" Foreground="{DynamicResource TextPrimary}"
                                FontWeight="Medium" VerticalAlignment="Center" Margin="8,0,12,0" />
                     <Button Content="Edit info &amp; cover…" Style="{StaticResource SecondaryButton}" FontSize="12.5"
                             Padding="12,6" MinHeight="30" Click="SelectionEdit_Click" />

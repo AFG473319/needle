@@ -6,9 +6,9 @@
 
     <!-- Tooltips -->
     <Style TargetType="{x:Type ToolTip}">
-        <Setter Property="Background" Value="{StaticResource BgElevated}" />
-        <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
-        <Setter Property="BorderBrush" Value="{StaticResource BorderHairline}" />
+        <Setter Property="Background" Value="{DynamicResource BgElevated}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderHairline}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Padding" Value="10,6" />
         <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
@@ -44,9 +44,9 @@
 
     <!-- Menus: dark, rounded, no icon strip -->
     <Style TargetType="{x:Type ContextMenu}">
-        <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
-        <Setter Property="Background" Value="{StaticResource BgElevated}" />
-        <Setter Property="BorderBrush" Value="{StaticResource BorderHairline}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+        <Setter Property="Background" Value="{DynamicResource BgElevated}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderHairline}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Padding" Value="6" />
         <Setter Property="HasDropShadow" Value="False" />
@@ -105,7 +105,7 @@
     </Style>
 
     <Style TargetType="{x:Type MenuItem}">
-        <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Padding" Value="10,0" />
         <Setter Property="Height" Value="36" />
@@ -145,12 +145,12 @@
                                            Margin="20,0,0,0"
                                            VerticalAlignment="Center"
                                            FontSize="12"
-                                           Foreground="{StaticResource TextTertiary}" />
+                                           Foreground="{DynamicResource TextTertiary}" />
                                 <c:Icon x:Name="Arrow"
                                         Grid.Column="3"
                                         Data="{StaticResource I.ChevronRight}"
                                         Width="14" Height="14"
-                                        Foreground="{StaticResource TextTertiary}"
+                                        Foreground="{DynamicResource TextTertiary}"
                                         Margin="10,0,0,0"
                                         VerticalAlignment="Center"
                                         Visibility="Collapsed" />
@@ -164,8 +164,8 @@
                                        PopupAnimation="Fade"
                                        Grid.ColumnSpan="4">
                                     <Grid Margin="12">
-                                        <Border Background="{StaticResource BgElevated}"
-                                                BorderBrush="{StaticResource BorderHairline}"
+                                        <Border Background="{DynamicResource BgElevated}"
+                                                BorderBrush="{DynamicResource BorderHairline}"
                                                 BorderThickness="1"
                                                 CornerRadius="10"
                                                 Padding="6">
@@ -205,10 +205,10 @@
                             <Setter TargetName="Gesture" Property="Visibility" Value="Collapsed" />
                         </Trigger>
                         <Trigger Property="IsHighlighted" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource BgHover}" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgHover}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="Foreground" Value="{StaticResource TextTertiary}" />
+                            <Setter Property="Foreground" Value="{DynamicResource TextTertiary}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -222,7 +222,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type Separator}">
-                    <Border Height="1" Background="{StaticResource BorderHairline}" VerticalAlignment="Center" />
+                    <Border Height="1" Background="{DynamicResource BorderHairline}" VerticalAlignment="Center" />
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

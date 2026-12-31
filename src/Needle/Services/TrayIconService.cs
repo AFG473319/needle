@@ -27,12 +27,12 @@ namespace Needle.Services
             _menuFont = new Font("Segoe UI", 10f);
             var menu = _menu = new ContextMenuStrip
             {
-                BackColor = Color.FromArgb(26, 22, 19),
-                ForeColor = Color.FromArgb(240, 234, 226),
                 ShowImageMargin = false,
                 RenderMode = ToolStripRenderMode.System,
                 Font = _menuFont
             };
+            ApplyMenuPalette();
+            ThemeService.ThemeChanged += OnThemeChanged;
 
             _playPauseItem = new ToolStripMenuItem("Play / Pause", null, (_, _) => PlayPauseRequested?.Invoke(this, EventArgs.Empty));
             var nextItem = new ToolStripMenuItem("Next", null, (_, _) => NextRequested?.Invoke(this, EventArgs.Empty));
@@ -115,8 +115,18 @@ namespace Needle.Services
             return null;
         }
 
+        private void OnThemeChanged(object? sender, EventArgs e) => ApplyMenuPalette();
+
+        private void ApplyMenuPalette()
+        {
+            var palette = ThemeService.CurrentPalette;
+            _menu.BackColor = Color.FromArgb(palette.BgSurface.A, palette.BgSurface.R, palette.BgSurface.G, palette.BgSurface.B);
+            _menu.ForeColor = Color.FromArgb(palette.TextPrimary.A, palette.TextPrimary.R, palette.TextPrimary.G, palette.TextPrimary.B);
+        }
+
         public void Dispose()
         {
+            ThemeService.ThemeChanged -= OnThemeChanged;
             try { _notifyIcon.Visible = false; } catch { }
             try { _notifyIcon.ContextMenuStrip = null; } catch { }
             try { _notifyIcon.Dispose(); } catch { }

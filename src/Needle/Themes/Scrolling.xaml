@@ -39,13 +39,13 @@
                                         <ControlTemplate TargetType="{x:Type Thumb}">
                                             <Grid Background="Transparent">
                                                 <Border x:Name="ThumbBd"
-                                                        Background="{StaticResource BgActive}"
+                                                        Background="{DynamicResource BgActive}"
                                                         CornerRadius="4"
                                                         Margin="2.5,0" />
                                             </Grid>
                                             <ControlTemplate.Triggers>
                                                 <Trigger Property="Tag" Value="True">
-                                                    <Setter TargetName="ThumbBd" Property="Background" Value="{StaticResource TextTertiary}" />
+                                                    <Setter TargetName="ThumbBd" Property="Background" Value="{DynamicResource TextTertiary}" />
                                                 </Trigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>
@@ -92,11 +92,11 @@
                                             <Thumb.Template>
                                                 <ControlTemplate TargetType="{x:Type Thumb}">
                                                     <Grid Background="Transparent">
-                                                        <Border x:Name="ThumbBd" Background="{StaticResource BgActive}" CornerRadius="4" Margin="0,2.5" />
+                                                        <Border x:Name="ThumbBd" Background="{DynamicResource BgActive}" CornerRadius="4" Margin="0,2.5" />
                                                     </Grid>
                                                     <ControlTemplate.Triggers>
                                                         <Trigger Property="Tag" Value="True">
-                                                            <Setter TargetName="ThumbBd" Property="Background" Value="{StaticResource TextTertiary}" />
+                                                            <Setter TargetName="ThumbBd" Property="Background" Value="{DynamicResource TextTertiary}" />
                                                         </Trigger>
                                                     </ControlTemplate.Triggers>
                                                 </ControlTemplate>

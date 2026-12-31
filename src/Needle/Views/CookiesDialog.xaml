@@ -15,12 +15,12 @@
             <Setter Property="Width" Value="20" />
             <Setter Property="Height" Value="20" />
             <Setter Property="CornerRadius" Value="10" />
-            <Setter Property="Background" Value="{StaticResource AccentSoft}" />
+            <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
             <Setter Property="HorizontalAlignment" Value="Center" />
         </Style>
         <Style x:Key="StepText" TargetType="{x:Type TextBlock}">
             <Setter Property="FontSize" Value="12.5" />
-            <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="LineHeight" Value="18" />
         </Style>
@@ -36,12 +36,12 @@
         <!-- Header -->
         <StackPanel>
             <TextBlock Text="YouTube cookies" FontFamily="{StaticResource DisplayFont}" FontWeight="SemiBold"
-                       FontSize="22" Foreground="{StaticResource TextPrimary}" />
+                       FontSize="22" Foreground="{DynamicResource TextPrimary}" />
             <TextBlock Text="When YouTube blocks downloads with &quot;Sign in to confirm you're not a bot&quot;, giving yt-dlp your own browser cookies usually lets it through. Follow the two steps below — it only takes a minute."
                        Style="{StaticResource Caption}" FontSize="12.5" TextWrapping="Wrap" LineHeight="19" Margin="0,8,0,0" />
-            <Border x:Name="SavedBanner" Background="{StaticResource BgBase}" BorderBrush="{StaticResource BorderHairline}"
+            <Border x:Name="SavedBanner" Background="{DynamicResource BgBase}" BorderBrush="{DynamicResource BorderHairline}"
                     BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,12,0,0" Visibility="Collapsed">
-                <TextBlock x:Name="SavedBannerText" FontSize="12.5" Foreground="{StaticResource Accent}" TextWrapping="Wrap" />
+                <TextBlock x:Name="SavedBannerText" FontSize="12.5" Foreground="{DynamicResource Accent}" TextWrapping="Wrap" />
             </Border>
         </StackPanel>
 
@@ -50,10 +50,10 @@
             <StackPanel Margin="0,0,4,0">
 
                 <!-- Step 1 -->
-                <Border Background="{StaticResource BgBase}" BorderBrush="{StaticResource BorderHairline}"
+                <Border Background="{DynamicResource BgBase}" BorderBrush="{DynamicResource BorderHairline}"
                         BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,14,0,0">
                     <StackPanel>
-                        <TextBlock Text="1. Get cookies from your browser" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                        <TextBlock Text="1. Get cookies from your browser" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" />
 
                         <TextBlock Text="Method A — Export a cookies.txt file (easiest)" Style="{StaticResource FieldLabel}" Margin="0,12,0,6" />
 
@@ -63,7 +63,7 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <Border Style="{StaticResource StepBadge}" VerticalAlignment="Top" Margin="0,1,0,0">
-                                <TextBlock Text="1" FontSize="11" Foreground="{StaticResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <TextBlock Text="1" FontSize="11" Foreground="{DynamicResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <TextBlock Grid.Column="1" Style="{StaticResource StepText}"
                                        Text="In Chrome, Edge, Brave or Firefox, go to youtube.com and sign in. Tip: a secondary Google account is safer than your main one." />
@@ -74,7 +74,7 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <Border Style="{StaticResource StepBadge}" VerticalAlignment="Top" Margin="0,1,0,0">
-                                <TextBlock Text="2" FontSize="11" Foreground="{StaticResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <TextBlock Text="2" FontSize="11" Foreground="{DynamicResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <TextBlock Grid.Column="1" Style="{StaticResource StepText}"
                                        Text="Install a cookies.txt extension from your browser's official add-on store: search &quot;Get cookies.txt LOCALLY&quot; (Chrome / Edge / Brave) or &quot;cookies.txt&quot; (Firefox)." />
@@ -85,13 +85,13 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <Border Style="{StaticResource StepBadge}" VerticalAlignment="Top" Margin="0,1,0,0">
-                                <TextBlock Text="3" FontSize="11" Foreground="{StaticResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <TextBlock Text="3" FontSize="11" Foreground="{DynamicResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <TextBlock Grid.Column="1" Style="{StaticResource StepText}"
                                        Text="On the youtube.com tab, click the extension's icon in the browser toolbar, then click Export or Download. It saves a file named cookies.txt to your Downloads folder." />
                         </Grid>
 
-                        <Border Height="1" Background="{StaticResource BorderHairline}" Margin="0,14,0,10" />
+                        <Border Height="1" Background="{DynamicResource BorderHairline}" Margin="0,14,0,10" />
 
                         <TextBlock Text="Method B — Copy from DevTools (no extension needed)" Style="{StaticResource FieldLabel}" Margin="0,0,0,6" />
 
@@ -101,7 +101,7 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <Border Style="{StaticResource StepBadge}" VerticalAlignment="Top" Margin="0,1,0,0">
-                                <TextBlock Text="1" FontSize="11" Foreground="{StaticResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <TextBlock Text="1" FontSize="11" Foreground="{DynamicResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <TextBlock Grid.Column="1" Style="{StaticResource StepText}"
                                        Text="On the signed-in youtube.com tab, press F12 on your keyboard to open developer tools." />
@@ -112,7 +112,7 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <Border Style="{StaticResource StepBadge}" VerticalAlignment="Top" Margin="0,1,0,0">
-                                <TextBlock Text="2" FontSize="11" Foreground="{StaticResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <TextBlock Text="2" FontSize="11" Foreground="{DynamicResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <TextBlock Grid.Column="1" Style="{StaticResource StepText}"
                                        Text="Click the Network tab at the top of the developer tools, then press F5 to reload the page." />
@@ -123,7 +123,7 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <Border Style="{StaticResource StepBadge}" VerticalAlignment="Top" Margin="0,1,0,0">
-                                <TextBlock Text="3" FontSize="11" Foreground="{StaticResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <TextBlock Text="3" FontSize="11" Foreground="{DynamicResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <TextBlock Grid.Column="1" Style="{StaticResource StepText}"
                                        Text="Click a request whose Name contains youtube.com, open the Headers tab, and scroll down to Request Headers." />
@@ -134,7 +134,7 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <Border Style="{StaticResource StepBadge}" VerticalAlignment="Top" Margin="0,1,0,0">
-                                <TextBlock Text="4" FontSize="11" Foreground="{StaticResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <TextBlock Text="4" FontSize="11" Foreground="{DynamicResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <TextBlock Grid.Column="1" Style="{StaticResource StepText}"
                                        Text="Right-click the row named Cookie and choose Copy value (or Copy line). Then come back here and paste it below." />
@@ -143,10 +143,10 @@
                 </Border>
 
                 <!-- Step 2 -->
-                <Border Background="{StaticResource BgBase}" BorderBrush="{StaticResource BorderHairline}"
+                <Border Background="{DynamicResource BgBase}" BorderBrush="{DynamicResource BorderHairline}"
                         BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,14,0,0">
                     <StackPanel>
-                        <TextBlock Text="2. Give the cookies to Needle" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                        <TextBlock Text="2. Give the cookies to Needle" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" />
                         <TextBlock Text="Choose the cookies.txt file you exported, or paste its contents / your Cookie header below. Headers without a domain are applied to .youtube.com."
                                    Style="{StaticResource Caption}" FontSize="12" TextWrapping="Wrap" LineHeight="17" Margin="0,4,0,0" />
 
@@ -165,7 +165,7 @@
                                  TextChanged="CookieTextBox_TextChanged"
                                  AutomationProperties.Name="Cookie text" />
 
-                        <TextBlock x:Name="FeedbackText" FontSize="12" Foreground="{StaticResource TextSecondary}"
+                        <TextBlock x:Name="FeedbackText" FontSize="12" Foreground="{DynamicResource TextSecondary}"
                                    TextWrapping="Wrap" LineHeight="17" Margin="0,8,0,0" />
                     </StackPanel>
                 </Border>
@@ -175,7 +175,7 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <c:Icon Data="{StaticResource I.Shield}" Width="15" Height="15" Foreground="{StaticResource TextTertiary}"
+                    <c:Icon Data="{StaticResource I.Shield}" Width="15" Height="15" Foreground="{DynamicResource TextTertiary}"
                             VerticalAlignment="Top" Margin="0,2,8,0" />
                     <TextBlock Grid.Column="1" Style="{StaticResource Caption}" FontSize="11.5" TextWrapping="Wrap" LineHeight="16">
                         <Run Text="Saved only on this PC in LocalAppData\Needle\cookies\cookies.txt — never in Needle's database, and never sent anywhere by Needle. Needle only hands the file to yt-dlp (--cookies) when you search or download. Keep it private like a password; cookies expire over time and can be replaced the same way." />

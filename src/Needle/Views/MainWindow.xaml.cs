@@ -86,6 +86,12 @@ namespace Needle.Views
             _vm.RequestPromptExit += (_, _) => ExitApplication();
             _vm.RequestTextPrompt += ShowTextPrompt;
             _vm.PropertyChanged += OnViewModelPropertyChanged;
+            Needle.Services.ThemeService.ThemeChanged += (_, _) => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                _iconPlay = null;
+                InitTaskbarIcons();
+                UpdateExternalControls();
+            }));
 
             if (!HarnessMode)
             {
@@ -161,22 +167,22 @@ namespace Needle.Views
             timer.Start();
         }
 
-        // Dark caption bar to match the window's own dark surfaces; also the earliest point
-        // where the HWND exists, so media keys and SMTC hook in even for --minimized launches.
+        // Match the caption bar to the active palette; also the earliest point where the HWND
+        // exists, so media keys and SMTC hook in even for --minimized launches.
         private void Window_SourceInitialized(object sender, EventArgs e)
         {
             var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
-            var dark = 1;
-            _ = DwmSetWindowAttribute(handle, 20, ref dark, sizeof(int));
+            DarkTitleBar.ApplyToHandle(handle);
+            EventHandler? onThemeChanged = null;
+            onThemeChanged = (_, _) => DarkTitleBar.ApplyToHandle(handle);
+            Needle.Services.ThemeService.ThemeChanged += onThemeChanged;
+            Closing += (_, _) => Needle.Services.ThemeService.ThemeChanged -= onThemeChanged;
             if (!HarnessMode)
             {
                 try { _mediaKeys!.Attach(this); } catch { }
                 UpdateExternalControls();
             }
         }
-
-        [DllImport("dwmapi.dll")]
-        private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
 
         private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
@@ -503,11 +509,11 @@ namespace Needle.Views
         private void ThumbNext_Click(object? sender, EventArgs e) => _vm.SkipNext(false);
         private void ThumbFavorite_Click(object? sender, EventArgs e) => _vm.ToggleCurrentFavoriteCommand.Execute(null);
 
-        // The toolbar buttons use the same line icons as the window, drawn in the off-white text colour.
+        // The toolbar buttons use the same line icons as the window, drawn in the palette's text colour.
         private static ImageSource CreateThumbIcon(string geometryKey, bool filled = false)
         {
             var geometry = Application.Current?.TryFindResource(geometryKey) as Geometry ?? Geometry.Empty;
-            var brush = new SolidColorBrush(Color.FromRgb(0xF3, 0xEE, 0xE5));
+            var brush = new SolidColorBrush(Needle.Services.ThemeService.CurrentPalette.TextPrimary);
             var pen = new Pen(brush, 1.7)
             {
                 StartLineCap = PenLineCap.Round,

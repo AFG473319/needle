@@ -6,7 +6,7 @@
              Style="{StaticResource PageHost}" Visibility="{Binding ShowNowPlaying, Converter={StaticResource BoolToVis}}">
 
     <Grid>
-        <Border x:Name="NowPlayingBackdrop" Background="{StaticResource BgBase}" />
+        <Border x:Name="NowPlayingBackdrop" Background="{DynamicResource BgBase}" />
         <Grid Margin="24,14,48,30">
             <Button Style="{StaticResource SecondaryButton}" Tag="{StaticResource I.ChevronDown}" Content="Back" Padding="10,6" MinHeight="32"
                     ToolTip="Back (Esc)" AutomationProperties.Name="Close Now Playing" Command="{Binding ToggleNowPlayingCommand}"
@@ -31,7 +31,7 @@
                             </Border.Effect>
                             <Border Style="{StaticResource CoverTile}" CornerRadius="10">
                                 <Grid>
-                                    <c:Icon Data="{StaticResource I.Note}" Width="110" Height="110" StrokeThickness="1" Foreground="{StaticResource TextTertiary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <c:Icon Data="{StaticResource I.Note}" Width="110" Height="110" StrokeThickness="1" Foreground="{DynamicResource TextTertiary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     <Image Source="{Binding CurrentArtwork}" />
                                 </Grid>
                             </Border>
@@ -51,12 +51,12 @@
                                 <Button.Style>
                                     <Style TargetType="{x:Type Button}" BasedOn="{StaticResource IconButton}">
                                         <Setter Property="Tag" Value="{StaticResource I.Heart}" />
-                                        <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+                                        <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
                                         <Setter Property="ToolTip" Value="Add to Favorites (F)" />
                                         <Setter Property="AutomationProperties.Name" Value="Add to Favorites" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding CurrentTrack.IsFavorite}" Value="True">
-                                                <Setter Property="Foreground" Value="{StaticResource Accent}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource Accent}" />
                                                 <Setter Property="c:IconState.Filled" Value="True" />
                                                 <Setter Property="ToolTip" Value="Remove from Favorites (F)" />
                                                 <Setter Property="AutomationProperties.Name" Value="Remove from Favorites" />
@@ -69,7 +69,7 @@
                         <Button Content="{Binding CurrentArtist}" Style="{StaticResource LinkButton}" FontSize="17" Margin="0,6,0,0" HorizontalAlignment="Left" MaxWidth="480"
                                 AutomationProperties.Name="Open artist" Command="{Binding OpenArtistNamedCommand}" CommandParameter="{Binding CurrentArtist}"
                                 Visibility="{Binding HasCurrentTrack, Converter={StaticResource BoolToVis}}" />
-                        <Button Content="{Binding CurrentAlbum}" FontSize="13" Style="{StaticResource LinkButton}" Foreground="{StaticResource TextTertiary}" HorizontalAlignment="Left" Margin="0,10,0,0" MaxWidth="420"
+                        <Button Content="{Binding CurrentAlbum}" FontSize="13" Style="{StaticResource LinkButton}" Foreground="{DynamicResource TextTertiary}" HorizontalAlignment="Left" Margin="0,10,0,0" MaxWidth="420"
                                 AutomationProperties.Name="Open album" Command="{Binding OpenAlbumNamedCommand}" CommandParameter="{Binding CurrentTrack}"
                                 Visibility="{Binding HasCurrentAlbum, Converter={StaticResource BoolToVis}}" />
 

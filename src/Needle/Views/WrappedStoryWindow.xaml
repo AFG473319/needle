@@ -8,14 +8,14 @@
         WindowStyle="None"
         ResizeMode="NoResize"
         WindowStartupLocation="Manual"
-        Background="{StaticResource BgBase}"
+        Background="{DynamicResource BgBase}"
         KeyDown="Window_KeyDown">
     <Window.Resources>
         <!-- One story card: 520 x 600, the unit that gets exported -->
         <Style x:Key="StoryBig" TargetType="{x:Type TextBlock}">
             <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
             <Setter Property="FontWeight" Value="Light" />
-            <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
 
@@ -27,7 +27,7 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="{Binding Rank}" FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="24" Foreground="{StaticResource Accent}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding Rank}" FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="24" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" />
                 <Border Grid.Column="1" Width="44" Height="44" Style="{StaticResource CoverTile}" VerticalAlignment="Center">
                     <Grid>
                         <c:Icon Data="{StaticResource I.Note}" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -36,15 +36,15 @@
                 </Border>
                 <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="10,0,8,0">
                     <TextBlock Text="{Binding Title}" FontSize="14" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Text="{Binding Subtitle}" FontSize="12" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Subtitle}" FontSize="12" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
-                <TextBlock Grid.Column="3" Text="{Binding PlayCount, Converter={StaticResource CountText}, ConverterParameter=play}" FontSize="12" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="3" Text="{Binding PlayCount, Converter={StaticResource CountText}, ConverterParameter=play}" FontSize="12" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center" />
             </Grid>
         </DataTemplate>
 
         <DataTemplate x:Key="StoryList" DataType="{x:Type m:StoryPage}">
             <StackPanel VerticalAlignment="Center">
-                <TextBlock Text="{Binding Eyebrow}" Style="{StaticResource Eyebrow}" Foreground="{StaticResource Accent}" />
+                <TextBlock Text="{Binding Eyebrow}" Style="{StaticResource Eyebrow}" Foreground="{DynamicResource Accent}" />
                 <TextBlock Text="{Binding Headline}" Style="{StaticResource StoryBig}" FontSize="40" Margin="0,8,0,22" MaxHeight="190" />
                 <ItemsControl ItemsSource="{Binding Items}" ItemTemplate="{StaticResource StoryRow}" />
             </StackPanel>
@@ -54,24 +54,24 @@
             <Grid>
                 <Border Style="{StaticResource CoverTile}" CornerRadius="16" >
                     <Grid>
-                        <c:Icon Data="{StaticResource I.Mic}" Width="72" Height="72" StrokeThickness="1" Foreground="{StaticResource TextTertiary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <c:Icon Data="{StaticResource I.Mic}" Width="72" Height="72" StrokeThickness="1" Foreground="{DynamicResource TextTertiary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         <Image Source="{Binding Image}" Stretch="UniformToFill" />
                         <Rectangle>
                             <Rectangle.Fill>
                                 <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
                                     <GradientStop Color="#00000000" Offset="0" />
                                     <GradientStop Color="#00000000" Offset="0.34" />
-                                    <GradientStop Color="#F0141210" Offset="0.74" />
-                                    <GradientStop Color="#FF141210" Offset="1" />
+                                    <GradientStop Color="{DynamicResource StoryVeilSoftColor}" Offset="0.74" />
+                                    <GradientStop Color="{DynamicResource StoryVeilSolidColor}" Offset="1" />
                                 </LinearGradientBrush>
                             </Rectangle.Fill>
                         </Rectangle>
                     </Grid>
                 </Border>
                 <StackPanel VerticalAlignment="Bottom" Margin="30,0,30,28">
-                    <TextBlock Text="{Binding Eyebrow}" Style="{StaticResource Eyebrow}" Foreground="{StaticResource Accent}" />
+                    <TextBlock Text="{Binding Eyebrow}" Style="{StaticResource Eyebrow}" Foreground="{DynamicResource Accent}" />
                     <TextBlock Text="{Binding Headline}" Style="{StaticResource StoryBig}" FontSize="42" Margin="0,8,0,0" MaxHeight="190" />
-                    <TextBlock Text="{Binding Subline}" FontSize="16" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,10,0,0" />
+                    <TextBlock Text="{Binding Subline}" FontSize="16" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,10,0,0" />
                 </StackPanel>
             </Grid>
         </DataTemplate>
@@ -81,22 +81,22 @@
                 <!-- A large artwork fills the card; the text sits on a gradient over it -->
                 <Border Style="{StaticResource CoverTile}" CornerRadius="16">
                     <Grid>
-                        <Rectangle Fill="{StaticResource BgSurface}" />
+                        <Rectangle Fill="{DynamicResource BgSurface}" />
                         <Image Source="{Binding Image}" Stretch="UniformToFill" />
                         <Rectangle>
                             <Rectangle.Fill>
                                 <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
                                     <GradientStop Color="#00000000" Offset="0" />
                                     <GradientStop Color="#00000000" Offset="0.38" />
-                                    <GradientStop Color="#F0141210" Offset="0.78" />
-                                    <GradientStop Color="#FF141210" Offset="1" />
+                                    <GradientStop Color="{DynamicResource StoryVeilSoftColor}" Offset="0.78" />
+                                    <GradientStop Color="{DynamicResource StoryVeilSolidColor}" Offset="1" />
                                 </LinearGradientBrush>
                             </Rectangle.Fill>
                         </Rectangle>
                         <StackPanel VerticalAlignment="Bottom" Margin="30,0,30,28">
-                            <TextBlock Text="{Binding Eyebrow}" Style="{StaticResource Eyebrow}" Foreground="{StaticResource Accent}" />
+                            <TextBlock Text="{Binding Eyebrow}" Style="{StaticResource Eyebrow}" Foreground="{DynamicResource Accent}" />
                             <TextBlock Text="{Binding Headline}" Style="{StaticResource StoryBig}" FontSize="50" Margin="0,6,0,0" MaxHeight="220" />
-                            <TextBlock Text="{Binding Subline}" FontSize="16" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                            <TextBlock Text="{Binding Subline}" FontSize="16" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,8,0,0" />
                         </StackPanel>
                     </Grid>
                 </Border>
@@ -105,7 +105,7 @@
 
         <DataTemplate x:Key="StoryStats" DataType="{x:Type m:StoryPage}">
             <StackPanel VerticalAlignment="Center">
-                <TextBlock Text="{Binding Eyebrow}" Style="{StaticResource Eyebrow}" Foreground="{StaticResource Accent}" />
+                <TextBlock Text="{Binding Eyebrow}" Style="{StaticResource Eyebrow}" Foreground="{DynamicResource Accent}" />
                 <TextBlock Text="{Binding Headline}" Style="{StaticResource StoryBig}" FontSize="38" Margin="0,8,0,24" MaxHeight="190" />
                 <ItemsControl ItemsSource="{Binding Stats}">
                     <ItemsControl.ItemTemplate>
@@ -115,8 +115,8 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="{Binding Key}" FontSize="15" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="1" Text="{Binding Value}" FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="34" Foreground="{StaticResource Accent}" />
+                                <TextBlock Text="{Binding Key}" FontSize="15" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{Binding Value}" FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="34" Foreground="{DynamicResource Accent}" />
                             </Grid>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
@@ -128,8 +128,8 @@
     <Grid>
         <Grid.Background>
             <RadialGradientBrush>
-                <GradientStop Color="{StaticResource AccentSoftColor}" Offset="0" />
-                <GradientStop Color="{StaticResource BgBaseColor}" Offset="1" />
+                <GradientStop Color="{DynamicResource AccentSoftColor}" Offset="0" />
+                <GradientStop Color="{DynamicResource BgBaseColor}" Offset="1" />
             </RadialGradientBrush>
         </Grid.Background>
 
@@ -150,7 +150,7 @@
                     <Grid.Effect>
                         <DropShadowEffect BlurRadius="60" ShadowDepth="0" Opacity="0.7" RenderingBias="Performance" />
                     </Grid.Effect>
-                    <Border x:Name="Card" Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" CornerRadius="18" Padding="34,30" ClipToBounds="True">
+                    <Border x:Name="Card" Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderHairline}" BorderThickness="1" CornerRadius="18" Padding="34,30" ClipToBounds="True">
                         <Border.RenderTransform>
                             <TranslateTransform x:Name="CardSlide" />
                         </Border.RenderTransform>

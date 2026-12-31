@@ -6,7 +6,7 @@
         Width="440"
         SizeToContent="Height"
         Style="{StaticResource AppWindow}"
-        Background="{StaticResource BgSurface}"
+        Background="{DynamicResource BgSurface}"
         WindowStyle="None"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize">
@@ -17,7 +17,7 @@
         </Grid.RowDefinitions>
 
         <!-- Custom title bar: a borderless modeless window keeps one look, active or not -->
-        <Border Background="{StaticResource BgBase}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="0,0,0,1"
+        <Border Background="{DynamicResource BgBase}" BorderBrush="{DynamicResource BorderHairline}" BorderThickness="0,0,0,1"
                 MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
             <Grid>
                 <TextBlock Text="Needle" Style="{StaticResource Caption}" FontSize="12" VerticalAlignment="Center" Margin="14,0,0,0" />
@@ -42,10 +42,10 @@
 
             <StackPanel Grid.Row="1" Margin="0,20,0,0">
                 <TextBlock x:Name="CountText" Style="{StaticResource Caption}" FontSize="13" />
-                <Border x:Name="Track" Height="6" CornerRadius="3" Background="{StaticResource BgActive}" Margin="0,10,0,0" ClipToBounds="True" SizeChanged="SizeBar">
-                    <Border x:Name="Bar" HorizontalAlignment="Left" CornerRadius="3" Background="{StaticResource Accent}" Width="0" />
+                <Border x:Name="Track" Height="6" CornerRadius="3" Background="{DynamicResource BgActive}" Margin="0,10,0,0" ClipToBounds="True" SizeChanged="SizeBar">
+                    <Border x:Name="Bar" HorizontalAlignment="Left" CornerRadius="3" Background="{DynamicResource Accent}" Width="0" />
                 </Border>
-                <TextBlock x:Name="StatusText" Style="{StaticResource Caption}" FontSize="12.5" Foreground="{StaticResource TextTertiary}" Margin="0,8,0,0" />
+                <TextBlock x:Name="StatusText" Style="{StaticResource Caption}" FontSize="12.5" Foreground="{DynamicResource TextTertiary}" Margin="0,8,0,0" />
             </StackPanel>
 
             <TextBlock Grid.Row="2" Text="Playback keeps working meanwhile. Closing this window stops the pass." Style="{StaticResource Caption}" FontSize="12" TextWrapping="Wrap" Margin="0,14,0,0" />

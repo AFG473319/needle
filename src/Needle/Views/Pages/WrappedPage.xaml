@@ -7,7 +7,7 @@
     <UserControl.Resources>
         <!-- Month / Year switch on the Wrapped page -->
         <Style x:Key="SegmentButton" TargetType="{x:Type RadioButton}">
-            <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="Padding" Value="16,0" />
             <Setter Property="Height" Value="32" />
@@ -21,11 +21,11 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Pill" Property="Background" Value="{StaticResource BgElevated}" />
-                                <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+                                <Setter TargetName="Pill" Property="Background" Value="{DynamicResource BgElevated}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -52,9 +52,9 @@
             </Grid>
 
             <!-- Range -->
-            <Border Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" CornerRadius="10" Padding="6" HorizontalAlignment="Left" Margin="0,22,0,0">
+            <Border Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderHairline}" BorderThickness="1" CornerRadius="10" Padding="6" HorizontalAlignment="Left" Margin="0,22,0,0">
                 <StackPanel Orientation="Horizontal">
-                    <Border Background="{StaticResource BgBase}" CornerRadius="7" Padding="3">
+                    <Border Background="{DynamicResource BgBase}" CornerRadius="7" Padding="3">
                         <StackPanel Orientation="Horizontal">
                             <RadioButton Style="{StaticResource SegmentButton}" Content="Monthly" GroupName="WrappedRange" Click="WrappedMonthly_Click"
                                          IsChecked="{Binding WrappedRangeType, Converter={StaticResource EnumEquals}, ConverterParameter=Month, Mode=OneWay}" />
@@ -70,11 +70,11 @@
 
             <!-- Report -->
             <StackPanel Margin="0,26,0,0" Visibility="{Binding WrappedReport.HasData, Converter={StaticResource BoolToVis}}">
-                <Border Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" CornerRadius="14" Padding="28,24">
+                <Border Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderHairline}" BorderThickness="1" CornerRadius="14" Padding="28,24">
                     <StackPanel>
                         <TextBlock Text="{Binding WrappedReport.PeriodLabel}" Style="{StaticResource Eyebrow}" />
                         <TextBlock Text="{Binding WrappedReport.TotalTimeFormatted}" FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="64"
-                                   Foreground="{StaticResource Accent}" Margin="0,8,0,-4" />
+                                   Foreground="{DynamicResource Accent}" Margin="0,8,0,-4" />
                         <TextBlock Text="listened" Style="{StaticResource Caption}" FontSize="14.5" />
                         <Grid Margin="0,26,0,0">
                             <Grid.ColumnDefinitions>
@@ -120,7 +120,7 @@
             </StackPanel>
 
             <StackPanel Margin="0,30,0,0" Visibility="{Binding WrappedReport.HasData, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
-                <c:Icon Data="{StaticResource I.Sparkle}" Width="40" Height="40" StrokeThickness="1.2" Foreground="{StaticResource TextTertiary}" HorizontalAlignment="Left" />
+                <c:Icon Data="{StaticResource I.Sparkle}" Width="40" Height="40" StrokeThickness="1.2" Foreground="{DynamicResource TextTertiary}" HorizontalAlignment="Left" />
                 <TextBlock Text="Nothing to review yet" FontFamily="{StaticResource DisplayFont}" FontSize="22" Margin="0,16,0,0" />
                 <TextBlock Text="Play a few tracks in this range and Needle counts them here. The numbers never leave this computer." Style="{StaticResource EmptyHint}"
                            TextAlignment="Left" MaxWidth="420" HorizontalAlignment="Left" Margin="0,8,0,0" />

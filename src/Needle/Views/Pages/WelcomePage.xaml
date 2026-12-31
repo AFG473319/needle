@@ -6,8 +6,8 @@
              Style="{StaticResource PageHost}" Visibility="{Binding ShowWelcome, Converter={StaticResource BoolToVis}}">
 
     <!-- First run: no music folder -->
-    <Grid Background="{StaticResource BgBase}">
-        <c:Icon x:Name="WelcomeDisc" Data="{StaticResource I.Vinyl}" Width="620" Height="620" StrokeThickness="0.45" Foreground="{StaticResource BgElevated}"
+    <Grid Background="{DynamicResource BgBase}">
+        <c:Icon x:Name="WelcomeDisc" Data="{StaticResource I.Vinyl}" Width="620" Height="620" StrokeThickness="0.45" Foreground="{DynamicResource BgElevated}"
                 HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,140,-240,-240" IsHitTestVisible="False">
             <c:Icon.RenderTransform>
                 <RotateTransform CenterX="310" CenterY="310" />
@@ -25,9 +25,9 @@
 
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460" Margin="0,0,60,30">
             <Grid Width="64" Height="64" HorizontalAlignment="Center">
-                <Ellipse Width="54" Height="54" Stroke="{StaticResource Accent}" StrokeThickness="2.4" />
-                <Ellipse Width="13" Height="13" Fill="{StaticResource Accent}" />
-                <Line X1="50" Y1="5" X2="26" Y2="38" Stroke="{StaticResource Accent}" StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                <Ellipse Width="54" Height="54" Stroke="{DynamicResource Accent}" StrokeThickness="2.4" />
+                <Ellipse Width="13" Height="13" Fill="{DynamicResource Accent}" />
+                <Line X1="50" Y1="5" X2="26" Y2="38" Stroke="{DynamicResource Accent}" StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
             </Grid>
             <TextBlock Text="Your music, offline." FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="42" TextAlignment="Center" Margin="0,26,0,0" />
             <TextBlock Text="Point Needle at a folder of songs. Playback, playlists, lyrics and Wrapped all work with no connection, and nothing is uploaded."

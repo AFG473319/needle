@@ -13,11 +13,11 @@
                    FontFamily="{StaticResource DisplayFont}"
                    FontWeight="Light"
                    FontSize="20"
-                   Foreground="{StaticResource TextPrimary}"
+                   Foreground="{DynamicResource TextPrimary}"
                    TextWrapping="Wrap" />
         <TextBlock x:Name="MessageText"
                    FontSize="13.5"
-                   Foreground="{StaticResource TextSecondary}"
+                   Foreground="{DynamicResource TextSecondary}"
                    TextWrapping="Wrap"
                    LineHeight="20"
                    Margin="0,10,0,0" />

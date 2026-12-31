@@ -7,7 +7,7 @@
     <!-- Lists -->
     <Style TargetType="{x:Type ListBoxItem}">
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Padding" Value="8,0" />
@@ -18,8 +18,8 @@
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type ListBoxItem}">
                     <Grid>
-                        <Border x:Name="Hover" Background="{StaticResource BgHover}" CornerRadius="8" Opacity="0" />
-                        <Border x:Name="Selected" Background="{StaticResource BgActive}" CornerRadius="8" Opacity="0" />
+                        <Border x:Name="Hover" Background="{DynamicResource BgHover}" CornerRadius="8" Opacity="0" />
+                        <Border x:Name="Selected" Background="{DynamicResource BgActive}" CornerRadius="8" Opacity="0" />
                         <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                     </Grid>
                     <ControlTemplate.Triggers>
@@ -50,14 +50,14 @@
 
     <Style TargetType="{x:Type ListBox}">
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
     </Style>
 
     <Style x:Key="TrackRowStyle" TargetType="{x:Type ListViewItem}">
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Padding" Value="8,0" />
@@ -68,8 +68,8 @@
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type ListViewItem}">
                     <Grid>
-                        <Border x:Name="Hover" Background="{StaticResource BgHover}" CornerRadius="8" Opacity="0" />
-                        <Border x:Name="Selected" Background="{StaticResource BgActive}" CornerRadius="8" Opacity="0" />
+                        <Border x:Name="Hover" Background="{DynamicResource BgHover}" CornerRadius="8" Opacity="0" />
+                        <Border x:Name="Selected" Background="{DynamicResource BgActive}" CornerRadius="8" Opacity="0" />
                         <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                     </Grid>
                     <ControlTemplate.Triggers>
@@ -100,7 +100,7 @@
 
     <Style TargetType="{x:Type ListView}">
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="ItemContainerStyle" Value="{StaticResource TrackRowStyle}" />
         <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
@@ -126,7 +126,7 @@
 
     <!-- Sidebar playlist rows only look selected while the playlists page is open -->
     <Style x:Key="PlaylistItem" TargetType="{x:Type ListBoxItem}">
-        <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
         <Setter Property="Height" Value="34" />
         <Setter Property="Padding" Value="12,0" />
         <Setter Property="Margin" Value="0,1" />
@@ -135,10 +135,10 @@
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type ListBoxItem}">
                     <Grid>
-                        <Border x:Name="Hover" Background="{StaticResource BgHover}" CornerRadius="8" Opacity="0" />
-                        <Border x:Name="Active" Background="{StaticResource BgActive}" CornerRadius="8" Opacity="0" />
+                        <Border x:Name="Hover" Background="{DynamicResource BgHover}" CornerRadius="8" Opacity="0" />
+                        <Border x:Name="Active" Background="{DynamicResource BgActive}" CornerRadius="8" Opacity="0" />
                         <DockPanel Margin="{TemplateBinding Padding}">
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding TrackCountText}" FontSize="11.5" Foreground="{StaticResource TextTertiary}"
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding TrackCountText}" FontSize="11.5" Foreground="{DynamicResource TextTertiary}"
                                        VerticalAlignment="Center" Margin="8,0,0,0" />
                             <TextBlock Text="{Binding Name}" FontSize="13.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                         </DockPanel>
@@ -146,7 +146,7 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Hover" Property="Opacity" Value="1" />
-                            <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+                            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
                         </Trigger>
                         <MultiDataTrigger>
                             <MultiDataTrigger.Conditions>
@@ -154,7 +154,7 @@
                                 <Condition Binding="{Binding DataContext.CurrentPage, RelativeSource={RelativeSource AncestorType=Window}}" Value="Playlists" />
                             </MultiDataTrigger.Conditions>
                             <Setter TargetName="Active" Property="Opacity" Value="1" />
-                            <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+                            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
                         </MultiDataTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

@@ -9,7 +9,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type Control}">
-                    <Border BorderBrush="{StaticResource Accent}" BorderThickness="2" CornerRadius="6" Margin="-2" />
+                    <Border BorderBrush="{DynamicResource Accent}" BorderThickness="2" CornerRadius="6" Margin="-2" />
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -17,7 +17,7 @@
 
     <!-- Sidebar navigation: Tag carries the icon geometry -->
     <Style x:Key="NavButtonStyle" TargetType="{x:Type RadioButton}">
-        <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
         <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
         <Setter Property="FontSize" Value="13.5" />
         <Setter Property="Height" Value="34" />
@@ -30,8 +30,8 @@
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type RadioButton}">
                     <Grid>
-                        <Border x:Name="Hover" Background="{StaticResource BgHover}" CornerRadius="8" Opacity="0" />
-                        <Border x:Name="Active" Background="{StaticResource BgActive}" CornerRadius="8" Opacity="0" />
+                        <Border x:Name="Hover" Background="{DynamicResource BgHover}" CornerRadius="8" Opacity="0" />
+                        <Border x:Name="Active" Background="{DynamicResource BgActive}" CornerRadius="8" Opacity="0" />
                         <DockPanel Margin="{TemplateBinding Padding}">
                             <c:Icon DockPanel.Dock="Left"
                                     x:Name="NavIcon"
@@ -58,7 +58,7 @@
                                     </Storyboard>
                                 </BeginStoryboard>
                             </Trigger.ExitActions>
-                            <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+                            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
                             <Trigger.EnterActions>
@@ -75,8 +75,8 @@
                                     </Storyboard>
                                 </BeginStoryboard>
                             </Trigger.ExitActions>
-                            <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
-                            <Setter TargetName="NavIcon" Property="Foreground" Value="{StaticResource Accent}" />
+                            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+                            <Setter TargetName="NavIcon" Property="Foreground" Value="{DynamicResource Accent}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -86,8 +86,8 @@
 
     <!-- Buttons: Tag carries an optional icon geometry -->
     <Style x:Key="PrimaryButton" TargetType="{x:Type Button}">
-        <Setter Property="Background" Value="{StaticResource Accent}" />
-        <Setter Property="Foreground" Value="{StaticResource Ink}" />
+        <Setter Property="Background" Value="{DynamicResource Accent}" />
+        <Setter Property="Foreground" Value="{DynamicResource Ink}" />
         <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="FontWeight" Value="Normal" />
@@ -104,7 +104,7 @@
                             <ScaleTransform x:Name="Press" />
                         </Grid.RenderTransform>
                         <Border Background="{TemplateBinding Background}" CornerRadius="8" />
-                        <Border x:Name="Hover" Background="{StaticResource AccentHover}" CornerRadius="8" Opacity="0" />
+                        <Border x:Name="Hover" Background="{DynamicResource AccentHover}" CornerRadius="8" Opacity="0" />
                         <Grid Margin="{TemplateBinding Padding}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -168,15 +168,15 @@
     </Style>
 
     <Style x:Key="SecondaryButton" TargetType="{x:Type Button}">
-        <Setter Property="Background" Value="{StaticResource BgElevated}" />
-        <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+        <Setter Property="Background" Value="{DynamicResource BgElevated}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
         <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="FontWeight" Value="Normal" />
         <Setter Property="Padding" Value="14,8" />
         <Setter Property="MinHeight" Value="36" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="BorderBrush" Value="{StaticResource BorderHairline}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderHairline}" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingStyle}" />
         <Setter Property="Template">
@@ -190,7 +190,7 @@
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="8" />
-                        <Border x:Name="Hover" Background="{StaticResource BgHover}" CornerRadius="8" Opacity="0" />
+                        <Border x:Name="Hover" Background="{DynamicResource BgHover}" CornerRadius="8" Opacity="0" />
                         <Grid Margin="{TemplateBinding Padding}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -256,7 +256,7 @@
     <!-- Quiet text button used for secondary actions next to a primary one -->
     <Style x:Key="GhostButton" TargetType="{x:Type Button}">
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
         <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="FontWeight" Value="Normal" />
@@ -272,7 +272,7 @@
                         <Grid.RenderTransform>
                             <ScaleTransform x:Name="Press" />
                         </Grid.RenderTransform>
-                        <Border x:Name="Hover" Background="{StaticResource BgHover}" CornerRadius="8" Opacity="0" />
+                        <Border x:Name="Hover" Background="{DynamicResource BgHover}" CornerRadius="8" Opacity="0" />
                         <Grid Margin="{TemplateBinding Padding}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -307,7 +307,7 @@
                                     </Storyboard>
                                 </BeginStoryboard>
                             </Trigger.ExitActions>
-                            <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+                            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
                             <Trigger.EnterActions>
@@ -339,7 +339,7 @@
     <!-- Round icon-only button -->
     <Style x:Key="IconButton" TargetType="{x:Type Button}">
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
         <Setter Property="Width" Value="34" />
         <Setter Property="Height" Value="34" />
         <Setter Property="BorderThickness" Value="0" />
@@ -354,7 +354,7 @@
                             <ScaleTransform x:Name="Press" />
                         </Grid.RenderTransform>
                         <Border Background="{TemplateBinding Background}" CornerRadius="17" />
-                        <Border x:Name="Hover" Background="{StaticResource BgHover}" CornerRadius="17" Opacity="0" />
+                        <Border x:Name="Hover" Background="{DynamicResource BgHover}" CornerRadius="17" Opacity="0" />
                         <StackPanel Orientation="Horizontal"
                                     Margin="{TemplateBinding Padding}"
                                     HorizontalAlignment="Center"
@@ -417,15 +417,15 @@
 
     <!-- Transport buttons read brighter than utility icon buttons -->
     <Style x:Key="TransportButton" TargetType="{x:Type Button}" BasedOn="{StaticResource IconButton}">
-        <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
         <Setter Property="Width" Value="36" />
         <Setter Property="Height" Value="36" />
     </Style>
 
     <!-- Round play / pause button -->
     <Style x:Key="PlayCircleButton" TargetType="{x:Type Button}">
-        <Setter Property="Background" Value="{StaticResource TextPrimary}" />
-        <Setter Property="Foreground" Value="{StaticResource Ink}" />
+        <Setter Property="Background" Value="{DynamicResource TextPrimary}" />
+        <Setter Property="Foreground" Value="{DynamicResource Ink}" />
         <Setter Property="Width" Value="42" />
         <Setter Property="Height" Value="42" />
         <Setter Property="BorderThickness" Value="0" />
@@ -440,7 +440,7 @@
                             <ScaleTransform x:Name="Press" />
                         </Grid.RenderTransform>
                         <Border Background="{TemplateBinding Background}" CornerRadius="21" />
-                        <Border x:Name="Hover" Background="{StaticResource AccentHover}" CornerRadius="21" Opacity="0" />
+                        <Border x:Name="Hover" Background="{DynamicResource AccentHover}" CornerRadius="21" Opacity="0" />
                         <Grid Margin="{TemplateBinding Padding}">
                             <!-- The glyph fills the circle at any button size -->
                             <c:Icon x:Name="BtnIcon"
@@ -497,7 +497,7 @@
     <!-- Tile buttons have no chrome of their own; the hover effects live in the tile templates -->
     <Style x:Key="TileButton" TargetType="{x:Type Button}">
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
         <Setter Property="Padding" Value="6" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingStyle}" />
@@ -521,7 +521,7 @@
 
     <!-- Inline text that opens something: quiet until hovered -->
     <Style x:Key="LinkButton" TargetType="{x:Type Button}">
-        <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Padding" Value="0" />
         <Setter Property="Margin" Value="0" />
@@ -546,10 +546,10 @@
         </Setter>
         <Style.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+                <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
             </Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True">
-                <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+                <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
             </Trigger>
         </Style.Triggers>
     </Style>

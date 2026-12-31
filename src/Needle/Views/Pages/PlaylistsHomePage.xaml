@@ -9,8 +9,8 @@
     <!-- Playlists page with nothing open, and no playlists created yet -->
     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"
                 Visibility="{Binding Playlists.Count, Converter={StaticResource CountToVis}, ConverterParameter=invert}">
-        <Border Width="86" Height="86" CornerRadius="14" Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" HorizontalAlignment="Center">
-            <c:Icon Data="{StaticResource I.PlaylistPlus}" Width="38" Height="38" StrokeThickness="1.3" Foreground="{StaticResource TextTertiary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        <Border Width="86" Height="86" CornerRadius="14" Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderHairline}" BorderThickness="1" HorizontalAlignment="Center">
+            <c:Icon Data="{StaticResource I.PlaylistPlus}" Width="38" Height="38" StrokeThickness="1.3" Foreground="{DynamicResource TextTertiary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Border>
         <TextBlock Text="No playlists yet" FontFamily="{StaticResource DisplayFont}" FontSize="22" TextAlignment="Center" Margin="0,20,0,0" />
         <TextBlock Text="Playlists keep albums, moods and road trips in order. They live on this computer only." Style="{StaticResource EmptyHint}" Margin="0,8,0,0" />
@@ -22,7 +22,7 @@
                   Visibility="{Binding Playlists.Count, Converter={StaticResource CountToVis}}">
         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Width="420"
                     MinHeight="{Binding ActualHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}" Margin="0,24">
-        <c:Icon Data="{StaticResource I.PlaylistPlus}" Width="44" Height="44" StrokeThickness="1.2" Foreground="{StaticResource TextTertiary}" HorizontalAlignment="Center" />
+        <c:Icon Data="{StaticResource I.PlaylistPlus}" Width="44" Height="44" StrokeThickness="1.2" Foreground="{DynamicResource TextTertiary}" HorizontalAlignment="Center" />
         <TextBlock Text="Choose a playlist" FontFamily="{StaticResource DisplayFont}" FontSize="24" TextAlignment="Center" Margin="0,16,0,0" />
         <TextBlock Text="Or start a new one. Everything stays on this computer." Style="{StaticResource EmptyHint}" Margin="0,6,0,18" TextAlignment="Center" />
         <ItemsControl ItemsSource="{Binding Playlists}" HorizontalAlignment="Stretch">
@@ -33,7 +33,7 @@
                             CommandParameter="{Binding}">
                         <Grid>
                             <TextBlock Text="{Binding Name}" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{Binding TrackCountText}" FontSize="12" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="12,0,0,0" />
+                            <TextBlock Text="{Binding TrackCountText}" FontSize="12" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="12,0,0,0" />
                         </Grid>
                     </Button>
                 </DataTemplate>

@@ -6,18 +6,18 @@
     <UserControl.Resources>
         <!-- Search field: the pill lights up while the input has focus -->
         <Style x:Key="SearchPill" TargetType="{x:Type Border}">
-            <Setter Property="Background" Value="{StaticResource BgBase}" />
-            <Setter Property="BorderBrush" Value="{StaticResource BorderHairline}" />
+            <Setter Property="Background" Value="{DynamicResource BgBase}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderHairline}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="10" />
             <Setter Property="Height" Value="44" />
             <Setter Property="Padding" Value="14,0,6,0" />
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="BorderBrush" Value="{StaticResource TextTertiary}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource TextTertiary}" />
                 </Trigger>
                 <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                    <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -25,7 +25,7 @@
         <!-- Source tab: quiet until chosen -->
         <Style x:Key="SourceTab" TargetType="{x:Type RadioButton}">
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
             <Setter Property="FontSize" Value="12.5" />
             <Setter Property="Padding" Value="14,6" />
             <Setter Property="Cursor" Value="Hand" />
@@ -41,15 +41,15 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsChecked" Value="True">
-                    <Setter Property="Background" Value="{StaticResource BgActive}" />
-                    <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+                    <Setter Property="Background" Value="{DynamicResource BgActive}" />
+                    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
                 </Trigger>
             </Style.Triggers>
         </Style>
 
         <!-- Result row: quiet hover, accent-tinted selection -->
         <Style x:Key="DownloadResultItem" TargetType="{x:Type ListBoxItem}">
-            <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Padding" Value="10,0" />
@@ -61,8 +61,8 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="{x:Type ListBoxItem}">
                         <Grid>
-                            <Border x:Name="Hover" Background="{StaticResource BgHover}" CornerRadius="10" Opacity="0" />
-                            <Border x:Name="Selected" Background="{StaticResource AccentSoft}" CornerRadius="10" Opacity="0" />
+                            <Border x:Name="Hover" Background="{DynamicResource BgHover}" CornerRadius="10" Opacity="0" />
+                            <Border x:Name="Selected" Background="{DynamicResource AccentSoft}" CornerRadius="10" Opacity="0" />
                             <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" />
                         </Grid>
                         <ControlTemplate.Triggers>
@@ -101,14 +101,14 @@
                 </Grid.ColumnDefinitions>
                 <Border Width="48" Height="48" Style="{StaticResource CoverTile}" CornerRadius="9" VerticalAlignment="Center">
                     <Grid>
-                        <c:Icon Data="{StaticResource I.Note}" Width="18" Height="18" Foreground="{StaticResource TextTertiary}"
+                        <c:Icon Data="{StaticResource I.Note}" Width="18" Height="18" Foreground="{DynamicResource TextTertiary}"
                                 HorizontalAlignment="Center" VerticalAlignment="Center" />
                         <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
                     </Grid>
                 </Border>
                 <StackPanel Grid.Column="1" Margin="12,0,8,0" VerticalAlignment="Center">
                     <TextBlock x:Name="ResultTitle" Text="{Binding Title}" FontSize="13.5" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Text="{Binding Subtitle}" FontSize="12" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                    <TextBlock Text="{Binding Subtitle}" FontSize="12" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
                 </StackPanel>
                 <Button x:Name="ResultDownload" Grid.Column="2" Style="{StaticResource IconButton}" Width="32" Height="32" Padding="0"
                         Tag="{StaticResource I.Download}" ToolTip="Download this song" AutomationProperties.Name="Download this song"
@@ -117,8 +117,8 @@
             </Grid>
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
-                    <Setter TargetName="ResultTitle" Property="Foreground" Value="{StaticResource Accent}" />
-                    <Setter TargetName="ResultDownload" Property="Foreground" Value="{StaticResource Accent}" />
+                    <Setter TargetName="ResultTitle" Property="Foreground" Value="{DynamicResource Accent}" />
+                    <Setter TargetName="ResultDownload" Property="Foreground" Value="{DynamicResource Accent}" />
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
@@ -132,14 +132,14 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="{x:Type ProgressBar}">
                         <Grid ClipToBounds="True">
-                            <Border x:Name="PART_Track" Background="{StaticResource BgActive}" CornerRadius="3" />
-                            <Border x:Name="PART_Indicator" HorizontalAlignment="Left" Background="{StaticResource Accent}" CornerRadius="3" />
+                            <Border x:Name="PART_Track" Background="{DynamicResource BgActive}" CornerRadius="3" />
+                            <Border x:Name="PART_Indicator" HorizontalAlignment="Left" Background="{DynamicResource Accent}" CornerRadius="3" />
                             <Border x:Name="Sweep" CornerRadius="3" Opacity="0">
                                 <Border.Background>
                                     <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                        <GradientStop Color="{StaticResource AccentColor}" Offset="0" />
-                                        <GradientStop Color="{StaticResource AccentColor}" Offset="0.55" />
-                                        <GradientStop Color="#00E6A23C" Offset="1" />
+                                        <GradientStop Color="{DynamicResource AccentColor}" Offset="0" />
+                                        <GradientStop Color="{DynamicResource AccentColor}" Offset="0.55" />
+                                        <GradientStop Color="{DynamicResource AccentTransparentColor}" Offset="1" />
                                     </LinearGradientBrush>
                                 </Border.Background>
                             </Border>
@@ -185,12 +185,12 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <Border Width="40" Height="40" CornerRadius="11" Background="{StaticResource AccentSoft}" VerticalAlignment="Top">
-                        <c:Icon Data="{StaticResource I.Warning}" Width="19" Height="19" Foreground="{StaticResource Accent}"
+                    <Border Width="40" Height="40" CornerRadius="11" Background="{DynamicResource AccentSoft}" VerticalAlignment="Top">
+                        <c:Icon Data="{StaticResource I.Warning}" Width="19" Height="19" Foreground="{DynamicResource Accent}"
                                 HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <StackPanel Grid.Column="1" Margin="14,0,0,0">
-                        <TextBlock Text="yt-dlp wasn't found" FontSize="14" Foreground="{StaticResource TextPrimary}" />
+                        <TextBlock Text="yt-dlp wasn't found" FontSize="14" Foreground="{DynamicResource TextPrimary}" />
                         <TextBlock Text="Downloads run through yt-dlp, a separate free tool that normally ships next to Needle.exe. If this copy is missing it, download the single yt-dlp.exe file (about 24 MB) from github.com/yt-dlp/yt-dlp — no installers or extra tools needed — and place it next to Needle.exe, or in %LocalAppData%\Needle\tools. Needle never downloads anything by itself."
                                    Style="{StaticResource Caption}" FontSize="12.5" TextWrapping="Wrap" LineHeight="19" MaxWidth="660" Margin="0,4,0,0" HorizontalAlignment="Left" />
                     </StackPanel>
@@ -203,7 +203,7 @@
 
                     <!-- Source selector -->
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                        <Border Background="{StaticResource BgBase}" BorderBrush="{StaticResource BorderHairline}"
+                        <Border Background="{DynamicResource BgBase}" BorderBrush="{DynamicResource BorderHairline}"
                                 BorderThickness="1" CornerRadius="8" Padding="3">
                             <StackPanel Orientation="Horizontal">
                                 <RadioButton GroupName="DownloadSource" Content="YouTube" Style="{StaticResource SourceTab}"
@@ -228,13 +228,13 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <c:Icon Data="{StaticResource I.Search}" Width="17" Height="17" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" />
+                                <c:Icon Data="{StaticResource I.Search}" Width="17" Height="17" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center" />
                                 <Grid Grid.Column="1" Margin="10,0,0,0">
                                     <TextBox x:Name="DownloadSearchBox" Text="{Binding DownloadQuery, UpdateSourceTrigger=PropertyChanged}"
                                              Style="{StaticResource SearchTextBox}" FontSize="14" KeyDown="DownloadSearchBox_KeyDown"
                                              FocusVisualStyle="{x:Null}"
                                              AutomationProperties.Name="Search for a song or paste a link" />
-                                    <TextBlock Text="Song, artist, or a link" FontSize="14" Foreground="{StaticResource TextTertiary}"
+                                    <TextBlock Text="Song, artist, or a link" FontSize="14" Foreground="{DynamicResource TextTertiary}"
                                                VerticalAlignment="Center" IsHitTestVisible="False">
                                         <TextBlock.Style>
                                             <Style TargetType="{x:Type TextBlock}">
@@ -280,7 +280,7 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="RESULTS" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="1" Text="{Binding DownloadResults.Count, Converter={StaticResource CountText}, ConverterParameter=result}"
-                                       FontSize="11.5" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" />
+                                       FontSize="11.5" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center" />
                         </Grid>
                         <ListBox x:Name="DownloadResultsList" ItemsSource="{Binding DownloadResults}" SelectedItem="{Binding SelectedDownloadResult}"
                                  ItemTemplate="{StaticResource DownloadResultTemplate}" ItemContainerStyle="{StaticResource DownloadResultItem}"
@@ -289,7 +289,7 @@
                     </StackPanel>
 
                     <!-- Divider -->
-                    <Border Height="1" Background="{StaticResource BorderHairline}" Margin="0,18,0,0" SnapsToDevicePixels="True" />
+                    <Border Height="1" Background="{DynamicResource BorderHairline}" Margin="0,18,0,0" SnapsToDevicePixels="True" />
 
                     <!-- Save location -->
                     <Grid Margin="0,16,0,0">
@@ -298,25 +298,25 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <Border Width="38" Height="38" CornerRadius="10" Background="{StaticResource BgBase}"
-                                BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" VerticalAlignment="Center">
-                            <c:Icon Data="{StaticResource I.Folder}" Width="17" Height="17" Foreground="{StaticResource Accent}"
+                        <Border Width="38" Height="38" CornerRadius="10" Background="{DynamicResource BgBase}"
+                                BorderBrush="{DynamicResource BorderHairline}" BorderThickness="1" VerticalAlignment="Center">
+                            <c:Icon Data="{StaticResource I.Folder}" Width="17" Height="17" Foreground="{DynamicResource Accent}"
                                     HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <StackPanel Grid.Column="1" Margin="13,0,12,0" VerticalAlignment="Center">
                             <TextBlock Text="SAVE TO" Style="{StaticResource Eyebrow}" />
-                            <TextBlock Text="{Binding DownloadFolder}" FontSize="13" Foreground="{StaticResource TextPrimary}"
+                            <TextBlock Text="{Binding DownloadFolder}" FontSize="13" Foreground="{DynamicResource TextPrimary}"
                                        TextTrimming="CharacterEllipsis" ToolTip="{Binding DownloadFolder}" Margin="0,2,0,0" />
                         </StackPanel>
                         <Button Grid.Column="2" Content="Choose folder" Style="{StaticResource SecondaryButton}" Tag="{StaticResource I.FolderOpen}"
                                 Command="{Binding ChooseDownloadFolderCommand}" VerticalAlignment="Center" />
                     </Grid>
                     <StackPanel Orientation="Horizontal" Margin="51,9,0,0">
-                        <c:Icon Data="{StaticResource I.Check}" Width="13" Height="13" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,1,7,0"
+                        <c:Icon Data="{StaticResource I.Check}" Width="13" Height="13" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,1,7,0"
                                 Visibility="{Binding IsDownloadFolderInLibrary, Converter={StaticResource BoolToVis}}" />
-                        <c:Icon Data="{StaticResource I.Info}" Width="13" Height="13" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" Margin="0,1,7,0"
+                        <c:Icon Data="{StaticResource I.Info}" Width="13" Height="13" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center" Margin="0,1,7,0"
                                 Visibility="{Binding IsDownloadFolderInLibrary, Converter={StaticResource BoolToVis}, ConverterParameter=invert}" />
-                        <TextBlock FontSize="12" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" LineHeight="17" MaxWidth="560">
+                        <TextBlock FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" LineHeight="17" MaxWidth="560">
                             <TextBlock.Style>
                                 <Style TargetType="{x:Type TextBlock}">
                                     <Setter Property="Text" Value="This folder is outside your music folder, so downloads are saved here but won't appear in your library." />
@@ -331,7 +331,7 @@
                     </StackPanel>
 
                     <!-- Divider -->
-                    <Border Height="1" Background="{StaticResource BorderHairline}" Margin="0,18,0,0" SnapsToDevicePixels="True" />
+                    <Border Height="1" Background="{DynamicResource BorderHairline}" Margin="0,18,0,0" SnapsToDevicePixels="True" />
 
                     <!-- Cookies for YouTube -->
                     <Grid Margin="0,16,0,0">
@@ -340,14 +340,14 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <Border Width="38" Height="38" CornerRadius="10" Background="{StaticResource BgBase}"
-                                BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" VerticalAlignment="Center">
-                            <c:Icon Data="{StaticResource I.Shield}" Width="17" Height="17" Foreground="{StaticResource Accent}"
+                        <Border Width="38" Height="38" CornerRadius="10" Background="{DynamicResource BgBase}"
+                                BorderBrush="{DynamicResource BorderHairline}" BorderThickness="1" VerticalAlignment="Center">
+                            <c:Icon Data="{StaticResource I.Shield}" Width="17" Height="17" Foreground="{DynamicResource Accent}"
                                     HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <StackPanel Grid.Column="1" Margin="13,0,14,0" VerticalAlignment="Center">
                             <TextBlock Text="{Binding CookieSectionTitle}" Style="{StaticResource Eyebrow}" />
-                            <TextBlock Text="{Binding CookieStatusText}" FontSize="12" Foreground="{StaticResource TextSecondary}"
+                            <TextBlock Text="{Binding CookieStatusText}" FontSize="12" Foreground="{DynamicResource TextSecondary}"
                                        TextWrapping="Wrap" LineHeight="17" Margin="0,3,0,0" />
                         </StackPanel>
                         <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right">
@@ -367,7 +367,7 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="SEARCHING" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1" Text="This can take a few seconds" FontSize="12" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="This can take a few seconds" FontSize="12" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center" />
                         </Grid>
                         <ProgressBar Style="{StaticResource DownloadProgress}" IsIndeterminate="True" Margin="0,8,0,0" />
                     </StackPanel>
@@ -381,7 +381,7 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="DOWNLOADING" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="1" Text="{Binding DownloadProgressPercent, StringFormat={}{0:0}%}"
-                                       FontSize="12" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" />
+                                       FontSize="12" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
                         </Grid>
                         <ProgressBar Style="{StaticResource DownloadProgress}" Minimum="0" Maximum="100" Margin="0,8,0,0"
                                      Value="{Binding DownloadProgressPercent, Mode=OneWay}" />
@@ -393,9 +393,9 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <c:Icon Data="{StaticResource I.Info}" Width="14" Height="14" Foreground="{StaticResource TextTertiary}"
+                        <c:Icon Data="{StaticResource I.Info}" Width="14" Height="14" Foreground="{DynamicResource TextTertiary}"
                                 VerticalAlignment="Top" Margin="0,2,8,0" />
-                        <TextBlock Grid.Column="1" Text="{Binding DownloadStatusText}" FontSize="12.5" Foreground="{StaticResource TextSecondary}"
+                        <TextBlock Grid.Column="1" Text="{Binding DownloadStatusText}" FontSize="12.5" Foreground="{DynamicResource TextSecondary}"
                                    TextWrapping="Wrap" LineHeight="18" />
                     </Grid>
 
