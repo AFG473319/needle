@@ -743,7 +743,7 @@ namespace Needle.ViewModels
             {
                 MarkPlayingTrack(track);
                 CurrentTrack = track;
-                CurrentArtwork = _artwork.LoadImage(track.ArtworkPath, 600);
+                _pendingRestoredArtwork = track;
                 PositionSeconds = resumePosition;
                 DurationSeconds = track.DurationSeconds;
                 LoadLyrics(track);
@@ -752,6 +752,7 @@ namespace Needle.ViewModels
             }
         }
 
+        private Track? _pendingRestoredArtwork;
         private Track? _restoredQueueTrack;
         private double _restoredQueuePosition;
         private int _restoredQueueGeneration;

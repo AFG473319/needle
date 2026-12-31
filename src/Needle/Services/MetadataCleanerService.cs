@@ -42,6 +42,23 @@ namespace Needle.Services
         // compilation cost of RegexOptions.Compiled.
         private static readonly ConcurrentDictionary<string, Regex> WordPatterns = new(StringComparer.OrdinalIgnoreCase);
         private static readonly ConcurrentDictionary<string, Regex> ArtistPrefixPatterns = new(StringComparer.OrdinalIgnoreCase);
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, string[]> SortedWords = new();
+
+        /// <summary>Blocklist words longest first, computed once per list instance instead of on every tag.</summary>
+        private static string[] LongestFirst(IReadOnlyCollection<string> words)
+        {
+            if (words is string[] array && IsLongestFirst(array))
+                return array;
+            return SortedWords.GetValue(words, w => Enumerable.OrderByDescending((IReadOnlyCollection<string>)w, x => x.Length).ToArray());
+        }
+
+        private static bool IsLongestFirst(string[] words)
+        {
+            for (var i = 1; i < words.Length; i++)
+                if (words[i].Length > words[i - 1].Length)
+                    return false;
+            return true;
+        }
 
         private static Regex WordPattern(string word)
             => WordPatterns.GetOrAdd(word, w => new Regex(@"(?<![\w@.])" + Regex.Escape(w) + @"(?![\w])", RegexOptions.IgnoreCase));
@@ -281,7 +298,7 @@ namespace Needle.Services
                 value = KbpsWord.Replace(value, " ");
 
             // Whole words from the blocklist, but only while something readable would remain
-            foreach (var word in words.OrderByDescending(w => w.Length))
+            foreach (var word in LongestFirst(words))
             {
                 if (value.IndexOf(word, StringComparison.OrdinalIgnoreCase) < 0)
                     continue;

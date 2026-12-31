@@ -221,6 +221,12 @@ namespace Needle.ViewModels
             if (_windowRendered)
                 return;
             _windowRendered = true;
+            var pendingArtwork = _pendingRestoredArtwork;
+            _pendingRestoredArtwork = null;
+            if (pendingArtwork != null && ReferenceEquals(CurrentTrack, pendingArtwork))
+            {
+                try { CurrentArtwork = _artwork.LoadImage(pendingArtwork.ArtworkPath, 600); } catch { }
+            }
             FlushPendingShelfArtwork();
             if (_artistImagesPending)
             {

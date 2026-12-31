@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Needle.Services;
@@ -22,12 +23,12 @@ namespace Needle.Views
         private readonly MediaKeysService? _mediaKeys;
         internal bool HarnessMode { get; }
         internal string? HarnessDataDirectory { get; }
-        private readonly ImageSource _iconPrev;
-        private readonly ImageSource _iconPlay;
-        private readonly ImageSource _iconPause;
-        private readonly ImageSource _iconNext;
-        private readonly ImageSource _iconHeart;
-        private readonly ImageSource _iconHeartFilled;
+        private ImageSource? _iconPrev;
+        private ImageSource? _iconPlay;
+        private ImageSource? _iconPause;
+        private ImageSource? _iconNext;
+        private ImageSource? _iconHeart;
+        private ImageSource? _iconHeartFilled;
         private readonly DispatcherTimer _toastTimer;
         private readonly DispatcherTimer _windowSaveTimer;
         private Rect _normalBounds;
@@ -53,17 +54,13 @@ namespace Needle.Views
             MinWidth = Math.Min(MinWidth, availableWidth);
             MinHeight = Math.Min(MinHeight, availableHeight);
 
-            _iconPrev = CreateThumbIcon("I.Prev");
-            _iconPlay = CreateThumbIcon("I.Play");
-            _iconPause = CreateThumbIcon("I.Pause");
-            _iconNext = CreateThumbIcon("I.Next");
-            _iconHeart = CreateThumbIcon("I.Heart");
-            _iconHeartFilled = CreateThumbIcon("I.Heart", filled: true);
-
-            ThumbPrev.ImageSource = _iconPrev;
-            ThumbPlayPause.ImageSource = _iconPlay;
-            ThumbNext.ImageSource = _iconNext;
-            ThumbFavorite.ImageSource = _iconHeart;
+            // The taskbar thumbnail icons are drawn after the first frame; building them here
+            // would delay the window becoming visible.
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+            {
+                InitTaskbarIcons();
+                UpdateExternalControls();
+            }));
 
             var harnessDb = harnessMode && !string.IsNullOrWhiteSpace(dataDir)
                 ? System.IO.Path.Combine(dataDir, "needle.db")
@@ -120,6 +117,23 @@ namespace Needle.Views
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
             UpdateExternalControls();
+        }
+
+        private void InitTaskbarIcons()
+        {
+            if (_iconPlay != null)
+                return;
+            _iconPrev = CreateThumbIcon("I.Prev");
+            _iconPlay = CreateThumbIcon("I.Play");
+            _iconPause = CreateThumbIcon("I.Pause");
+            _iconNext = CreateThumbIcon("I.Next");
+            _iconHeart = CreateThumbIcon("I.Heart");
+            _iconHeartFilled = CreateThumbIcon("I.Heart", filled: true);
+
+            ThumbPrev.ImageSource = _iconPrev;
+            ThumbPlayPause.ImageSource = _iconPlay;
+            ThumbNext.ImageSource = _iconNext;
+            ThumbFavorite.ImageSource = _iconHeart;
         }
 
         private bool _restoredQueueLoadScheduled;
@@ -262,11 +276,15 @@ namespace Needle.Views
             var track = _vm.CurrentTrack;
             var playing = _vm.IsPlaying;
 
-            ThumbPlayPause.ImageSource = playing ? _iconPause : _iconPlay;
+            if (_iconPlay != null)
+            {
+                ThumbPlayPause.ImageSource = playing ? _iconPause : _iconPlay;
+                var isFavorite = track?.IsFavorite == true;
+                ThumbFavorite.ImageSource = isFavorite ? _iconHeartFilled : _iconHeart;
+            }
             ThumbPlayPause.Description = playing ? "Pause" : "Play";
-            var isFavorite = track?.IsFavorite == true;
-            ThumbFavorite.ImageSource = isFavorite ? _iconHeartFilled : _iconHeart;
-            ThumbFavorite.Description = isFavorite ? "Remove from Favorites" : "Add to Favorites";
+            var favorite = track?.IsFavorite == true;
+            ThumbFavorite.Description = favorite ? "Remove from Favorites" : "Add to Favorites";
             TaskbarInfo.Description = track != null
                 ? $"{track.Title} — {track.Artist}"
                 : "Needle";
@@ -284,6 +302,8 @@ namespace Needle.Views
                 return;
 
             ToastText.Text = message;
+            // The shadow is made on the first notice so the first frame does not render it.
+            Toast.Effect ??= new DropShadowEffect { BlurRadius = 16, ShadowDepth = 4, Opacity = 0.5, RenderingBias = RenderingBias.Performance };
             Toast.BeginAnimation(OpacityProperty, null);
             Toast.Opacity = 0;
             Toast.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(160)));

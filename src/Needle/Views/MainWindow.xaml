@@ -65,9 +65,6 @@
         <Border x:Name="Toast" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,-50,0,0"
                 Background="{StaticResource BgElevated}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1" CornerRadius="8" Padding="14,8"
                 Opacity="0" IsHitTestVisible="False">
-            <Border.Effect>
-                <DropShadowEffect BlurRadius="16" ShadowDepth="4" Opacity="0.5" RenderingBias="Performance" />
-            </Border.Effect>
             <TextBlock x:Name="ToastText" FontSize="12.5" Foreground="{StaticResource TextPrimary}" MaxWidth="520"
                        TextWrapping="Wrap" LineHeight="17" TextAlignment="Center" />
         </Border>
