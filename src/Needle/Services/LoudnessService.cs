@@ -23,13 +23,16 @@ namespace Needle.Services
     /// computed from the decoded samples on this computer; audio files are never modified.
     /// The RMS figure uses the same two-stage gating idea as BS.1770 (absolute gate, then a
     /// relative gate 10 dB below the ungated level) over 400 ms blocks, which keeps quiet
-    /// intros and silence from dragging a loud song's average down.
+    /// intros and silence from dragging a loud song's average down. Channel powers are
+    /// summed, so a mono and a stereo song at the same level per channel measure the same
+    /// difference as they sound.
     /// </summary>
     public static class LoudnessService
     {
-        /// <summary>Average loudness every song is matched to, in gated RMS dBFS.</summary>
-        public const double AverageTargetDb = -18.0;
-        /// <summary>Peaks are matched to (and never boosted past) this level, in dBFS.</summary>
+        /// <summary>Average loudness every song is matched to, in gated RMS dBFS summed
+        /// over channels (about -15 LUFS for stereo music).</summary>
+        public const double AverageTargetDb = -15.0;
+        /// <summary>Boosts that would raise peaks above this level are limited in playback, in dBFS.</summary>
         public const double PeakCeilingDb = -1.0;
         public const double MinGainDb = -18.0;
         public const double MaxGainDb = 18.0;
@@ -80,8 +83,10 @@ namespace Needle.Services
             return 10.0 * Math.Log10(gatedSum / gatedCount);
         }
 
-        /// <summary>Gain (dB) for one measured track. Boosts are capped so the boosted peak
-        /// stays at or below the ceiling; cuts are capped at <see cref="MinGainDb"/>.</summary>
+        /// <summary>Gain (dB) for one measured track: average mode matches the target
+        /// loudness, peak mode matches the peak ceiling. Boosts are not held back by the
+        /// song's own peak; the playback limiter keeps the boosted peaks under the ceiling.
+        /// The gain is capped to <see cref="MinGainDb"/>..<see cref="MaxGainDb"/>.</summary>
         public static double ComputeGainDb(LoudnessMeasurement measurement, Models.LoudnessMode mode)
         {
             var gain = mode == Models.LoudnessMode.Peak
@@ -89,12 +94,7 @@ namespace Needle.Services
                 : AverageTargetDb - measurement.RmsDb;
             if (!double.IsFinite(gain))
                 return 0.0;
-
-            gain = Math.Clamp(gain, MinGainDb, MaxGainDb);
-            var peakCap = PeakCeilingDb - measurement.PeakDb;
-            if (double.IsFinite(peakCap))
-                gain = Math.Min(gain, peakCap);
-            return gain;
+            return Math.Clamp(gain, MinGainDb, MaxGainDb);
         }
 
         /// <summary>Linear playback gain for a track, or 1.0 when normalization is off or unmeasured.</summary>
@@ -142,7 +142,7 @@ namespace Needle.Services
                                 peak = abs;
                             frameSum += (double)sample * sample;
                         }
-                        blockSumSquares += frameSum / channels;
+                        blockSumSquares += frameSum;
                         blockFramesSeen++;
                         if (blockFramesSeen >= blockFrames)
                         {

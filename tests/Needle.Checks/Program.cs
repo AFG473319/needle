@@ -37,6 +37,7 @@ namespace Needle.Checks
                 FileEditorChecks(tempRoot);
                 RegressionChecks(tempRoot);
                 AudioPrefetchChecks(tempRoot);
+                LimiterChecks();
                 BackgroundPriorityChecks();
                 SleepTimerChecks();
             }
@@ -461,10 +462,10 @@ namespace Needle.Checks
                 "relative gate excludes the quiet intro");
             Check(LoudnessService.ComputeRmsDb(new[] { 0.0, 0.0 }) == null, "silent blocks have no RMS");
 
-            Check(Near(LoudnessService.ComputeGainDb(new LoudnessMeasurement(-10, -3), LoudnessMode.Average), -8, 0.001),
+            Check(Near(LoudnessService.ComputeGainDb(new LoudnessMeasurement(-10, -3), LoudnessMode.Average), -5, 0.001),
                 "average mode turns a loud song down to the target");
-            Check(Near(LoudnessService.ComputeGainDb(new LoudnessMeasurement(-30, -2), LoudnessMode.Average), 1, 0.001),
-                "average boost is capped so the peak cannot clip");
+            Check(Near(LoudnessService.ComputeGainDb(new LoudnessMeasurement(-30, -2), LoudnessMode.Average), 15, 0.001),
+                "average mode raises a quiet song to the target even when its peaks are near the top");
             Check(Near(LoudnessService.ComputeGainDb(new LoudnessMeasurement(-20, -9), LoudnessMode.Peak), 8, 0.001),
                 "peak mode matches the loudest peak");
             Check(Near(LoudnessService.ComputeGainDb(new LoudnessMeasurement(-40, -40), LoudnessMode.Peak), 18, 0.001),
@@ -473,7 +474,7 @@ namespace Needle.Checks
                 "normalization off means unity gain");
             Check(LoudnessService.GainLinearFor(null, null, true, LoudnessMode.Average) == 1.0,
                 "unmeasured track means unity gain");
-            Check(Near(LoudnessService.GainLinearFor(-9, -1, true, LoudnessMode.Average), 0.355, 0.005),
+            Check(Near(LoudnessService.GainLinearFor(-9, -1, true, LoudnessMode.Average), 0.501, 0.005),
                 "loud song gets a cut");
 
             // End-to-end measurement of a generated sine WAV (amplitude 0.5, mono).
@@ -484,6 +485,12 @@ namespace Needle.Checks
             Check(measured != null && Near(measured.Value.RmsDb, -9.03, 0.35), "measured RMS of a 0.5 sine");
             Check(LoudnessService.Measure(Path.Combine(tempRoot, "missing.wav")) == null,
                 "missing file measures as null instead of throwing");
+
+            var stereoWavPath = Path.Combine(tempRoot, "tone-stereo.wav");
+            WriteToneWav(stereoWavPath, amplitude: 0.5, channels: 2);
+            var measuredStereo = LoudnessService.Measure(stereoWavPath);
+            Check(measuredStereo != null && Near(measuredStereo.Value.RmsDb, -6.02, 0.35),
+                "stereo channels are summed so mono and stereo songs compare at the same loudness");
 
             // Persistence: stored, kept across a same-file rescan, dropped when the file changes.
             var folder = Path.Combine(tempRoot, "loud-music");
@@ -523,29 +530,32 @@ namespace Needle.Checks
                 "normalization and download settings round-trip");
         }
 
-        private static void WriteToneWav(string path, double amplitude)
+        private static void WriteToneWav(string path, double amplitude, int channels = 1)
         {
             const int sampleRate = 8000;
             const int seconds = 1;
             var sampleCount = sampleRate * seconds;
+            var blockAlign = channels * 2;
             using var stream = File.Create(path);
             using var writer = new BinaryWriter(stream);
             writer.Write(System.Text.Encoding.ASCII.GetBytes("RIFF"));
-            writer.Write(36 + sampleCount * 2);
+            writer.Write(36 + sampleCount * blockAlign);
             writer.Write(System.Text.Encoding.ASCII.GetBytes("WAVEfmt "));
             writer.Write(16);
             writer.Write((short)1);
-            writer.Write((short)1);
+            writer.Write((short)channels);
             writer.Write(sampleRate);
-            writer.Write(sampleRate * 2);
-            writer.Write((short)2);
+            writer.Write(sampleRate * blockAlign);
+            writer.Write((short)blockAlign);
             writer.Write((short)16);
             writer.Write(System.Text.Encoding.ASCII.GetBytes("data"));
-            writer.Write(sampleCount * 2);
+            writer.Write(sampleCount * blockAlign);
             for (var i = 0; i < sampleCount; i++)
             {
                 var sample = amplitude * Math.Sin(2 * Math.PI * 440.0 * i / sampleRate);
-                writer.Write((short)Math.Round(sample * short.MaxValue));
+                var value = (short)Math.Round(sample * short.MaxValue);
+                for (var c = 0; c < channels; c++)
+                    writer.Write(value);
             }
         }
 

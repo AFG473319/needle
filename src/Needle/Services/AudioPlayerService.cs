@@ -19,6 +19,7 @@ namespace Needle.Services
         private WaveStream? _reader;
         private PrefetchingSampleProvider? _prefetch;
         private VolumeSampleProvider? _volumeProvider;
+        private PeakLimiterSampleProvider? _limiter;
         private double _volume = 0.75;
         private double _normalizationGain = 1.0;
         private bool _isMuted;
@@ -90,8 +91,8 @@ namespace Needle.Services
         }
 
         /// <summary>Linear per-track loudness gain applied in the float pipeline, so a quiet
-        /// song can be turned up past the device volume without clipping (the gain itself is
-        /// already capped by the measured peak). 1.0 means no normalization.</summary>
+        /// song can be turned up past the device volume; a limiter after it keeps boosted
+        /// peaks under the ceiling. 1.0 means no normalization.</summary>
         public double NormalizationGain
         {
             get => _normalizationGain;
@@ -192,14 +193,16 @@ namespace Needle.Services
                     {
                         Volume = (float)_normalizationGain
                     };
+                    var limiter = new PeakLimiterSampleProvider(volumeProvider, LimiterCeilingDb);
                     // A deeper device buffer rides out scheduler stalls and GC pauses.
                     output = new WaveOut { BufferMilliseconds = 200, NumberOfBuffers = 4 };
                     output.PlaybackStopped += OnPlaybackStopped;
-                    output.Init(volumeProvider);
+                    output.Init(limiter);
 
                     _reader = reader;
                     _prefetch = prefetch;
                     _volumeProvider = volumeProvider;
+                    _limiter = limiter;
                     _outputDevice = output;
                     _currentFilePath = filePath;
                     _isManualStop = false;
@@ -394,6 +397,10 @@ namespace Needle.Services
             }
         }
 
+        /// <summary>Only a boost needs peak limiting; cut and unnormalized playback pass
+        /// through untouched up to full scale.</summary>
+        private double LimiterCeilingDb => _normalizationGain > 1.0 + 1e-9 ? LoudnessService.PeakCeilingDb : 0.0;
+
         private void ApplyVolumeLocked()
         {
             if (_outputDevice == null) return;
@@ -405,6 +412,8 @@ namespace Needle.Services
                     _outputDevice.Volume = _isMuted ? 0f : (float)level;
                 if (_volumeProvider != null)
                     _volumeProvider.Volume = (float)_normalizationGain;
+                if (_limiter != null)
+                    _limiter.CeilingDb = LimiterCeilingDb;
             }
             catch
             {
@@ -555,6 +564,7 @@ namespace Needle.Services
             }
 
             _volumeProvider = null;
+            _limiter = null;
             if (_prefetch != null)
             {
                 try { _prefetch.Dispose(); } catch { }

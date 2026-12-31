@@ -53,6 +53,49 @@ namespace Needle.Checks
             Check(afterSeek > 0 && prefetch.PositionSeconds < 0.1, "seek after end of stream resumes decoding");
         }
 
+        private sealed class ConstantSampleProvider : ISampleProvider
+        {
+            private readonly float _value;
+            private int _remainingFrames;
+
+            public ConstantSampleProvider(float value, int frames)
+            {
+                _value = value;
+                _remainingFrames = frames;
+            }
+
+            public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(8000, 1);
+
+            public int Read(Span<float> buffer)
+            {
+                var count = Math.Min(buffer.Length, _remainingFrames);
+                buffer.Slice(0, count).Fill(_value);
+                _remainingFrames -= count;
+                return count;
+            }
+        }
+
+        private static void LimiterChecks()
+        {
+            var ceiling = (float)Math.Pow(10.0, LoudnessService.PeakCeilingDb / 20.0);
+            var limiter = new PeakLimiterSampleProvider(new ConstantSampleProvider(0.95f, 400), LoudnessService.PeakCeilingDb);
+            var block = new float[400];
+            var read = limiter.Read(block.AsSpan());
+            var max = 0f;
+            for (var i = 0; i < read; i++)
+                max = Math.Max(max, Math.Abs(block[i]));
+            Check(read == 400 && max <= ceiling + 1e-4f && max > ceiling * 0.9f,
+                "limiter holds boosted peaks at the ceiling");
+
+            var quietLimiter = new PeakLimiterSampleProvider(new ConstantSampleProvider(0.5f, 100), LoudnessService.PeakCeilingDb);
+            var quiet = new float[100];
+            var quietRead = quietLimiter.Read(quiet.AsSpan());
+            var untouched = quietRead == 100;
+            for (var i = 0; i < quietRead && untouched; i++)
+                untouched = Math.Abs(quiet[i] - 0.5f) < 1e-6f;
+            Check(untouched, "limiter leaves samples under the ceiling untouched");
+        }
+
         private static void BackgroundPriorityChecks()
         {
             var before = Thread.CurrentThread.Priority;
