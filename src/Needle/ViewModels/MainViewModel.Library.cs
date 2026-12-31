@@ -203,6 +203,10 @@ namespace Needle.ViewModels
             if (HasMusicFolder)
                 _scanner.ConfigureWatcher(_settings.MusicFolder, _settings.WatchFolderChanges);
 
+            // Songs without a measurement (new, changed or cleared by a schema update) get one
+            // in the background when normalization is on, so playback levels even out by themselves.
+            if (_settings.NormalizeVolume && _allTracks.Any(t => t.LoudnessRmsDb == null))
+                _ = AnalyzeLoudnessAsync();
         }
 
         private int _artistImageGeneration;

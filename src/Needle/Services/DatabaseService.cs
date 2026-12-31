@@ -216,7 +216,7 @@ namespace Needle.Services
             }
         }
 
-        private const int CurrentSchemaVersion = 3;
+        private const int CurrentSchemaVersion = 4;
         private static readonly double MaxSeconds = TimeSpan.MaxValue.TotalSeconds - 1;
 
         /// <summary>Database values that came from tags or an old build can be NaN/Infinity; SQLite
@@ -373,6 +373,14 @@ CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
 
                 if (schemaVersion < CurrentSchemaVersion)
                 {
+                    // v4: loudness is now measured with channel powers summed, so older values are
+                    // stale; clear them and let normalization re-measure those songs in the background.
+                    if (schemaVersion < 4)
+                    {
+                        using var clear = conn.CreateCommand();
+                        clear.CommandText = "UPDATE tracks SET loudness_rms_db = NULL, loudness_peak_db = NULL;";
+                        clear.ExecuteNonQuery();
+                    }
                     HealCaseDuplicates(conn);
                     using var stamp = conn.CreateCommand();
                     stamp.CommandText = $"PRAGMA user_version = {CurrentSchemaVersion};";

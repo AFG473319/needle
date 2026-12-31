@@ -86,7 +86,7 @@ namespace Needle.Checks
                 conn.Open();
                 using var cmd = conn.CreateCommand();
                 cmd.CommandText = "PRAGMA user_version;";
-                Check(Convert.ToInt32(cmd.ExecuteScalar()) == 3, "schema version stamped");
+                Check(Convert.ToInt32(cmd.ExecuteScalar()) == 4, "schema version stamped");
             }
 
             var folder = Path.Combine(tempRoot, "music");
@@ -528,6 +528,23 @@ namespace Needle.Checks
             var loaded = db.LoadSettings();
             Check(loaded.NormalizeVolume && loaded.NormalizeMode == LoudnessMode.Peak && loaded.DownloadFolder == folder,
                 "normalization and download settings round-trip");
+
+            // Upgrading a v3 database drops loudness measured with the old channel math.
+            var upgradePath = Path.Combine(tempRoot, "loud-upgrade.db");
+            var upgradeDb = new DatabaseService(upgradePath);
+            var upgradeTrack = MakeTrack(folder, "upgrade.mp3");
+            upgradeDb.UpsertTracks(new[] { upgradeTrack });
+            upgradeDb.SaveLoudness(upgradeTrack.FilePath, -14.5, -1.2);
+            using (var conn = new SqliteConnection($"Data Source={upgradePath};Pooling=False"))
+            {
+                conn.Open();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "PRAGMA user_version = 3;";
+                cmd.ExecuteNonQuery();
+            }
+            var upgraded = new DatabaseService(upgradePath);
+            Check(upgraded.GetAllTracks().Single(t => t.FilePath == upgradeTrack.FilePath).LoudnessRmsDb == null,
+                "older loudness values are dropped on schema upgrade so songs are re-measured");
         }
 
         private static void WriteToneWav(string path, double amplitude, int channels = 1)
