@@ -20,6 +20,12 @@
     <Color x:Key="AccentSoftColor">#3A2C17</Color>
     <Color x:Key="InkColor">#1A1408</Color>
     <Color x:Key="DangerColor">#EB7E6F</Color>
+    <Color x:Key="TrackColor">#6D6458</Color>
+    <!-- DynamicResource gradient/overlay tokens; updated in place by ThemeService -->
+    <Color x:Key="AccentTransparentColor">#00E6A23C</Color>
+    <Color x:Key="TileShadeColor">#2E000000</Color>
+    <Color x:Key="StoryVeilSoftColor">#F0141210</Color>
+    <Color x:Key="StoryVeilSolidColor">#FF141210</Color>
 
     <SolidColorBrush x:Key="BgBase" Color="{StaticResource BgBaseColor}" />
     <SolidColorBrush x:Key="BgSidebar" Color="{StaticResource BgSidebarColor}" />
@@ -36,6 +42,7 @@
     <SolidColorBrush x:Key="AccentSoft" Color="{StaticResource AccentSoftColor}" />
     <SolidColorBrush x:Key="Ink" Color="{StaticResource InkColor}" />
     <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource DangerColor}" />
-    <SolidColorBrush x:Key="TrackBrush" Color="#6D6458" />
+    <SolidColorBrush x:Key="TrackBrush" Color="{StaticResource TrackColor}" />
+    <SolidColorBrush x:Key="TileShade" Color="{StaticResource TileShadeColor}" />
 
 </ResourceDictionary>

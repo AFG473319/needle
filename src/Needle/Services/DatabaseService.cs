@@ -1805,6 +1805,9 @@ VALUES (
             if (raw.TryGetValue("watermark_blocklist", out var wb)) s.WatermarkBlocklist = wb;
             if (raw.TryGetValue("proxy_address", out var px)) s.ProxyAddress = px;
             if (raw.TryGetValue("yt_dlp_cookies_enabled", out var yc)) s.YtDlpCookiesEnabled = yc == "1";
+            if (raw.TryGetValue("theme", out var th) && int.TryParse(th, out var thi) && Enum.IsDefined(typeof(AppTheme), thi))
+                s.Theme = (AppTheme)thi;
+            if (raw.TryGetValue("light_mode", out var lm)) s.IsLightMode = lm == "1";
             if (raw.TryGetValue("window_left", out var wl) && double.TryParse(wl, NumberStyles.Float, CultureInfo.InvariantCulture, out var wld) && double.IsFinite(wld))
                 s.WindowLeft = wld;
             if (raw.TryGetValue("window_top", out var wt) && double.TryParse(wt, NumberStyles.Float, CultureInfo.InvariantCulture, out var wtd) && double.IsFinite(wtd))
@@ -1841,6 +1844,8 @@ VALUES (
                 UpsertSettingInTx(conn, tx, "watermark_blocklist", s.WatermarkBlocklist ?? string.Empty);
                 UpsertSettingInTx(conn, tx, "proxy_address", s.ProxyAddress ?? string.Empty);
                 UpsertSettingInTx(conn, tx, "yt_dlp_cookies_enabled", s.YtDlpCookiesEnabled ? "1" : "0");
+                UpsertSettingInTx(conn, tx, "theme", ((int)s.Theme).ToString(CultureInfo.InvariantCulture));
+                UpsertSettingInTx(conn, tx, "light_mode", s.IsLightMode ? "1" : "0");
                 UpsertSettingInTx(conn, tx, "window_left", s.WindowLeft?.ToString("0.####", CultureInfo.InvariantCulture) ?? string.Empty);
                 UpsertSettingInTx(conn, tx, "window_top", s.WindowTop?.ToString("0.####", CultureInfo.InvariantCulture) ?? string.Empty);
                 UpsertSettingInTx(conn, tx, "window_width", s.WindowWidth?.ToString("0.####", CultureInfo.InvariantCulture) ?? string.Empty);
