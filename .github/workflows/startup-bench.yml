@@ -1,0 +1,55 @@
+name: Startup benchmark
+
+on:
+  push:
+    branches: [ startup-perf-bench ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore Needle.sln
+
+      - name: Run service checks
+        run: dotnet run --project tests/Needle.Checks/Needle.Checks.csproj -c Release --no-restore
+
+      - name: Build Debug
+        run: dotnet build Needle.sln --no-restore -c Debug
+
+      - name: Run off-screen harness smoke check
+        run: dotnet run --project tests/Needle.Harness/Needle.Harness.csproj -c Debug --no-restore -- --out "${{ runner.temp }}/harness-out"
+
+      - name: Build optimized Release
+        run: dotnet build src/Needle/Needle.csproj -c Release --no-restore
+
+      - name: Build baseline Release
+        shell: pwsh
+        run: |
+          git worktree add baseline-src 4f9f617757e18d91696a23fbe1405153171cc9ae
+          dotnet restore baseline-src/src/Needle/Needle.csproj
+          dotnet build baseline-src/src/Needle/Needle.csproj -c Release --no-restore
+
+      - name: Run startup benchmark
+        shell: pwsh
+        run: |
+          python .github/scripts/startup_bench.py `
+            --baseline "baseline-src/src/Needle/bin/Release/net10.0-windows10.0.19041.0/Needle.exe" `
+            --optimized "src/Needle/bin/Release/net10.0-windows10.0.19041.0/Needle.exe" `
+            --pairs 15
