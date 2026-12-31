@@ -46,9 +46,11 @@ namespace Needle.Services
                 if (!TryRecoverLiveDatabase() && TryRestoreBackup())
                     dbExisted = true;
             }
+            Needle.App.Trace("db ctor before schema");
             try
             {
                 InitializeSchema(dbExisted);
+                Needle.App.Trace("db ctor after schema");
             }
             catch (Exception ex) when (IsRecoverableSchemaFailure(ex))
             {

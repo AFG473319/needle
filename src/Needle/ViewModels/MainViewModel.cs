@@ -154,15 +154,23 @@ namespace Needle.ViewModels
 
         internal MainViewModel(string? dbPath)
         {
+            Needle.App.Trace("ctor start");
             _db = new DatabaseService(dbPath);
+            Needle.App.Trace("ctor DatabaseService");
             _artwork = new ArtworkService(_db.ArtworkCacheDirectory);
+            Needle.App.Trace("ctor ArtworkService");
             _scanner = new LibraryScannerService(_db, _artwork);
+            Needle.App.Trace("ctor Scanner");
             _player = new AudioPlayerService();
+            Needle.App.Trace("ctor Player");
             _queue = new QueueService();
+            Needle.App.Trace("ctor Queue");
             _lyricsService = new LyricsService();
+            Needle.App.Trace("ctor Lyrics");
             _sleepTimer = new SleepTimerService();
             _history = new ListeningHistoryService(_db);
             _wrappedService = new WrappedService(_db);
+            Needle.App.Trace("ctor services done");
 
             Needle.App.Trace("VM start");
             _settings = _db.LoadSettings();

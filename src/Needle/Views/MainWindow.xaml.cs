@@ -118,6 +118,19 @@ namespace Needle.Views
             };
         }
 
+        public override void OnApplyTemplate()
+        {
+            Needle.App.Trace("OnApplyTemplate start");
+            base.OnApplyTemplate();
+            Needle.App.Trace("OnApplyTemplate end");
+        }
+
+        protected override void OnInitialized(EventArgs e)
+        {
+            Needle.App.Trace("OnInitialized");
+            base.OnInitialized(e);
+        }
+
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
             Needle.App.Trace("Window_Loaded");
