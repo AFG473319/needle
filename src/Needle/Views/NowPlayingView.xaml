@@ -74,7 +74,7 @@
                                 Visibility="{Binding HasCurrentAlbum, Converter={StaticResource BoolToVis}}" />
 
                         <ScrollViewer x:Name="LyricsScroller" Margin="-8,22,0,0" MinHeight="180" MaxHeight="520"
-                                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                      VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled"
                                       Visibility="{Binding HasLyrics, Converter={StaticResource BoolToVis}}">
                             <ScrollViewer.OpacityMask>
                                 <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
