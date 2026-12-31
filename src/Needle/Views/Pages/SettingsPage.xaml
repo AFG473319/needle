@@ -8,7 +8,7 @@
     <UserControl.Resources>
         <!-- Left-hand section navigation -->
         <Style x:Key="SettingsNavItem" TargetType="{x:Type RadioButton}">
-            <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
             <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
             <Setter Property="FontSize" Value="13.5" />
             <Setter Property="Cursor" Value="Hand" />
@@ -18,17 +18,17 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="{x:Type RadioButton}">
                         <Grid Margin="0,1">
-                            <Border x:Name="Hover" Background="{StaticResource BgHover}" CornerRadius="9" Opacity="0" />
-                            <Border x:Name="Active" Background="{StaticResource BgActive}" CornerRadius="9" Opacity="0" />
-                            <Border x:Name="Marker" Width="3" Height="20" CornerRadius="1.5" Background="{StaticResource Accent}"
+                            <Border x:Name="Hover" Background="{DynamicResource BgHover}" CornerRadius="9" Opacity="0" />
+                            <Border x:Name="Active" Background="{DynamicResource BgActive}" CornerRadius="9" Opacity="0" />
+                            <Border x:Name="Marker" Width="3" Height="20" CornerRadius="1.5" Background="{DynamicResource Accent}"
                                     HorizontalAlignment="Left" VerticalAlignment="Center" Opacity="0" />
                             <DockPanel Margin="12,6,10,6">
                                 <Border x:Name="IconTile" DockPanel.Dock="Left" Width="28" Height="28" CornerRadius="7"
-                                        Background="{StaticResource BgElevated}" VerticalAlignment="Center" Margin="0,0,11,0">
+                                        Background="{DynamicResource BgElevated}" VerticalAlignment="Center" Margin="0,0,11,0">
                                     <c:Icon x:Name="NavIcon"
                                             Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
                                             Width="16" Height="16"
-                                            Foreground="{StaticResource TextSecondary}"
+                                            Foreground="{DynamicResource TextSecondary}"
                                             HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
                                 <ContentPresenter VerticalAlignment="Center" />
@@ -50,7 +50,7 @@
                                         </Storyboard>
                                     </BeginStoryboard>
                                 </Trigger.ExitActions>
-                                <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
                                 <Trigger.EnterActions>
@@ -69,9 +69,9 @@
                                         </Storyboard>
                                     </BeginStoryboard>
                                 </Trigger.ExitActions>
-                                <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
-                                <Setter TargetName="IconTile" Property="Background" Value="{StaticResource AccentSoft}" />
-                                <Setter TargetName="NavIcon" Property="Foreground" Value="{StaticResource Accent}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+                                <Setter TargetName="IconTile" Property="Background" Value="{DynamicResource AccentSoft}" />
+                                <Setter TargetName="NavIcon" Property="Foreground" Value="{DynamicResource Accent}" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.4" />
@@ -97,7 +97,7 @@
 
         <Style x:Key="RowDivider" TargetType="{x:Type Border}">
             <Setter Property="Height" Value="1" />
-            <Setter Property="Background" Value="{StaticResource BorderHairline}" />
+            <Setter Property="Background" Value="{DynamicResource BorderHairline}" />
             <Setter Property="SnapsToDevicePixels" Value="True" />
         </Style>
 
@@ -114,8 +114,8 @@
         </Style>
 
         <Style x:Key="KeyChip" TargetType="{x:Type Border}">
-            <Setter Property="Background" Value="{StaticResource BgElevated}" />
-            <Setter Property="BorderBrush" Value="{StaticResource BorderHairline}" />
+            <Setter Property="Background" Value="{DynamicResource BgElevated}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderHairline}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="6" />
             <Setter Property="Padding" Value="8,3" />
@@ -123,7 +123,7 @@
             <Setter Property="HorizontalAlignment" Value="Left" />
             <Setter Property="MinWidth" Value="34" />
             <Setter Property="TextElement.FontSize" Value="12" />
-            <Setter Property="TextElement.Foreground" Value="{StaticResource TextSecondary}" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource TextSecondary}" />
         </Style>
 
         <Style x:Key="RescanButton" TargetType="{x:Type Button}" BasedOn="{StaticResource SecondaryButton}">
@@ -136,12 +136,68 @@
         </Style>
 
         <Style x:Key="FeaturePill" TargetType="{x:Type Border}">
-            <Setter Property="Background" Value="{StaticResource BgBase}" />
-            <Setter Property="BorderBrush" Value="{StaticResource BorderHairline}" />
+            <Setter Property="Background" Value="{DynamicResource BgBase}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderHairline}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="7" />
             <Setter Property="Padding" Value="9,5" />
             <Setter Property="Margin" Value="0,0,8,8" />
+        </Style>
+
+        <!-- Static previews of each theme's dark surface and accent -->
+        <LinearGradientBrush x:Key="ClassicPreview" StartPoint="0,0" EndPoint="1,0">
+            <GradientStop Color="#191714" Offset="0" />
+            <GradientStop Color="#1F1C18" Offset="0.62" />
+            <GradientStop Color="#E6A23C" Offset="0.62" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="BluePreview" StartPoint="0,0" EndPoint="1,0">
+            <GradientStop Color="#121B2E" Offset="0" />
+            <GradientStop Color="#18243B" Offset="0.62" />
+            <GradientStop Color="#7AB3FF" Offset="0.62" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="GreenPreview" StartPoint="0,0" EndPoint="1,0">
+            <GradientStop Color="#151F1A" Offset="0" />
+            <GradientStop Color="#1B2821" Offset="0.62" />
+            <GradientStop Color="#83D49C" Offset="0.62" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="PinkPreview" StartPoint="0,0" EndPoint="1,0">
+            <GradientStop Color="#1E1624" Offset="0" />
+            <GradientStop Color="#261C2E" Offset="0.62" />
+            <GradientStop Color="#F09AD4" Offset="0.62" />
+        </LinearGradientBrush>
+
+        <Style x:Key="ThemeCard" TargetType="{x:Type RadioButton}">
+            <Setter Property="GroupName" Value="ThemeSelect" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingStyle}" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type RadioButton}">
+                        <Border x:Name="Card" Background="{DynamicResource BgBase}" BorderBrush="{DynamicResource BorderHairline}"
+                                BorderThickness="1.5" CornerRadius="10" Padding="11,10">
+                            <StackPanel>
+                                <Border Height="40" CornerRadius="6" Background="{TemplateBinding Tag}"
+                                        BorderBrush="{DynamicResource BorderHairline}" BorderThickness="1" />
+                                <DockPanel Margin="0,9,0,0">
+                                    <c:Icon x:Name="SelectedMark" DockPanel.Dock="Right" Data="{StaticResource I.Check}"
+                                            Width="14" Height="14" Foreground="{DynamicResource Accent}" Opacity="0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{TemplateBinding Content}" FontSize="13" Foreground="{DynamicResource TextPrimary}" />
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource TextTertiary}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Accent}" />
+                                <Setter TargetName="SelectedMark" Property="Opacity" Value="1" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </UserControl.Resources>
 
@@ -165,7 +221,7 @@
             </Grid.ColumnDefinitions>
 
             <!-- Section navigation -->
-            <Border Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1"
+            <Border Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderHairline}" BorderThickness="1"
                     CornerRadius="12" Padding="8,8,8,12" VerticalAlignment="Top"
                     MaxHeight="{Binding ActualHeight, ElementName=BodyGrid}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -197,6 +253,11 @@
                         </RadioButton>
 
                         <TextBlock Text="APPLICATION" Style="{StaticResource NavGroupLabel}" />
+                        <RadioButton x:Name="NavAppearance" Style="{StaticResource SettingsNavItem}" GroupName="SettingsNav"
+                                     Tag="{StaticResource I.Sun}" CommandParameter="appearance" Checked="Nav_Checked"
+                                     AutomationProperties.Name="Appearance">
+                            <TextBlock Text="Appearance" />
+                        </RadioButton>
                         <RadioButton x:Name="NavWindow" Style="{StaticResource SettingsNavItem}" GroupName="SettingsNav"
                                      Tag="{StaticResource I.Window}" CommandParameter="window" Checked="Nav_Checked"
                                      AutomationProperties.Name="Window and tray">
@@ -228,8 +289,8 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <Border Width="44" Height="44" CornerRadius="12" Background="{StaticResource AccentSoft}" VerticalAlignment="Top">
-                                <c:Icon Data="{StaticResource I.Folder}" Width="21" Height="21" Foreground="{StaticResource Accent}"
+                            <Border Width="44" Height="44" CornerRadius="12" Background="{DynamicResource AccentSoft}" VerticalAlignment="Top">
+                                <c:Icon Data="{StaticResource I.Folder}" Width="21" Height="21" Foreground="{DynamicResource Accent}"
                                         HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <StackPanel Grid.Column="1" Margin="14,0,0,0">
@@ -249,13 +310,13 @@
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,20,0">
                                         <TextBlock Text="Music folder" Style="{StaticResource SettingTitle}" />
-                                        <Border Background="{StaticResource BgBase}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1"
+                                        <Border Background="{DynamicResource BgBase}" BorderBrush="{DynamicResource BorderHairline}" BorderThickness="1"
                                                 CornerRadius="8" Padding="10,8" Margin="0,8,0,0">
                                             <DockPanel>
                                                 <c:Icon DockPanel.Dock="Left" Data="{StaticResource I.Folder}" Width="15" Height="15"
-                                                        Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                        Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center" Margin="0,0,8,0" />
                                                 <TextBlock Text="{Binding MusicFolder, TargetNullValue=No folder chosen yet, FallbackValue=No folder chosen yet}"
-                                                           FontSize="12.5" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis"
+                                                           FontSize="12.5" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"
                                                            VerticalAlignment="Center" ToolTip="{Binding MusicFolder}" />
                                             </DockPanel>
                                         </Border>
@@ -273,7 +334,7 @@
                                         </TextBlock>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                        <TextBlock Text="Scanning…" Style="{StaticResource Caption}" Foreground="{StaticResource Accent}"
+                                        <TextBlock Text="Scanning…" Style="{StaticResource Caption}" Foreground="{DynamicResource Accent}"
                                                    VerticalAlignment="Center" Margin="0,0,10,0"
                                                    Visibility="{Binding IsScanning, Converter={StaticResource BoolToVis}}" />
                                         <Button Content="Change" Tag="{StaticResource I.FolderOpen}" Command="{Binding ChooseMusicFolderCommand}"
@@ -303,7 +364,7 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <c:Icon Data="{StaticResource I.Info}" Width="15" Height="15" Foreground="{StaticResource TextTertiary}"
+                            <c:Icon Data="{StaticResource I.Info}" Width="15" Height="15" Foreground="{DynamicResource TextTertiary}"
                                     VerticalAlignment="Top" Margin="0,2,9,0" />
                             <TextBlock Grid.Column="1" Text="Changing the folder rescans your library. Your audio files are never moved, renamed or deleted."
                                        Style="{StaticResource NoteText}" />
@@ -317,8 +378,8 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <Border Width="44" Height="44" CornerRadius="12" Background="{StaticResource AccentSoft}" VerticalAlignment="Top">
-                                <c:Icon Data="{StaticResource I.Wand}" Width="21" Height="21" Foreground="{StaticResource Accent}"
+                            <Border Width="44" Height="44" CornerRadius="12" Background="{DynamicResource AccentSoft}" VerticalAlignment="Top">
+                                <c:Icon Data="{StaticResource I.Wand}" Width="21" Height="21" Foreground="{DynamicResource Accent}"
                                         HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <StackPanel Grid.Column="1" Margin="14,0,0,0">
@@ -417,7 +478,7 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <c:Icon Data="{StaticResource I.Info}" Width="15" Height="15" Foreground="{StaticResource TextTertiary}"
+                            <c:Icon Data="{StaticResource I.Info}" Width="15" Height="15" Foreground="{DynamicResource TextTertiary}"
                                     VerticalAlignment="Top" Margin="0,2,9,0" />
                             <TextBlock Grid.Column="1" Text="Cleaning only changes how Needle displays your tags. The raw tags stay untouched in your files."
                                        Style="{StaticResource NoteText}" />
@@ -431,8 +492,8 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <Border Width="44" Height="44" CornerRadius="12" Background="{StaticResource AccentSoft}" VerticalAlignment="Top">
-                                <c:Icon Data="{StaticResource I.VolumeHigh}" Width="21" Height="21" Foreground="{StaticResource Accent}"
+                            <Border Width="44" Height="44" CornerRadius="12" Background="{DynamicResource AccentSoft}" VerticalAlignment="Top">
+                                <c:Icon Data="{StaticResource I.VolumeHigh}" Width="21" Height="21" Foreground="{DynamicResource Accent}"
                                         HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <StackPanel Grid.Column="1" Margin="14,0,0,0">
@@ -521,7 +582,7 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <c:Icon Data="{StaticResource I.Info}" Width="15" Height="15" Foreground="{StaticResource TextTertiary}"
+                            <c:Icon Data="{StaticResource I.Info}" Width="15" Height="15" Foreground="{DynamicResource TextTertiary}"
                                     VerticalAlignment="Top" Margin="0,2,9,0" />
                             <TextBlock Grid.Column="1" Text="Measurements are stored on this computer and never change your files. Analysis only runs when you press the button."
                                        Style="{StaticResource NoteText}" />
@@ -535,8 +596,8 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <Border Width="44" Height="44" CornerRadius="12" Background="{StaticResource AccentSoft}" VerticalAlignment="Top">
-                                <c:Icon Data="{StaticResource I.Globe}" Width="21" Height="21" Foreground="{StaticResource Accent}"
+                            <Border Width="44" Height="44" CornerRadius="12" Background="{DynamicResource AccentSoft}" VerticalAlignment="Top">
+                                <c:Icon Data="{StaticResource I.Globe}" Width="21" Height="21" Foreground="{DynamicResource Accent}"
                                         HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <StackPanel Grid.Column="1" Margin="14,0,0,0">
@@ -556,8 +617,8 @@
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,20,0">
                                         <TextBlock Text="Identify missing artists" Style="{StaticResource SettingTitle}" />
-                                        <Border Background="{StaticResource AccentSoft}" CornerRadius="6" Padding="8,3" Margin="0,7,0,0" HorizontalAlignment="Left">
-                                            <TextBlock Text="{Binding MissingInfoText}" FontSize="11.5" Foreground="{StaticResource Accent}" />
+                                        <Border Background="{DynamicResource AccentSoft}" CornerRadius="6" Padding="8,3" Margin="0,7,0,0" HorizontalAlignment="Left">
+                                            <TextBlock Text="{Binding MissingInfoText}" FontSize="11.5" Foreground="{DynamicResource Accent}" />
                                         </Border>
                                         <TextBlock Text="Searches MusicBrainz and Cover Art Archive. You review every match before anything is saved."
                                                    Style="{StaticResource RowDescription}" Margin="0,7,0,0" />
@@ -601,11 +662,78 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <c:Icon Data="{StaticResource I.Shield}" Width="15" Height="15" Foreground="{StaticResource TextTertiary}"
+                            <c:Icon Data="{StaticResource I.Shield}" Width="15" Height="15" Foreground="{DynamicResource TextTertiary}"
                                     VerticalAlignment="Top" Margin="0,2,9,0" />
                             <TextBlock Grid.Column="1" Text="Playback, library scanning, playlists and Wrapped never touch the network. Online lookups only run from the buttons above, the Download page and Edit Info."
                                        Style="{StaticResource NoteText}" />
                         </Grid>
+                    </StackPanel>
+
+                    <!-- Appearance -->
+                    <StackPanel x:Name="SectionAppearance" Visibility="Collapsed">
+                        <Grid Margin="0,0,0,18">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Width="44" Height="44" CornerRadius="12" Background="{DynamicResource AccentSoft}" VerticalAlignment="Top">
+                                <c:Icon Data="{StaticResource I.Sun}" Width="21" Height="21" Foreground="{DynamicResource Accent}"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="14,0,0,0">
+                                <TextBlock Text="APPLICATION" Style="{StaticResource Eyebrow}" />
+                                <TextBlock Text="Appearance" Style="{StaticResource SectionTitle}" FontSize="22" Margin="0,1,0,0" />
+                                <TextBlock Text="Pick the lighting and color mood that feels right while you listen."
+                                           Style="{StaticResource Caption}" FontSize="12.5" TextWrapping="Wrap" Margin="0,4,0,0" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Style="{StaticResource SettingsCard}">
+                            <StackPanel>
+                                <Grid Style="{StaticResource SettingRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,20,0">
+                                        <TextBlock Text="Light mode" Style="{StaticResource SettingTitle}" />
+                                        <TextBlock Text="Switch between light and dark surfaces. You can also use the sun button in the top bar."
+                                                   Style="{StaticResource RowDescription}" />
+                                    </StackPanel>
+                                    <CheckBox Grid.Column="1" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding IsLightMode}" VerticalAlignment="Center" />
+                                </Grid>
+
+                                <Border Style="{StaticResource RowDivider}" />
+
+                                <StackPanel Margin="0,16">
+                                    <TextBlock Text="COLOR THEME" Style="{StaticResource Eyebrow}" />
+                                    <TextBlock Text="Each theme tints the whole interface, not just the accent."
+                                               Style="{StaticResource RowDescription}" Margin="0,3,0,14" />
+                                    <UniformGrid Columns="4">
+                                        <RadioButton Style="{StaticResource ThemeCard}" Content="Classic"
+                                                     Tag="{StaticResource ClassicPreview}" Margin="0,0,10,0"
+                                                     Command="{Binding SelectThemeCommand}" CommandParameter="{x:Static m:AppTheme.Classic}"
+                                                     IsChecked="{Binding Theme, Converter={StaticResource EnumEquals}, ConverterParameter=Classic, Mode=OneWay}"
+                                                     AutomationProperties.Name="Classic theme" />
+                                        <RadioButton Style="{StaticResource ThemeCard}" Content="Navy"
+                                                     Tag="{StaticResource BluePreview}" Margin="0,0,10,0"
+                                                     Command="{Binding SelectThemeCommand}" CommandParameter="{x:Static m:AppTheme.Blue}"
+                                                     IsChecked="{Binding Theme, Converter={StaticResource EnumEquals}, ConverterParameter=Blue, Mode=OneWay}"
+                                                     AutomationProperties.Name="Navy theme" />
+                                        <RadioButton Style="{StaticResource ThemeCard}" Content="Green"
+                                                     Tag="{StaticResource GreenPreview}" Margin="0,0,10,0"
+                                                     Command="{Binding SelectThemeCommand}" CommandParameter="{x:Static m:AppTheme.Green}"
+                                                     IsChecked="{Binding Theme, Converter={StaticResource EnumEquals}, ConverterParameter=Green, Mode=OneWay}"
+                                                     AutomationProperties.Name="Green theme" />
+                                        <RadioButton Style="{StaticResource ThemeCard}" Content="Pink"
+                                                     Tag="{StaticResource PinkPreview}"
+                                                     Command="{Binding SelectThemeCommand}" CommandParameter="{x:Static m:AppTheme.Pink}"
+                                                     IsChecked="{Binding Theme, Converter={StaticResource EnumEquals}, ConverterParameter=Pink, Mode=OneWay}"
+                                                     AutomationProperties.Name="Pink theme" />
+                                    </UniformGrid>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
 
                     <!-- Window and tray -->
@@ -615,8 +743,8 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <Border Width="44" Height="44" CornerRadius="12" Background="{StaticResource AccentSoft}" VerticalAlignment="Top">
-                                <c:Icon Data="{StaticResource I.Window}" Width="21" Height="21" Foreground="{StaticResource Accent}"
+                            <Border Width="44" Height="44" CornerRadius="12" Background="{DynamicResource AccentSoft}" VerticalAlignment="Top">
+                                <c:Icon Data="{StaticResource I.Window}" Width="21" Height="21" Foreground="{DynamicResource Accent}"
                                         HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <StackPanel Grid.Column="1" Margin="14,0,0,0">
@@ -665,8 +793,8 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <Border Width="44" Height="44" CornerRadius="12" Background="{StaticResource AccentSoft}" VerticalAlignment="Top">
-                                <c:Icon Data="{StaticResource I.Keyboard}" Width="21" Height="21" Foreground="{StaticResource Accent}"
+                            <Border Width="44" Height="44" CornerRadius="12" Background="{DynamicResource AccentSoft}" VerticalAlignment="Top">
+                                <c:Icon Data="{StaticResource I.Keyboard}" Width="21" Height="21" Foreground="{DynamicResource Accent}"
                                         HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <StackPanel Grid.Column="1" Margin="14,0,0,0">
@@ -710,8 +838,8 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <Border Width="44" Height="44" CornerRadius="12" Background="{StaticResource AccentSoft}" VerticalAlignment="Top">
-                                <c:Icon Data="{StaticResource I.Info}" Width="21" Height="21" Foreground="{StaticResource Accent}"
+                            <Border Width="44" Height="44" CornerRadius="12" Background="{DynamicResource AccentSoft}" VerticalAlignment="Top">
+                                <c:Icon Data="{StaticResource I.Info}" Width="21" Height="21" Foreground="{DynamicResource Accent}"
                                         HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <StackPanel Grid.Column="1" Margin="14,0,0,0">
@@ -748,26 +876,26 @@
                                 <WrapPanel Margin="0,0,0,8">
                                     <Border Style="{StaticResource FeaturePill}">
                                         <StackPanel Orientation="Horizontal">
-                                            <c:Icon Data="{StaticResource I.Check}" Width="12" Height="12" Foreground="{StaticResource Accent}" VerticalAlignment="Center" />
-                                            <TextBlock Text="Works offline" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="6,0,0,0" />
+                                            <c:Icon Data="{StaticResource I.Check}" Width="12" Height="12" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" />
+                                            <TextBlock Text="Works offline" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="6,0,0,0" />
                                         </StackPanel>
                                     </Border>
                                     <Border Style="{StaticResource FeaturePill}">
                                         <StackPanel Orientation="Horizontal">
-                                            <c:Icon Data="{StaticResource I.Check}" Width="12" Height="12" Foreground="{StaticResource Accent}" VerticalAlignment="Center" />
-                                            <TextBlock Text="No account" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="6,0,0,0" />
+                                            <c:Icon Data="{StaticResource I.Check}" Width="12" Height="12" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" />
+                                            <TextBlock Text="No account" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="6,0,0,0" />
                                         </StackPanel>
                                     </Border>
                                     <Border Style="{StaticResource FeaturePill}">
                                         <StackPanel Orientation="Horizontal">
-                                            <c:Icon Data="{StaticResource I.Check}" Width="12" Height="12" Foreground="{StaticResource Accent}" VerticalAlignment="Center" />
-                                            <TextBlock Text="No telemetry" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="6,0,0,0" />
+                                            <c:Icon Data="{StaticResource I.Check}" Width="12" Height="12" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" />
+                                            <TextBlock Text="No telemetry" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="6,0,0,0" />
                                         </StackPanel>
                                     </Border>
                                     <Border Style="{StaticResource FeaturePill}">
                                         <StackPanel Orientation="Horizontal">
-                                            <c:Icon Data="{StaticResource I.Check}" Width="12" Height="12" Foreground="{StaticResource Accent}" VerticalAlignment="Center" />
-                                            <TextBlock Text="Local library data" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="6,0,0,0" />
+                                            <c:Icon Data="{StaticResource I.Check}" Width="12" Height="12" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" />
+                                            <TextBlock Text="Local library data" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="6,0,0,0" />
                                         </StackPanel>
                                     </Border>
                                 </WrapPanel>

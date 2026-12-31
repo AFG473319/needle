@@ -148,6 +148,8 @@ namespace Needle.ViewModels
         public RelayCommand<ArtistGroup?> ChooseArtistImageCommand { get; }
         public RelayCommand OpenWrappedStoriesCommand { get; }
         public RelayCommand<ArtistGroup?> ResetArtistImageCommand { get; }
+        public RelayCommand ToggleLightModeCommand { get; }
+        public RelayCommand<AppTheme> SelectThemeCommand { get; }
 
 
         public MainViewModel() : this(null) { }
@@ -165,6 +167,7 @@ namespace Needle.ViewModels
             _wrappedService = new WrappedService(_db);
 
             _settings = _db.LoadSettings();
+            ThemeService.Apply(_settings.Theme, _settings.IsLightMode);
             _volume = _settings.Volume;
             _isMuted = _settings.IsMuted;
             _isShuffle = _settings.IsShuffle;
@@ -247,6 +250,8 @@ namespace Needle.ViewModels
             MovePlaylistTrackUpCommand = new RelayCommand<Track?>(t => MoveSelectedPlaylistTrack(t, -1));
             MovePlaylistTrackDownCommand = new RelayCommand<Track?>(t => MoveSelectedPlaylistTrack(t, +1));
             SetSleepTimerCommand = new RelayCommand<SleepTimerOption>(SetSleepTimer);
+            ToggleLightModeCommand = new RelayCommand(() => IsLightMode = !IsLightMode);
+            SelectThemeCommand = new RelayCommand<AppTheme>(theme => Theme = theme);
             ExportWrappedPngCommand = new RelayCommand(ExportWrappedPng, () => WrappedReport?.HasData == true);
             ToggleNowPlayingCommand = new RelayCommand(ToggleNowPlaying);
             ClearSearchCommand = new RelayCommand(() => SearchQuery = string.Empty);
@@ -366,6 +371,34 @@ namespace Needle.ViewModels
             }
         }
         private static string CountText(int count, string noun) => $"{count} {noun}{(count == 1 ? string.Empty : "s")}";
+
+        public AppTheme Theme
+        {
+            get => _settings.Theme;
+            set
+            {
+                if (_settings.Theme == value)
+                    return;
+                _settings.Theme = value;
+                ThemeService.Apply(_settings.Theme, _settings.IsLightMode);
+                OnPropertyChanged();
+                SaveSettingsSafe();
+            }
+        }
+
+        public bool IsLightMode
+        {
+            get => _settings.IsLightMode;
+            set
+            {
+                if (_settings.IsLightMode == value)
+                    return;
+                _settings.IsLightMode = value;
+                ThemeService.Apply(_settings.Theme, _settings.IsLightMode);
+                OnPropertyChanged();
+                SaveSettingsSafe();
+            }
+        }
 
         /// <summary>The last saved window placement; the bounds are null until the window has been positioned once.</summary>
         public (double? Left, double? Top, double? Width, double? Height, bool IsMaximized) WindowPlacement

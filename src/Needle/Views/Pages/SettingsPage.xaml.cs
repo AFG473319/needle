@@ -5,7 +5,7 @@ using System.Windows.Media.Animation;
 
 namespace Needle.Views.Pages
 {
-    /// <summary>Library, sound, online, window, keyboard and about settings.</summary>
+    /// <summary>Library, sound, online, appearance, window, keyboard and about settings.</summary>
     public partial class SettingsPage : UserControl
     {
         public sealed record Shortcut(string Keys, string Action);
@@ -48,6 +48,7 @@ namespace Needle.Views.Pages
                 ("metadata", SectionMetadata),
                 ("sound", SectionSound),
                 ("online", SectionOnline),
+                ("appearance", SectionAppearance),
                 ("window", SectionWindow),
                 ("shortcuts", SectionShortcuts),
                 ("about", SectionAbout)

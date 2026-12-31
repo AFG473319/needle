@@ -10,13 +10,13 @@
                      Visibility="{Binding IsScanning, Converter={StaticResource BoolToVis}}">
             <ProgressBar.Template>
                 <ControlTemplate TargetType="{x:Type ProgressBar}">
-                    <Grid ClipToBounds="True" Background="{StaticResource BgActive}">
-                        <Border x:Name="PART_Track" Background="{StaticResource BgActive}" />
+                    <Grid ClipToBounds="True" Background="{DynamicResource BgActive}">
+                        <Border x:Name="PART_Track" Background="{DynamicResource BgActive}" />
                         <Border x:Name="PART_Indicator">
                             <Border.Background>
                                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                    <GradientStop x:Name="SweepHead" Color="{StaticResource AccentColor}" Offset="0" />
-                                    <GradientStop x:Name="SweepTail" Color="#00E6A23C" Offset="0.15" />
+                                    <GradientStop x:Name="SweepHead" Color="{DynamicResource AccentColor}" Offset="0" />
+                                    <GradientStop x:Name="SweepTail" Color="{DynamicResource AccentTransparentColor}" Offset="0.15" />
                                 </LinearGradientBrush>
                             </Border.Background>
                         </Border>
@@ -48,17 +48,32 @@
                         IsEnabled="{Binding CanGoForward}" Margin="2,0,0,0" />
                 <Button Style="{StaticResource IconButton}" Tag="{StaticResource I.Info}" Click="Shortcuts_Click" ToolTip="Keyboard shortcuts (?)" AutomationProperties.Name="Keyboard shortcuts"
                         Margin="10,0,0,0" />
+                <Button Command="{Binding ToggleLightModeCommand}" Margin="6,0,0,0" ToolTip="Switch to light mode"
+                        AutomationProperties.Name="Switch light or dark mode">
+                    <Button.Style>
+                        <Style TargetType="{x:Type Button}" BasedOn="{StaticResource IconButton}">
+                            <Setter Property="Tag" Value="{StaticResource I.Sun}" />
+                            <Setter Property="ToolTip" Value="Switch to light mode" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsLightMode}" Value="True">
+                                    <Setter Property="Tag" Value="{StaticResource I.Moon}" />
+                                    <Setter Property="ToolTip" Value="Switch to dark mode" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
             </StackPanel>
 
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
                         Visibility="{Binding ShowSearchTools, Converter={StaticResource BoolToVis}}">
-                <Border x:Name="SearchPill" Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderHairline}" BorderThickness="1"
+                <Border x:Name="SearchPill" Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderHairline}" BorderThickness="1"
                         CornerRadius="8" Height="34" Padding="9,0,3,0" MinWidth="250" MaxWidth="340">
                     <Border.Style>
                         <Style TargetType="{x:Type Border}">
                             <Style.Triggers>
                                 <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                    <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+                                    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
                                 </Trigger>
                             </Style.Triggers>
                         </Style>
@@ -69,12 +84,12 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <c:Icon Data="{StaticResource I.Search}" Width="15" Height="15" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" />
+                        <c:Icon Data="{StaticResource I.Search}" Width="15" Height="15" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center" />
                         <Grid Grid.Column="1" Margin="8,0,0,0">
                             <TextBox x:Name="SearchBox" Style="{StaticResource SearchTextBox}" FocusVisualStyle="{x:Null}" FontSize="13" VerticalContentAlignment="Center" AutomationProperties.Name="Search your library"
                                      Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}" TextChanged="SearchBox_TextChanged"
                                      GotKeyboardFocus="SearchBox_FocusChanged" LostKeyboardFocus="SearchBox_FocusChanged" />
-                            <TextBlock x:Name="SearchPlaceholder" Text="Search your library" FontSize="13" Foreground="{StaticResource TextTertiary}"
+                            <TextBlock x:Name="SearchPlaceholder" Text="Search your library" FontSize="13" Foreground="{DynamicResource TextTertiary}"
                                        VerticalAlignment="Center" IsHitTestVisible="False" />
                         </Grid>
                         <Button x:Name="SearchClear" Grid.Column="2" Style="{StaticResource IconButton}" Width="26" Height="26" Padding="0" Tag="{StaticResource I.Close}"
