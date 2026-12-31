@@ -40,6 +40,7 @@ namespace Needle.Checks
                 LimiterChecks();
                 BackgroundPriorityChecks();
                 SleepTimerChecks();
+                ThemeChecks(tempRoot);
             }
             catch (Exception ex)
             {

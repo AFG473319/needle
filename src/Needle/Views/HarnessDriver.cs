@@ -180,6 +180,11 @@ namespace Needle.Views
                 ["field"] = _vm.SortField.ToString(),
                 ["ascending"] = _vm.SortAscending
             },
+            ["appearance"] = new JsonObject
+            {
+                ["theme"] = _vm.Theme.ToString(),
+                ["isLightMode"] = _vm.IsLightMode
+            },
             ["counts"] = new JsonObject
             {
                 ["tracks"] = _vm.LibraryTrackCount,
@@ -497,6 +502,8 @@ namespace Needle.Views
                     case "CloseToTray": _vm.CloseToTray = Bool(value); break;
                     case "WatchFolderChanges": _vm.WatchFolderChanges = Bool(value); break;
                     case "CleanMetadata": _vm.CleanMetadata = Bool(value); break;
+                    case "Theme": _vm.Theme = ParseEnum<AppTheme>(value); break;
+                    case "IsLightMode": _vm.IsLightMode = Bool(value); break;
                     case "BlocklistDraft": _vm.BlocklistDraft = Text(value) ?? string.Empty; break;
                     case "CurrentPage": _vm.CurrentPage = ParseEnum<NavPage>(value); break;
                     case "SelectedAlbum": _vm.SelectedAlbum = ResolveAlbum(value); break;
