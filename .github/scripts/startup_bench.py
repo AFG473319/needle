@@ -125,13 +125,16 @@ def build_fixture_database(exe, data_dir, library_dir, track_count):
     return db_path
 
 
-def timed_startup(exe, template_db, work_root, tag):
+def timed_startup(exe, template_db, work_root, tag, trace_path=None):
     data_dir = os.path.join(work_root, tag)
     if os.path.exists(data_dir):
         shutil.rmtree(data_dir)
     os.makedirs(data_dir)
     shutil.copy(template_db, os.path.join(data_dir, "needle.db"))
     start = time.perf_counter()
+    env = dict(os.environ)
+    if trace_path:
+        env["NEEDLE_TRACE"] = trace_path
     proc = subprocess.Popen(
         [exe, "--harness", "--data-dir", data_dir],
         stdin=subprocess.PIPE,
@@ -139,6 +142,7 @@ def timed_startup(exe, template_db, work_root, tag):
         stderr=subprocess.DEVNULL,
         text=True,
         bufsize=1,
+        env=env,
     )
     proc.stdin.write('{"cmd":"hello"}\n')
     proc.stdin.flush()
@@ -203,6 +207,10 @@ def main():
         print(f"reduction={100 * (1 - ratio):.1f}% speedup={1 / ratio:.2f}x")
         paired = statistics.median([b / a for a, b in zip(baseline_times, optimized_times)])
         print(f"paired median ratio={paired:.3f} reduction={100 * (1 - paired):.1f}%")
+        trace_path = os.path.join(root, "trace.txt")
+        timed_startup(optimized, db, runs_root, "traced", trace_path)
+        print("--- optimized phase trace ---")
+        print(open(trace_path, encoding="utf-8").read())
     finally:
         shutil.rmtree(root, ignore_errors=True)
     return 0

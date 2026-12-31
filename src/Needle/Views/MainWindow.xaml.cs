@@ -42,6 +42,7 @@ namespace Needle.Views
             HarnessMode = harnessMode;
             HarnessDataDirectory = dataDir;
             InitializeComponent();
+            Needle.App.Trace("MainWindow.InitializeComponent");
 
             // Open inside the usable screen area, even on small or heavily scaled displays
             var workArea = SystemParameters.WorkArea;
@@ -62,13 +63,16 @@ namespace Needle.Views
                 UpdateExternalControls();
             }));
 
+            Needle.App.Trace("MainWindow.after ctor prep");
             var harnessDb = harnessMode && !string.IsNullOrWhiteSpace(dataDir)
                 ? System.IO.Path.Combine(dataDir, "needle.db")
                 : null;
             _vm = new MainViewModel(harnessDb);
+            Needle.App.Trace("MainWindow.new MainViewModel");
             DataContext = _vm;
             SyncPages();
             SyncOverlays();
+            Needle.App.Trace("MainWindow.SyncPages");
 
             _windowSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
             _windowSaveTimer.Tick += (_, _) =>
@@ -116,11 +120,13 @@ namespace Needle.Views
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
+            Needle.App.Trace("Window_Loaded");
             UpdateExternalControls();
         }
 
         private void InitTaskbarIcons()
         {
+            Needle.App.Trace("InitTaskbarIcons");
             if (_iconPlay != null)
                 return;
             _iconPrev = CreateThumbIcon("I.Prev");
@@ -140,6 +146,7 @@ namespace Needle.Views
 
         private void Window_ContentRendered(object? sender, EventArgs e)
         {
+            Needle.App.Trace("Window_ContentRendered");
             if (_restoredQueueLoadScheduled)
                 return;
             _restoredQueueLoadScheduled = true;
@@ -165,6 +172,7 @@ namespace Needle.Views
         // where the HWND exists, so media keys and SMTC hook in even for --minimized launches.
         private void Window_SourceInitialized(object sender, EventArgs e)
         {
+            Needle.App.Trace("Window_SourceInitialized");
             var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
             var dark = 1;
             _ = DwmSetWindowAttribute(handle, 20, ref dark, sizeof(int));
@@ -173,6 +181,7 @@ namespace Needle.Views
                 try { _mediaKeys!.Attach(this); } catch { }
                 UpdateExternalControls();
             }
+            Needle.App.Trace("Window_SourceInitialized end");
         }
 
         [DllImport("dwmapi.dll")]

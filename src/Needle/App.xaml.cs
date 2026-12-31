@@ -11,6 +11,13 @@ namespace Needle
 {
     public partial class App : Application
     {
+        internal static System.Diagnostics.Stopwatch StartupWatch = System.Diagnostics.Stopwatch.StartNew();
+        internal static void Trace(string what)
+        {
+            var path = Environment.GetEnvironmentVariable("NEEDLE_TRACE");
+            if (!string.IsNullOrEmpty(path))
+                try { File.AppendAllText(path, $"{StartupWatch.ElapsedMilliseconds}ms {what}\n"); } catch { }
+        }
         private static BitmapImage? _appMark;
 
         /// <summary>The app icon decoded once from the embedded PNG, shared by in-app branding.</summary>
@@ -45,9 +52,16 @@ namespace Needle
         private bool _startupComplete;
         private static bool _harnessMode;
 
+        public App()
+        {
+            StartupWatch.Restart();
+            Trace("App ctor");
+        }
+
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
+            Trace("OnStartup");
 
             var args = e.Args;
             var harness = args.Contains("--harness", StringComparer.OrdinalIgnoreCase);
@@ -87,7 +101,9 @@ namespace Needle
 
             try
             {
+                Trace("before MainWindow");
                 var window = new Views.MainWindow(harness, _harnessDataDirectory);
+                Trace("after MainWindow");
                 MainWindow = window;
                 // Windows can end the session without raising Window.Closing.
                 SessionEnding += (_, _) => window.FlushBeforeExit();
@@ -111,6 +127,7 @@ namespace Needle
                     window.Show();
                 else
                     new System.Windows.Interop.WindowInteropHelper(window).EnsureHandle();
+                Trace("after show");
                 _startupComplete = true;
             }
             catch (Exception ex)

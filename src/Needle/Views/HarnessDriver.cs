@@ -70,7 +70,9 @@ namespace Needle.Views
             var cmd = Text(request["cmd"]) ?? string.Empty;
             switch (cmd)
             {
-                case "hello": return Ok(new JsonObject
+                case "hello":
+                    Needle.App.Trace("harness hello");
+                    return Ok(new JsonObject
                 {
                     ["version"] = _vm.AppVersion,
                     ["dataDir"] = _window.HarnessDataDirectory,

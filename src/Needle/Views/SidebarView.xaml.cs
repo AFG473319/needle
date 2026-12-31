@@ -13,7 +13,9 @@ namespace Needle.Views
 
         public SidebarView()
         {
+            Needle.App.Trace("SidebarView start");
             InitializeComponent();
+            Needle.App.Trace("SidebarView end");
         }
 
         private void PlaylistSidebar_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)

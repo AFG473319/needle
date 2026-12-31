@@ -220,6 +220,7 @@ namespace Needle.ViewModels
         {
             if (_windowRendered)
                 return;
+            Needle.App.Trace("NotifyWindowRendered");
             _windowRendered = true;
             var pendingArtwork = _pendingRestoredArtwork;
             _pendingRestoredArtwork = null;
@@ -325,7 +326,9 @@ namespace Needle.ViewModels
             _rawTags.Clear();
             _rawTrackNumbers.Clear();
             _rawArtworkPaths.Clear();
+            Needle.App.Trace("Reload start");
             var tracks = _db.GetAllTracks();
+            Needle.App.Trace("GetAllTracks");
             foreach (var t in tracks)
             {
                 // The database holds the raw tags; keep them so overrides and cleaning can be redone.
@@ -336,10 +339,14 @@ namespace Needle.ViewModels
             }
 
             ApplyMetadata();
+            Needle.App.Trace("ApplyMetadata");
             RebuildGroups();
+            Needle.App.Trace("RebuildGroups");
             RefreshDisplayedTracks();
             RefreshHome();
+            Needle.App.Trace("RefreshHome");
             ReconcileQueueAndPlaylistAfterReload(adoptedPaths);
+            Needle.App.Trace("Reconcile");
         }
 
         /// <summary>

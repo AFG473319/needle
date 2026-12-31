@@ -164,7 +164,9 @@ namespace Needle.ViewModels
             _history = new ListeningHistoryService(_db);
             _wrappedService = new WrappedService(_db);
 
+            Needle.App.Trace("VM start");
             _settings = _db.LoadSettings();
+            Needle.App.Trace("VM LoadSettings");
             _volume = _settings.Volume;
             _isMuted = _settings.IsMuted;
             _isShuffle = _settings.IsShuffle;
@@ -352,7 +354,9 @@ namespace Needle.ViewModels
             _uiTimer.Tick += OnUiTimerTick;
             _uiTimer.Start();
 
+            Needle.App.Trace("VM commands");
             InitializeLibraryFromCache();
+            Needle.App.Trace("VM library loaded");
             PushHistory();
         }
         public string StatusMessage

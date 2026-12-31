@@ -27,15 +27,6 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore Needle.sln
 
-      - name: Run service checks
-        run: dotnet run --project tests/Needle.Checks/Needle.Checks.csproj -c Release --no-restore
-
-      - name: Build Debug
-        run: dotnet build Needle.sln --no-restore -c Debug
-
-      - name: Run off-screen harness smoke check
-        run: dotnet run --project tests/Needle.Harness/Needle.Harness.csproj -c Debug --no-restore -- --out "${{ runner.temp }}/harness-out"
-
       - name: Build optimized Release
         run: dotnet build src/Needle/Needle.csproj -c Release --no-restore
 

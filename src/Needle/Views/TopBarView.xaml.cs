@@ -11,7 +11,9 @@ namespace Needle.Views
     {
         public TopBarView()
         {
+            Needle.App.Trace("TopBarView start");
             InitializeComponent();
+            Needle.App.Trace("TopBarView end");
         }
 
         /// <summary>Puts the caret in the search box; false when the box is not on screen.</summary>

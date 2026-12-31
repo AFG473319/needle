@@ -703,6 +703,7 @@ namespace Needle.ViewModels
 
         private void RestoreQueueState()
         {
+            Needle.App.Trace("RestoreQueue start");
             var state = _db.LoadQueueState();
             if (state.TrackPaths.Count == 0) return;
 
@@ -749,6 +750,7 @@ namespace Needle.ViewModels
                 LoadLyrics(track);
                 ApplyNormalizationForTrack(track);
                 ScheduleRestoredQueueLoad(track, resumePosition);
+                Needle.App.Trace("RestoreQueue done");
             }
         }
 

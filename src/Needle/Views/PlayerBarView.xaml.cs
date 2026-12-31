@@ -20,7 +20,9 @@ namespace Needle.Views
 
         public PlayerBarView()
         {
+            Needle.App.Trace("PlayerBarView start");
             InitializeComponent();
+            Needle.App.Trace("PlayerBarView end");
             QueuePopup.CustomPopupPlacementCallback = PlaceQueuePopup;
             AppMenus.WireQueueRemoveOnClick(QueueList, () => Vm);
             DataContextChanged += OnDataContextChanged;
