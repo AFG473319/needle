@@ -38,10 +38,13 @@ namespace Needle
         }
 
         private static Mutex? _singleInstanceMutex;
+        private static FileStream? _instanceLock;
         private static readonly object CrashLogLock = new object();
         private static string? _harnessDataDirectory;
-        private static readonly string SingleInstanceName = @"Local\Needle.SingleInstance";
-        private static readonly string HarnessInstanceName = @"Local\Needle.SingleInstance.Harness";
+        // Global\ covers fast user switching and RDP sessions, where Local\ would let a
+        // second instance open the same database.
+        private static readonly string SingleInstanceName = @"Global\Needle.SingleInstance";
+        private static readonly string HarnessInstanceName = @"Global\Needle.SingleInstance.Harness";
         private bool _startupComplete;
         private static bool _harnessMode;
 
@@ -57,6 +60,9 @@ namespace Needle
                 if (args[i].Equals("--data-dir", StringComparison.OrdinalIgnoreCase))
                     _harnessDataDirectory = args[i + 1];
             }
+            // Harness runs never share the real library unless --data-dir points at one.
+            if (harness && string.IsNullOrWhiteSpace(_harnessDataDirectory))
+                _harnessDataDirectory = Path.Combine(Path.GetTempPath(), "NeedleHarness", Environment.ProcessId.ToString());
 
             DispatcherUnhandledException += OnDispatcherUnhandledException;
             AppDomain.CurrentDomain.UnhandledException += (_, unhandled) => LogCrash(unhandled.ExceptionObject as Exception);
@@ -67,23 +73,19 @@ namespace Needle
             };
 
             var mutexName = harness ? HarnessInstanceName : SingleInstanceName;
-            try
+            if (!AcquireInstanceMutex(mutexName, harness))
+                return;
+
+            var dataDirectory = !string.IsNullOrWhiteSpace(_harnessDataDirectory) && harness
+                ? _harnessDataDirectory!
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Needle");
+            if (!AcquireDataDirectoryLock(dataDirectory))
             {
-                _singleInstanceMutex = new Mutex(true, mutexName, out var createdNew);
-                if (!createdNew)
-                {
-                    if (!harness)
-                        MessageBox.Show("Needle is already running.", "Needle", MessageBoxButton.OK, MessageBoxImage.Information);
-                    Shutdown();
-                    return;
-                }
+                if (!harness)
+                    MessageBox.Show("Needle is already using this library.", "Needle", MessageBoxButton.OK, MessageBoxImage.Information);
+                Shutdown();
+                return;
             }
-            catch (AbandonedMutexException)
-            {
-                // A previous instance exited without releasing the mutex; take ownership and continue.
-                try { _singleInstanceMutex = new Mutex(true, mutexName, out _); } catch { }
-            }
-            catch { }
 
             try
             {
@@ -127,6 +129,63 @@ namespace Needle
                     catch { }
                 }
                 Shutdown(-1);
+            }
+        }
+
+        private bool AcquireInstanceMutex(string mutexName, bool harness)
+        {
+            try
+            {
+                _singleInstanceMutex = new Mutex(true, mutexName, out var createdNew);
+                if (createdNew)
+                    return true;
+            }
+            catch (AbandonedMutexException)
+            {
+                // A previous instance exited without releasing the mutex; take ownership and continue.
+                try
+                {
+                    _singleInstanceMutex = new Mutex(true, mutexName, out _);
+                    return true;
+                }
+                catch { }
+            }
+            catch
+            {
+                // The global namespace can be unavailable in restricted sessions; fall back to
+                // a session-local mutex rather than running without single-instance protection.
+                try
+                {
+                    var localName = mutexName.StartsWith(@"Global\", StringComparison.OrdinalIgnoreCase)
+                        ? @"Local\" + mutexName.Substring("Global\\".Length)
+                        : mutexName;
+                    _singleInstanceMutex = new Mutex(true, localName, out var localCreated);
+                    if (localCreated)
+                        return true;
+                }
+                catch { }
+            }
+
+            if (!harness)
+                MessageBox.Show("Needle is already running.", "Needle", MessageBoxButton.OK, MessageBoxImage.Information);
+            Shutdown();
+            return false;
+        }
+
+        /// <summary>Holds an exclusive lock beside the database so two processes can never
+        /// open the same library at once (for example a harness run pointed at real data).</summary>
+        private static bool AcquireDataDirectoryLock(string dataDirectory)
+        {
+            try
+            {
+                Directory.CreateDirectory(dataDirectory);
+                var lockPath = Path.Combine(dataDirectory, "needle.instance.lock");
+                _instanceLock = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                return true;
+            }
+            catch
+            {
+                return false;
             }
         }
 

@@ -615,7 +615,8 @@ namespace Needle.ViewModels
             {
                 foreach (var live in targets)
                 {
-                    try { _db.SaveOverride(live.FilePath, null); } catch { }
+                    try { _db.SaveOverride(live.FilePath, null); }
+                    catch (Exception ex) { ReportPersistenceError("library edits", ex); }
                 }
                 _overrides = _db.GetOverrides();
                 RecleanLibrary();
@@ -1374,7 +1375,8 @@ namespace Needle.ViewModels
                                 if (playingPath != null && string.Equals(live.FilePath, playingPath, StringComparison.OrdinalIgnoreCase))
                                 {
                                     // The file is open in the player: keep the library override for now.
-                                    try { _db.SaveOverride(live.FilePath, new DatabaseService.Override(null, artist, album)); } catch { }
+                                    try { _db.SaveOverride(live.FilePath, new DatabaseService.Override(null, artist, album)); }
+                                    catch (Exception ex) { ReportPersistenceError("library edits", ex); }
                                     skippedPlaying++;
                                 }
                                 else
@@ -1385,19 +1387,21 @@ namespace Needle.ViewModels
                                     {
                                         wroteTags++;
                                         onlineWrittenPaths.Add(live.FilePath);
-                                        try { _db.ClearOverrideFields(live.FilePath, title: false, artist: artist != null, album: album != null); } catch { }
+                                        try { _db.ClearOverrideFields(live.FilePath, title: false, artist: artist != null, album: album != null); }
+                                        catch (Exception ex) { ReportPersistenceError("library edits", ex); }
                                     }
                                     else
                                     {
                                         failedTags++;
-                                        try { _db.SaveOverride(live.FilePath, new DatabaseService.Override(null, artist, album)); } catch { }
+                                        try { _db.SaveOverride(live.FilePath, new DatabaseService.Override(null, artist, album)); }
+                                        catch (Exception ex) { ReportPersistenceError("library edits", ex); }
                                     }
                                 }
                             }
                             else
                             {
                                 try { _db.SaveOverride(live.FilePath, new DatabaseService.Override(null, artist, album)); savedLibrary++; }
-                                catch { }
+                                catch (Exception ex) { ReportPersistenceError("library edits", ex); }
                             }
                             progress?.Report(i + 1, totalSteps, live.Title,
                                 BuildProgressDetails(wroteTags + savedLibrary, 0, skippedPlaying, failedTags),
@@ -1561,7 +1565,8 @@ namespace Needle.ViewModels
         private void SetCover(Track t, string path, BitmapImage? thumbnail = null, BitmapImage? large = null)
         {
             if (t == null) return;
-            try { _db.SetArtworkPath(t.FilePath, path); } catch { }
+            try { _db.SetArtworkPath(t.FilePath, path); }
+            catch (Exception ex) { ReportPersistenceError("cover art", ex); }
             // A rescan can replace Track instances while covers are downloading: always update
             // the live library copy so tiles and rows show the new art without another reload.
             var live = _allTracks.FirstOrDefault(x => string.Equals(x.FilePath, t.FilePath, StringComparison.OrdinalIgnoreCase)) ?? t;

@@ -574,7 +574,7 @@ namespace Needle.ViewModels
                 RebuildGroups();
                 RefreshDisplayedTracks();
             }
-            catch { }
+            catch (Exception ex) { ReportPersistenceError("download tags", ex); }
         }
 
         private void ChooseDownloadFolder()

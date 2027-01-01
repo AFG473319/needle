@@ -120,7 +120,8 @@ namespace Needle.ViewModels
                     {
                         track.LoudnessRmsDb = result.Value.RmsDb;
                         track.LoudnessPeakDb = result.Value.PeakDb;
-                        try { _db.SaveLoudness(track.FilePath, result.Value.RmsDb, result.Value.PeakDb); } catch { }
+                        try { _db.SaveLoudness(track.FilePath, result.Value.RmsDb, result.Value.PeakDb); }
+                        catch (Exception ex) { ReportPersistenceError("loudness measurements", ex); }
                         analyzed++;
                     }
                     else

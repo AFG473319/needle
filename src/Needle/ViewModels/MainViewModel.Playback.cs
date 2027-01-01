@@ -790,7 +790,8 @@ namespace Needle.ViewModels
 
         public void SaveQueueState()
         {
-            try { _db.SaveQueueState(_queue.GetTrackPaths(), _queue.CurrentIndex, PositionSeconds, _queue.ManualFlags); } catch { }
+            try { _db.SaveQueueState(_queue.GetTrackPaths(), _queue.CurrentIndex, PositionSeconds, _queue.ManualFlags); }
+            catch (Exception ex) { ReportPersistenceError("queue", ex); }
         }
 
         /// <summary>Called after a music-folder purge: the saved queue has already been repaired,
@@ -1100,7 +1101,8 @@ namespace Needle.ViewModels
                 if (_savePositionCounter >= 20)
                 {
                     _savePositionCounter = 0;
-                    try { _db.SaveQueuePosition(_queue.CurrentIndex, PositionSeconds); } catch { }
+                    try { _db.SaveQueuePosition(_queue.CurrentIndex, PositionSeconds); }
+                    catch (Exception ex) { ReportPersistenceError("playback position", ex); }
                 }
             }
             else

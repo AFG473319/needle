@@ -639,7 +639,7 @@ namespace Needle.ViewModels
                 {
                     var confirm = new Needle.Views.ConfirmDialog(
                         "Change music folder?",
-                        "Tracks, favorites, play counts and playlist entries from the current folder will be removed from the library. The audio files themselves are not touched. Removed favorites and playlist entries cannot be restored.",
+                        "Tracks, favorites, play counts, tag/cover edits, queue entries and playlist entries from the current folder will be removed from the library. The audio files themselves are not touched. A backup snapshot is saved before the change, but removed favorites and playlist entries cannot be restored in the app.",
                         "Change folder",
                         danger: true) { Owner = Application.Current?.MainWindow };
 
@@ -780,7 +780,9 @@ namespace Needle.ViewModels
                 ReloadFromDatabase(adoptedPaths);
                 RefreshPlaylists();
                 StatusMessage = $"Scan complete · {added} added, {updated} updated, {removed} removed"
-                    + (complete ? string.Empty : " · some folders could not be read and were left untouched");
+                    + (complete ? string.Empty : " · some folders could not be read or changes were left untouched");
+                // A first scan has no backup yet; take one in the background once the library has rows.
+                _ = Task.Run(() => { try { _db.BackupIfStale(); } catch { } });
             }
             catch (Exception ex)
             {

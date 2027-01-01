@@ -14,6 +14,9 @@ namespace Needle.Services
 
         public event EventHandler<Track>? PlayRecorded;
 
+        /// <summary>Raised when a play could not be saved so the UI can surface the failure.</summary>
+        public event EventHandler<Exception>? SaveFailed;
+
         public ListeningHistoryService(DatabaseService db)
         {
             _db = db;
@@ -97,6 +100,7 @@ namespace Needle.Services
 
             _flushing = true;
             var track = _activeTrack;
+            var finished = false;
             try
             {
                 var duration = double.IsFinite(track.DurationSeconds) && track.DurationSeconds > 0
@@ -120,20 +124,31 @@ namespace Needle.Services
                         PlayedAtUtc = DateTime.UtcNow
                     };
 
-                    _db.RecordPlay(entry);
+                    try
+                    {
+                        _db.RecordPlay(entry);
+                    }
+                    catch (Exception ex)
+                    {
+                        // Keep the active listen so a later Flush can retry it instead of
+                        // silently dropping the play.
+                        SaveFailed?.Invoke(this, ex);
+                        return;
+                    }
                     _logged = true;
-                    PlayRecorded?.Invoke(this, track);
+                    finished = true;
+                    try { PlayRecorded?.Invoke(this, track); } catch { }
                 }
-            }
-            catch
-            {
-                // History is best-effort: a database failure must never break playback or shutdown.
+                else
+                {
+                    finished = true;
+                }
             }
             finally
             {
                 _flushing = false;
-                // Only reset if the event handler did not already move to another track.
-                if (ReferenceEquals(_activeTrack, track))
+                // Only reset if the play was saved and the handler did not already move to another track.
+                if (finished && ReferenceEquals(_activeTrack, track))
                     ClearActive();
             }
         }

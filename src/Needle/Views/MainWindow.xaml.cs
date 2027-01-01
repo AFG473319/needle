@@ -123,6 +123,8 @@ namespace Needle.Views
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
             UpdateExternalControls();
+            if (!string.IsNullOrEmpty(_vm.StartupNotice))
+                ShowToast(_vm.StartupNotice);
         }
 
         private void InitTaskbarIcons()
@@ -485,7 +487,10 @@ namespace Needle.Views
 
         private void Window_Closing(object? sender, CancelEventArgs e)
         {
-            if (!_forceExit && _vm.CloseToTray)
+            // Hide to tray only when the user closes the active window. A close request from
+            // an external process (installer upgrade/uninstall via Restart Manager) arrives
+            // while the window is inactive and must exit cleanly so state is flushed.
+            if (!_forceExit && _vm.CloseToTray && IsActive)
             {
                 try { SaveWindowPlacementNow(); } catch { }
                 e.Cancel = true;

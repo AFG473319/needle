@@ -34,10 +34,39 @@ namespace Needle.ViewModels
         private AppSettings _settings;
         private int _savePositionCounter;
         private volatile bool _disposed;
+        private string? _startupNotice;
+        private DateTime _lastPersistenceErrorUtc;
+        private string _lastPersistenceError = string.Empty;
+
+        /// <summary>A one-off message from database startup (backup restored, damaged file quarantined).</summary>
+        internal string? StartupNotice => _startupNotice;
 
         private void SaveSettingsSafe()
         {
-            try { _db.SaveSettings(_settings); } catch { }
+            try { _db.SaveSettings(_settings); }
+            catch (Exception ex) { ReportPersistenceError("settings", ex); }
+        }
+
+        /// <summary>Surfaces a failed database write as a toast instead of dropping it silently.
+        /// Repeats of the same failure are throttled so a locked database does not spam the UI.</summary>
+        private void ReportPersistenceError(string action, Exception ex)
+        {
+            var key = action + "|" + ex.Message;
+            var now = DateTime.UtcNow;
+            if (key == _lastPersistenceError && (now - _lastPersistenceErrorUtc) < TimeSpan.FromMinutes(1))
+                return;
+            _lastPersistenceError = key;
+            _lastPersistenceErrorUtc = now;
+            var text = $"Could not save {action}: {ex.Message}";
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher != null && !dispatcher.CheckAccess())
+            {
+                try { dispatcher.BeginInvoke(new Action(() => StatusMessage = text)); } catch { }
+            }
+            else
+            {
+                StatusMessage = text;
+            }
         }
 
         public event EventHandler? PlaybackVisualStateChanged;
@@ -157,6 +186,8 @@ namespace Needle.ViewModels
         internal MainViewModel(string? dbPath)
         {
             _db = new DatabaseService(dbPath);
+            _startupNotice = _db.RecoveryNotice
+                ?? (_db.LastBackupError != null ? "The library backup could not be updated: " + _db.LastBackupError : null);
             _artwork = new ArtworkService(_db.ArtworkCacheDirectory);
             _scanner = new LibraryScannerService(_db, _artwork);
             _player = new AudioPlayerService();
@@ -186,6 +217,7 @@ namespace Needle.ViewModels
             _scanner.LibraryChanged += OnLibraryFolderChanged;
             _sleepTimer.TimerExpired += OnSleepTimerExpired;
             _history.PlayRecorded += OnPlayRecorded;
+            _history.SaveFailed += (_, ex) => ReportPersistenceError("play history", ex);
 
             NavigateCommand = new RelayCommand<object?>(NavigateTo);
             ChooseMusicFolderCommand = new RelayCommand(async () => await ChooseMusicFolderAsync());
@@ -427,9 +459,11 @@ namespace Needle.ViewModels
             try { _downloadStop?.Cancel(); } catch { }
             _uiTimer.Stop();
             _volumeSaveTimer.Stop();
-            try { _db.SaveSettings(_settings); } catch { }
-            try { _history.Flush(); } catch { }
-            try { SaveQueueState(); } catch { }
+            try { _db.SaveSettings(_settings); } catch (Exception ex) { ReportPersistenceError("settings", ex); }
+            try { _history.Flush(); } catch (Exception ex) { ReportPersistenceError("play history", ex); }
+            try { SaveQueueState(); } catch (Exception ex) { ReportPersistenceError("queue", ex); }
+            try { _db.BackupIfStale(); } catch { }
+            try { _db.Checkpoint(); } catch { }
             try { _scanner.Dispose(); } catch { }
             try { _player.Dispose(); } catch { }
         }

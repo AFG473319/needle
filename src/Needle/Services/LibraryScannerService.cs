@@ -139,10 +139,48 @@ namespace Needle.Services
 
                         if (removedPaths.Count > 0)
                         {
-                            adoptedPaths = _db.AdoptRenamedTracks(removedPaths);
-                            _db.DeleteTracksByPaths(removedPaths);
+                            // A sync client staging files, a cross-volume move or a briefly
+                            // unavailable drive/mount point can make files look gone for a
+                            // moment. Never delete rows for paths that may still be there.
+                            if (!Directory.Exists(rootFolder))
+                            {
+                                complete = false;
+                            }
+                            else
+                            {
+                                if (files.Count == 0)
+                                {
+                                    // The root still exists but enumerates empty while rows exist:
+                                    // re-check once before treating the whole library as deleted.
+                                    Thread.Sleep(750);
+                                    var (retryFiles, retryComplete) = EnumerateAudioFilesSafe(rootFolder);
+                                    if (!retryComplete || retryFiles.Count > 0)
+                                        complete = false;
+                                }
+                                if (complete)
+                                {
+                                    Thread.Sleep(750);
+                                    if (!Directory.Exists(rootFolder) || removedPaths.Any(File.Exists))
+                                        complete = false;
+                                }
+                            }
+
+                            if (complete)
+                            {
+                                // Keep a fresh snapshot before any destructive removal so the
+                                // rows (with favorites, plays and overrides) can be restored.
+                                if (!_db.BackupNow("pre-removal"))
+                                {
+                                    complete = false;
+                                }
+                                else
+                                {
+                                    adoptedPaths = _db.AdoptRenamedTracks(removedPaths);
+                                    _db.DeleteTracksByPaths(removedPaths);
+                                    removedCount = removedPaths.Count;
+                                }
+                            }
                         }
-                        removedCount = removedPaths.Count;
                     }
 
                     if (refreshIds && complete && !anyTagsFailed)

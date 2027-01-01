@@ -69,7 +69,10 @@ begin
   if CurUninstallStep = usPostUninstall then
   begin
     if RegQueryStringValue(HKCU, 'Software\Needle', 'DeleteDataOnUninstall', Value) and (Value = '1') then
-      DelTree(ExpandConstant('{localappdata}\Needle'), True, True, True);
+    begin
+      if SuppressibleMsgBox('This will permanently delete your Needle library database, backups, listening history, lyrics cache and downloaded cover art.' + #13#10#13#10 + 'This cannot be undone. Delete these files?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
+        DelTree(ExpandConstant('{localappdata}\Needle'), True, True, True);
+    end;
     RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Needle');
   end;
 end;

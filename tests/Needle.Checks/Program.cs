@@ -432,6 +432,20 @@ namespace Needle.Checks
             catch { return false; }
         }
 
+        private static long CountTracksInFile(string path)
+        {
+            try
+            {
+                var builder = new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadOnly, Pooling = false };
+                using var conn = new SqliteConnection(builder.ToString());
+                conn.Open();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "SELECT COUNT(*) FROM tracks;";
+                return Convert.ToInt64(cmd.ExecuteScalar());
+            }
+            catch { return -1; }
+        }
+
         private static bool Near(double actual, double expected, double tolerance)
             => Math.Abs(actual - expected) <= tolerance;
 
@@ -796,6 +810,99 @@ namespace Needle.Checks
             }
             _ = new DatabaseService(emptyPath);
             Check(BackupHasOneTrack(emptyBackup), "empty user_version=0 database does not replace a healthy backup");
+
+            // A deleted main database is restored from the backup instead of starting empty.
+            var missingPath = Path.Combine(root, "missing.db");
+            var missingSeed = new DatabaseService(missingPath);
+            missingSeed.UpsertTracks(new[] { MakeTrack(folder, "missing-seed.mp3") });
+            VacuumInto(missingPath, missingPath + ".bak");
+            File.Delete(missingPath);
+            foreach (var suffix in new[] { "-wal", "-shm" })
+            {
+                try { File.Delete(missingPath + suffix); } catch { }
+            }
+            var fromMissing = new DatabaseService(missingPath);
+            Check(fromMissing.GetAllTracks().Count == 1 && fromMissing.RecoveryNotice != null,
+                "missing database file restores the healthy backup");
+
+            // A backup from a newer schema version must be rejected so the app can still start.
+            var newerPath = Path.Combine(root, "newer.db");
+            var newerSeed = new DatabaseService(newerPath);
+            newerSeed.UpsertTracks(new[] { MakeTrack(folder, "newer-seed.mp3") });
+            VacuumInto(newerPath, newerPath + ".bak");
+            Execute(newerPath + ".bak", "PRAGMA user_version = 99;");
+            File.Delete(newerPath);
+            var newerDb = new DatabaseService(newerPath);
+            Check(newerDb.GetAllTracks().Count == 0,
+                "backup from a newer schema version is not restored");
+
+            // A damaged live database with a valid header restores the backup on startup.
+            var damagedPath = Path.Combine(root, "damaged.db");
+            var damagedSeed = new DatabaseService(damagedPath);
+            damagedSeed.UpsertTracks(new[] { MakeTrack(folder, "damaged-seed.mp3") });
+            VacuumInto(damagedPath, damagedPath + ".bak");
+            using (var fs = new FileStream(damagedPath, FileMode.Open, FileAccess.Write, FileShare.None))
+                fs.SetLength(120);
+            var damagedDb = new DatabaseService(damagedPath);
+            Check(damagedDb.GetAllTracks().Count == 1, "damaged live database restores the healthy backup");
+
+            // Folder purge takes a safety snapshot first, so purged rows stay recoverable.
+            var purgePath = Path.Combine(root, "purge.db");
+            var purgeDb = new DatabaseService(purgePath);
+            purgeDb.UpsertTracks(new[] { MakeTrack(folder, "purge-a.mp3"), MakeTrack(folder, "purge-b.mp3") });
+            purgeDb.RemoveTracksUnderFolder(folder);
+            Check(purgeDb.GetAllTracks().Count == 0 && CountTracksInFile(purgePath + ".bak") == 2,
+                "folder purge writes a backup before deleting tracks");
+
+            // Case-duplicate healing keeps the duplicate's artwork, IDs, earlier added date and
+            // merges override fields instead of dropping one whole override row.
+            var healPath = Path.Combine(root, "heal.db");
+            _ = new DatabaseService(healPath);
+            Execute(healPath,
+                "INSERT INTO tracks (file_path,title,artist,album,folder_path,last_modified_utc,date_added_utc,artwork_path,isrc) " +
+                "VALUES ('C:\\m\\Song.mp3','Song','Artist','Album','C:\\m','2020-01-01T00:00:00Z','2021-01-01T00:00:00Z',NULL,'');");
+            Execute(healPath,
+                "INSERT INTO tracks (file_path,title,artist,album,folder_path,last_modified_utc,date_added_utc,artwork_path,isrc) " +
+                "VALUES ('C:\\m\\song.mp3','Song','Artist','Album','C:\\m','2020-01-01T00:00:00Z','2020-01-01T00:00:00Z','C:\\art\\cover.png','USABC1234567');");
+            Execute(healPath, "INSERT INTO track_overrides (track_path,title) VALUES ('C:\\m\\Song.mp3','Kept Title');");
+            Execute(healPath, "INSERT INTO track_overrides (track_path,album,cover_path) VALUES ('C:\\m\\song.mp3','Kept Album','C:\\c.png');");
+            var healed = new DatabaseService(healPath);
+            var healedTracks = healed.GetAllTracks();
+            var healedOverrides = healed.GetOverrides();
+            Check(healedTracks.Count == 1
+                  && healedTracks[0].ArtworkPath == @"C:\art\cover.png"
+                  && healedTracks[0].Isrc == "USABC1234567"
+                  && healedTracks[0].DateAddedUtc.Year == 2020
+                  && healedOverrides.TryGetValue(healedTracks[0].FilePath, out var mergedOverride)
+                  && mergedOverride.Title == "Kept Title" && mergedOverride.Album == "Kept Album" && mergedOverride.CoverPath == @"C:\c.png",
+                "case-duplicate healing merges fields and overrides instead of dropping them");
+
+            // Unrelated same-title songs with different identity signals must not adopt each other.
+            var loosePath = Path.Combine(root, "loose.db");
+            var looseDb = new DatabaseService(loosePath);
+            var looseOld = MakeTrack(folder, "loose-old.mp3");
+            looseOld.Title = "Shared Title";
+            looseOld.Artist = "Artist One";
+            looseOld.Album = "Album One";
+            var looseOther = MakeTrack(Path.Combine(root, "other-music"), "loose-other.mp3");
+            looseOther.Title = "Shared Title";
+            looseOther.Artist = "Artist Two";
+            looseOther.Album = "Album Two";
+            looseOther.DurationSeconds = looseOld.DurationSeconds + 0.5;
+            looseDb.UpsertTracks(new[] { looseOld, looseOther });
+            Execute(loosePath, "UPDATE tracks SET play_count = 7 WHERE file_path = $p;", ("$p", looseOld.FilePath));
+            looseDb.AdoptRenamedTracks(new[] { looseOld.FilePath });
+            Check(looseDb.GetAllTracks().Single(t => t.FilePath == looseOther.FilePath).PlayCount == 0,
+                "loose rename adoption requires a strong multi-signal match");
+
+            // An unparsable history timestamp falls back to the Unix epoch, not "now".
+            var badDatePath = Path.Combine(root, "baddate.db");
+            var badDateDb = new DatabaseService(badDatePath);
+            Execute(badDatePath,
+                "INSERT INTO play_history (track_path,title,artist,album,duration_seconds,listened_seconds,played_at_utc) " +
+                "VALUES ('x.mp3','X','A','B',180,60,'not-a-date');");
+            Check(badDateDb.GetPlayHistory().Single().PlayedAtUtc == DateTime.UnixEpoch,
+                "unparsable history timestamps fall back to the Unix epoch");
 
             // A placeholder ISRC must not link unrelated songs, and a path reported twice
             // (differing only in casing) must not transfer a play count twice.

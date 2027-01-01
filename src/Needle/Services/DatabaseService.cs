@@ -17,6 +17,17 @@ namespace Needle.Services
         public string DataDirectory { get; }
         public string ArtworkCacheDirectory { get; }
 
+        /// <summary>Set when startup had to recover from a backup or quarantine a damaged database,
+        /// so the UI can tell the user what happened to their library.</summary>
+        public string? RecoveryNotice { get; private set; }
+
+        /// <summary>Why the most recent backup attempt failed, or null when it succeeded.</summary>
+        public string? LastBackupError { get; private set; }
+        public DateTime? LastBackupUtc { get; private set; }
+
+        public string BackupPath => _dbPath + ".bak";
+        public bool BackupExists => File.Exists(BackupPath);
+
         public DatabaseService() : this(null) { }
 
         internal DatabaseService(string? dbPath)
@@ -37,17 +48,31 @@ namespace Needle.Services
                 Pooling = false
             }.ToString();
 
-            var dbExisted = File.Exists(_dbPath) && new FileInfo(_dbPath).Length > 0;
+            var dbFileExists = File.Exists(_dbPath);
+            var dbExisted = dbFileExists && new FileInfo(_dbPath).Length > 0;
             // A crash or a full disk can leave a valid but zero-length main database file while
             // committed frames still sit in -wal. Try normal SQLite WAL recovery on the live file
             // before falling back to the backup, so recent favorites/history/queue are not lost.
-            if (File.Exists(_dbPath) && !dbExisted)
+            // A deleted or quarantined main file is restored from the backup too, instead of
+            // silently starting an empty library.
+            if (!dbExisted)
             {
-                if (!TryRecoverLiveDatabase() && TryRestoreBackup())
+                if (dbFileExists && TryRecoverLiveDatabase())
+                    dbExisted = true;
+                else if (TryRestoreBackup())
                     dbExisted = true;
             }
             try
             {
+                // A database with a valid header can still contain damaged pages; catch that on
+                // startup instead of failing mid-session on an arbitrary read or write.
+                if (dbExisted && !LiveDatabaseIntact())
+                {
+                    if (TryRestoreBackup())
+                        dbExisted = true;
+                    else
+                        dbExisted = !QuarantineDamagedDatabase();
+                }
                 InitializeSchema(dbExisted);
             }
             catch (Exception ex) when (IsRecoverableSchemaFailure(ex))
@@ -65,14 +90,56 @@ namespace Needle.Services
                 var message = ex.Message;
                 return message.Contains("no such column", StringComparison.OrdinalIgnoreCase)
                     || message.Contains("malformed", StringComparison.OrdinalIgnoreCase)
-                    || message.Contains("not a database", StringComparison.OrdinalIgnoreCase);
+                    || message.Contains("not a database", StringComparison.OrdinalIgnoreCase)
+                    || message.Contains("database disk image is malformed", StringComparison.OrdinalIgnoreCase);
             }
             return false;
         }
 
+        /// <summary>True when the live database passes a quick integrity check.</summary>
+        private bool LiveDatabaseIntact()
+        {
+            try
+            {
+                using var conn = OpenConnection();
+                using var check = conn.CreateCommand();
+                check.CommandText = "PRAGMA quick_check;";
+                return string.Equals(check.ExecuteScalar() as string, "ok", StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// <summary>Moves a damaged database and its WAL sidecars aside under a timestamped name
+        /// so a fresh one can be created without destroying the evidence. Returns true when the
+        /// damaged files were moved.</summary>
+        private bool QuarantineDamagedDatabase()
+        {
+            var stamp = DateTime.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
+            try
+            {
+                try { SqliteConnection.ClearAllPools(); } catch { }
+                foreach (var suffix in new[] { "", "-wal", "-shm" })
+                {
+                    var path = _dbPath + suffix;
+                    if (!File.Exists(path))
+                        continue;
+                    File.Move(path, _dbPath + ".corrupt." + stamp + suffix, overwrite: true);
+                }
+                RecoveryNotice = "The library database was damaged and has been set aside. A fresh library was created; a backup copy was kept next to it.";
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         private bool TryRestoreBackup()
         {
-            var backupPath = _dbPath + ".bak";
+            var backupPath = BackupPath;
             if (!File.Exists(backupPath))
                 return false;
 
@@ -81,7 +148,7 @@ namespace Needle.Services
             try
             {
                 File.Copy(backupPath, tempPath, overwrite: true);
-                if (!IntegrityOk(tempPath))
+                if (!BackupUsable(tempPath, thorough: true))
                 {
                     try { File.Delete(tempPath); } catch { }
                     return false;
@@ -104,6 +171,7 @@ namespace Needle.Services
                 }
 
                 File.Move(tempPath, _dbPath, overwrite: true);
+                RecoveryNotice = "The library was restored from the last backup.";
                 return true;
             }
             catch
@@ -152,7 +220,10 @@ namespace Needle.Services
             }
         }
 
-        private static bool IntegrityOk(string path)
+        /// <summary>A backup is usable only when it passes an integrity check, carries the core
+        /// tables and does not come from a newer schema version than this build understands.
+        /// Restoring an incompatible backup would leave the app unable to start.</summary>
+        private static bool BackupUsable(string path, bool thorough = false)
         {
             try
             {
@@ -164,9 +235,23 @@ namespace Needle.Services
                 };
                 using var conn = new SqliteConnection(builder.ToString());
                 conn.Open();
-                using var cmd = conn.CreateCommand();
-                cmd.CommandText = "PRAGMA integrity_check;";
-                return string.Equals(cmd.ExecuteScalar() as string, "ok", StringComparison.OrdinalIgnoreCase);
+                using (var check = conn.CreateCommand())
+                {
+                    check.CommandText = thorough ? "PRAGMA integrity_check;" : "PRAGMA quick_check;";
+                    if (!string.Equals(check.ExecuteScalar() as string, "ok", StringComparison.OrdinalIgnoreCase))
+                        return false;
+                }
+                using (var version = conn.CreateCommand())
+                {
+                    version.CommandText = "PRAGMA user_version;";
+                    if (Convert.ToInt32(version.ExecuteScalar()) > CurrentSchemaVersion)
+                        return false;
+                }
+                using (var tables = conn.CreateCommand())
+                {
+                    tables.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'tracks';";
+                    return Convert.ToInt64(tables.ExecuteScalar()) > 0;
+                }
             }
             catch
             {
@@ -248,7 +333,12 @@ namespace Needle.Services
                 if (schemaVersion < CurrentSchemaVersion && dbExisted && LiveDatabaseHealthy(conn))
                     BackupDatabaseFile(conn);
 
+                // Schema creation, column additions, data migration and the version stamp all
+                // run in one transaction, so a crash or full disk cannot leave a half-migrated
+                // schema behind.
+                using var tx = conn.BeginTransaction();
                 using var cmd = conn.CreateCommand();
+                cmd.Transaction = tx;
                 cmd.CommandText = @"
 CREATE TABLE IF NOT EXISTS tracks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -329,6 +419,7 @@ CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
                 var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 using (var probe = conn.CreateCommand())
                 {
+                    probe.Transaction = tx;
                     probe.CommandText = "PRAGMA table_info(tracks);";
                     using var reader = probe.ExecuteReader();
                     while (reader.Read())
@@ -346,6 +437,7 @@ CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
                     if (columns.Contains(name))
                         continue;
                     using var alter = conn.CreateCommand();
+                    alter.Transaction = tx;
                     alter.CommandText = ddl;
                     alter.ExecuteNonQuery();
                 }
@@ -353,6 +445,7 @@ CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
                 var overrideColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 using (var overrideProbe = conn.CreateCommand())
                 {
+                    overrideProbe.Transaction = tx;
                     overrideProbe.CommandText = "PRAGMA table_info(track_overrides);";
                     using var reader = overrideProbe.ExecuteReader();
                     while (reader.Read())
@@ -367,6 +460,7 @@ CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
                     if (overrideColumns.Contains(name))
                         continue;
                     using var alter = conn.CreateCommand();
+                    alter.Transaction = tx;
                     alter.CommandText = ddl;
                     alter.ExecuteNonQuery();
                 }
@@ -375,14 +469,17 @@ CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
                 {
                     // v4: loudness is now measured with channel powers summed, so older values are
                     // stale; clear them and let normalization re-measure those songs in the background.
+                    // The pre-migration backup taken above keeps the old measurements recoverable.
                     if (schemaVersion < 4)
                     {
                         using var clear = conn.CreateCommand();
+                        clear.Transaction = tx;
                         clear.CommandText = "UPDATE tracks SET loudness_rms_db = NULL, loudness_peak_db = NULL;";
                         clear.ExecuteNonQuery();
                     }
-                    HealCaseDuplicates(conn);
+                    HealCaseDuplicates(conn, tx);
                     using var stamp = conn.CreateCommand();
+                    stamp.Transaction = tx;
                     stamp.CommandText = $"PRAGMA user_version = {CurrentSchemaVersion};";
                     stamp.ExecuteNonQuery();
                 }
@@ -391,27 +488,73 @@ CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
                     // A v2 database can still hold case-duplicate pairs (created by older
                     // builds or restored from a backup); healing is a no-op when there are none.
                     if (dbExisted)
-                        HealCaseDuplicates(conn);
-                    if (dbExisted && IsBackupStale() && LiveDatabaseHealthy(conn))
-                        BackupDatabaseFile(conn);
+                        HealCaseDuplicates(conn, tx);
                 }
+
+                tx.Commit();
+
+                if (schemaVersion >= CurrentSchemaVersion && dbExisted && IsBackupStale() && LiveDatabaseHealthy(conn))
+                    BackupDatabaseFile(conn);
             }
         }
 
         private bool IsBackupStale()
         {
-            var backupPath = _dbPath + ".bak";
+            var backupPath = BackupPath;
             if (!File.Exists(backupPath))
+                return true;
+            // A corrupt or incompatible backup must be replaced, not kept and trusted on restore.
+            if (!BackupUsable(backupPath))
                 return true;
             try { return (DateTime.UtcNow - File.GetLastWriteTimeUtc(backupPath)) > TimeSpan.FromHours(24); }
             catch { return false; }
         }
 
-        private static void HealCaseDuplicates(SqliteConnection conn)
+        /// <summary>Creates a fresh verified snapshot of the library now. Used before destructive
+        /// operations and on clean shutdown when the backup is stale.</summary>
+        public bool BackupNow(string? reason = null)
+        {
+            lock (_lock)
+            {
+                try
+                {
+                    using var conn = OpenConnection();
+                    return BackupDatabaseFile(conn, reason);
+                }
+                catch (Exception ex)
+                {
+                    LastBackupError = ex.Message;
+                    return false;
+                }
+            }
+        }
+
+        /// <summary>Refreshes the backup when it is missing, corrupt or older than a day.</summary>
+        public bool BackupIfStale()
+        {
+            lock (_lock)
+            {
+                try
+                {
+                    using var conn = OpenConnection();
+                    if (!IsBackupStale() || !LiveDatabaseHealthy(conn))
+                        return false;
+                    return BackupDatabaseFile(conn);
+                }
+                catch (Exception ex)
+                {
+                    LastBackupError = ex.Message;
+                    return false;
+                }
+            }
+        }
+
+        private static void HealCaseDuplicates(SqliteConnection conn, SqliteTransaction? existingTx = null)
         {
             var groups = new List<string>();
             using (var cmd = conn.CreateCommand())
             {
+                cmd.Transaction = existingTx;
                 cmd.CommandText = "SELECT file_path FROM tracks GROUP BY file_path COLLATE UNICASE HAVING COUNT(*) > 1;";
                 using var reader = cmd.ExecuteReader();
                 while (reader.Read())
@@ -421,23 +564,36 @@ CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
             if (groups.Count == 0)
                 return;
 
-            using var tx = conn.BeginTransaction();
-            foreach (var groupPath in groups)
-                MergeCaseDuplicateTracks(conn, tx, groupPath);
-            tx.Commit();
+            var tx = existingTx ?? conn.BeginTransaction();
+            try
+            {
+                foreach (var groupPath in groups)
+                    MergeCaseDuplicateTracks(conn, tx, groupPath);
+                if (existingTx == null)
+                    tx.Commit();
+            }
+            finally
+            {
+                if (existingTx == null)
+                    tx.Dispose();
+            }
         }
 
         private static void MergeCaseDuplicateTracks(SqliteConnection conn, SqliteTransaction tx, string groupPath)
         {
-            var rows = new List<(long Id, string Path, bool Fav, long Plays, double? Rms, double? Peak)>();
+            var rows = new List<(long Id, string Path, bool Fav, long Plays, double? Rms, double? Peak,
+                string? Artwork, string Isrc, string RecordingId, string ReleaseId, string DateAdded)>();
             using (var cmd = conn.CreateCommand())
             {
                 cmd.Transaction = tx;
-                cmd.CommandText = "SELECT id, file_path, is_favorite, play_count, loudness_rms_db, loudness_peak_db FROM tracks WHERE file_path = $path COLLATE UNICASE ORDER BY id ASC;";
+                cmd.CommandText = @"SELECT id, file_path, is_favorite, play_count, loudness_rms_db, loudness_peak_db,
+       artwork_path, isrc, musicbrainz_recording_id, musicbrainz_release_id, date_added_utc
+FROM tracks WHERE file_path = $path COLLATE UNICASE ORDER BY id ASC;";
                 cmd.Parameters.AddWithValue("$path", groupPath);
                 using var r = cmd.ExecuteReader();
                 while (r.Read())
-                    rows.Add((DbLong(r, 0), DbStr(r, 1), DbInt(r, 2) == 1, DbLong(r, 3), DbNullableDouble(r, 4), DbNullableDouble(r, 5)));
+                    rows.Add((DbLong(r, 0), DbStr(r, 1), DbInt(r, 2) == 1, DbLong(r, 3), DbNullableDouble(r, 4), DbNullableDouble(r, 5),
+                        r.IsDBNull(6) ? null : r.GetString(6), DbStr(r, 7), DbStr(r, 8), DbStr(r, 9), DbStr(r, 10)));
             }
 
             if (rows.Count <= 1)
@@ -447,37 +603,26 @@ CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
             var mergedFav = rows.Any(r => r.Fav);
             var mergedPlays = rows.Max(r => r.Plays);
 
-            Override? keeperOverride = null;
-            Override? spareOverride = null;
+            // Keep every override field from every duplicate, not just one whole row: the
+            // keeper's own casing wins field by field, then each duplicate's own casing,
+            // then any remaining casing variant.
+            var groupOverrides = new List<(string Path, Override Values)>();
             using (var cmd = conn.CreateCommand())
             {
                 cmd.Transaction = tx;
                 cmd.CommandText = "SELECT " + OverrideSelectColumns + " FROM track_overrides WHERE track_path = $path COLLATE UNICASE;";
                 cmd.Parameters.AddWithValue("$path", keeper.Path);
                 using var r = cmd.ExecuteReader();
-                // Capture every override in the group up front, in priority order: the keeper's
-                // own casing, then each duplicate's own casing, then any remaining row. The
-                // in-loop UNICASE deletes below would otherwise destroy later duplicates' rows
-                // before they could be considered.
-                var groupOverrides = new List<(string Path, Override Values)>();
                 while (r.Read())
                     groupOverrides.Add((DbStr(r, 0), ReadOverrideRow(r, 1)));
-
-                keeperOverride = groupOverrides.FirstOrDefault(o => string.Equals(o.Path, keeper.Path, StringComparison.Ordinal)).Values;
-                if (keeperOverride == null)
-                {
-                    foreach (var dup in rows.Skip(1))
-                    {
-                        var exact = groupOverrides.FirstOrDefault(o => string.Equals(o.Path, dup.Path, StringComparison.Ordinal));
-                        if (exact.Values != null)
-                        {
-                            spareOverride = exact.Values;
-                            break;
-                        }
-                    }
-                    spareOverride ??= groupOverrides.FirstOrDefault().Values;
-                }
             }
+            var orderedOverrides = groupOverrides
+                .OrderBy(o => string.Equals(o.Path, keeper.Path, StringComparison.Ordinal) ? 0
+                    : rows.Skip(1).Any(d => string.Equals(d.Path, o.Path, StringComparison.Ordinal)) ? 1 : 2)
+                .ToList();
+            Override? mergedOverride = null;
+            foreach (var (_, values) in orderedOverrides)
+                mergedOverride = CombineOverrides(mergedOverride, values);
 
             foreach (var dup in rows.Skip(1))
             {
@@ -548,28 +693,50 @@ CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
                 }
             }
 
-            // Same file under two casings: whichever row was measured can stand in for the keeper.
+            // Same file under two casings: whichever row holds each piece of data can stand
+            // in for the keeper, so a duplicate's cover, IDs or earlier added-date survive.
             var mergedRms = keeper.Rms ?? rows.FirstOrDefault(r => r.Rms != null && r.Peak != null).Rms;
             var mergedPeak = keeper.Peak ?? rows.FirstOrDefault(r => r.Rms != null && r.Peak != null).Peak;
+            var mergedArtwork = keeper.Artwork ?? rows.Select(r => r.Artwork).FirstOrDefault(a => !string.IsNullOrEmpty(a));
+            var mergedIsrc = !string.IsNullOrWhiteSpace(keeper.Isrc) ? keeper.Isrc : rows.Select(r => r.Isrc).FirstOrDefault(v => !string.IsNullOrWhiteSpace(v)) ?? string.Empty;
+            var mergedRecordingId = !string.IsNullOrWhiteSpace(keeper.RecordingId) ? keeper.RecordingId : rows.Select(r => r.RecordingId).FirstOrDefault(v => !string.IsNullOrWhiteSpace(v)) ?? string.Empty;
+            var mergedReleaseId = !string.IsNullOrWhiteSpace(keeper.ReleaseId) ? keeper.ReleaseId : rows.Select(r => r.ReleaseId).FirstOrDefault(v => !string.IsNullOrWhiteSpace(v)) ?? string.Empty;
+            var mergedDateAdded = rows.Select(r => r.DateAdded).Where(v => !string.IsNullOrWhiteSpace(v)).OrderBy(v => v, StringComparer.Ordinal).FirstOrDefault() ?? keeper.DateAdded;
             using (var merge = conn.CreateCommand())
             {
                 merge.Transaction = tx;
-                merge.CommandText = "UPDATE tracks SET is_favorite = $fav, play_count = $plays, loudness_rms_db = $rms, loudness_peak_db = $peak WHERE id = $id;";
+                merge.CommandText = @"UPDATE tracks
+SET is_favorite = $fav, play_count = $plays, loudness_rms_db = $rms, loudness_peak_db = $peak,
+    artwork_path = $art, isrc = $isrc, musicbrainz_recording_id = $rid, musicbrainz_release_id = $rel,
+    date_added_utc = $added
+WHERE id = $id;";
                 merge.Parameters.AddWithValue("$fav", mergedFav ? 1 : 0);
                 merge.Parameters.AddWithValue("$plays", mergedPlays);
                 merge.Parameters.AddWithValue("$rms", (object?)mergedRms ?? DBNull.Value);
                 merge.Parameters.AddWithValue("$peak", (object?)mergedPeak ?? DBNull.Value);
+                merge.Parameters.AddWithValue("$art", (object?)mergedArtwork ?? DBNull.Value);
+                merge.Parameters.AddWithValue("$isrc", mergedIsrc);
+                merge.Parameters.AddWithValue("$rid", mergedRecordingId);
+                merge.Parameters.AddWithValue("$rel", mergedReleaseId);
+                merge.Parameters.AddWithValue("$added", mergedDateAdded);
                 merge.Parameters.AddWithValue("$id", keeper.Id);
                 merge.ExecuteNonQuery();
             }
 
-            var overrideToKeep = keeperOverride ?? spareOverride;
-            if (overrideToKeep != null)
-            {
-                using var ins = conn.CreateCommand();
-                ins.Transaction = tx;
-                InsertOverrideRow(conn, tx, keeper.Path, overrideToKeep, replaceExisting: true);
-            }
+            if (mergedOverride != null)
+                InsertOverrideRow(conn, tx, keeper.Path, mergedOverride, replaceExisting: true);
+        }
+
+        private static Override? CombineOverrides(Override? first, Override? second)
+        {
+            if (first == null) return second;
+            if (second == null) return first;
+            return new Override(
+                first.Title ?? second.Title,
+                first.Artist ?? second.Artist,
+                first.Album ?? second.Album,
+                first.TrackNumber ?? second.TrackNumber,
+                first.CoverPath ?? second.CoverPath);
         }
 
         private static void RenumberPlaylist(SqliteConnection conn, SqliteTransaction tx, long playlistId)
@@ -599,9 +766,9 @@ CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
             }
         }
 
-        private void BackupDatabaseFile(SqliteConnection conn)
+        private bool BackupDatabaseFile(SqliteConnection conn, string? reason = null)
         {
-            var backupPath = _dbPath + ".bak";
+            var backupPath = BackupPath;
             var tempPath = backupPath + ".tmp";
             try
             {
@@ -610,12 +777,41 @@ CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at_utc);
                 using var cmd = conn.CreateCommand();
                 cmd.CommandText = "VACUUM INTO '" + tempPath.Replace("'", "''") + "';";
                 cmd.ExecuteNonQuery();
+                // Never replace a good backup with a damaged or incompatible snapshot.
+                if (!BackupUsable(tempPath))
+                    throw new IOException("The backup snapshot failed its integrity check.");
                 File.Move(tempPath, backupPath, overwrite: true);
+                LastBackupError = null;
+                LastBackupUtc = DateTime.UtcNow;
+                return true;
             }
-            catch
+            catch (Exception ex)
             {
+                LastBackupError = ex.Message;
                 try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
-                // The backup is best-effort; a failed copy must not stop the app from starting.
+                // The backup is best-effort during normal startup; callers that perform
+                // destructive work check the return value and abort when it fails.
+                return false;
+            }
+        }
+
+        /// <summary>Flushes committed WAL frames into the main database file so closing the app
+        /// leaves no un-checkpointed sidecar behind.</summary>
+        public void Checkpoint()
+        {
+            lock (_lock)
+            {
+                try
+                {
+                    using var conn = OpenConnection();
+                    using var cmd = conn.CreateCommand();
+                    cmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                    cmd.ExecuteNonQuery();
+                }
+                catch
+                {
+                    // Best effort: SQLite replays the WAL on the next open anyway.
+                }
             }
         }
 
@@ -694,7 +890,11 @@ ORDER BY title COLLATE UNICASE ASC;";
                     findByNew.Parameters.AddWithValue("$path", newPath);
                     var foundId = findByNew.ExecuteScalar();
                     if (foundId == null)
+                    {
+                        // Keep the duplicate merge performed above instead of rolling it back.
+                        tx.Commit();
                         return;
+                    }
                     effectiveId = Convert.ToInt64(foundId);
                 }
 
@@ -1122,7 +1322,7 @@ WHERE $dur > 0 AND ABS(duration_seconds - $dur) < 2.0;";
                         pLooseDur.Value = oldDur;
                         var oldFolder = Path.GetDirectoryName(oldPath) ?? string.Empty;
                         var oldStem = Path.GetFileNameWithoutExtension(oldPath);
-                        var scored = new List<(long Id, string Path, int Score)>();
+                        var scored = new List<(long Id, string Path, int Score, int Anchors, bool Strong)>();
                         using (var lr = findLoose.ExecuteReader())
                         {
                             while (lr.Read())
@@ -1131,26 +1331,42 @@ WHERE $dur > 0 AND ABS(duration_seconds - $dur) < 2.0;";
                                 var path = DbStr(lr, 1);
                                 if (removedSet.Contains(path) || adoptedTargets.Contains(path))
                                     continue;
-                                var titleMatch = string.Equals(DbStr(lr, 2), oldTitle, StringComparison.OrdinalIgnoreCase);
+                                var candidateTitle = DbStr(lr, 2);
+                                var candidateArtist = DbStr(lr, 3);
+                                var candidateAlbum = DbStr(lr, 4);
+                                // Empty tags must never count as a match: two untagged songs would
+                                // otherwise share every "empty equals empty" field.
+                                var titleMatch = oldTitle.Length > 0 && string.Equals(candidateTitle, oldTitle, StringComparison.OrdinalIgnoreCase);
                                 var stemMatch = string.Equals(Path.GetFileNameWithoutExtension(path), oldStem, StringComparison.OrdinalIgnoreCase);
                                 // Require an identity anchor (same title or same file stem) so two
                                 // unrelated songs that happen to share size/time/tags never link.
                                 if (!titleMatch && !stemMatch)
                                     continue;
+                                var artistMatch = oldArtist.Length > 0 && string.Equals(candidateArtist, oldArtist, StringComparison.OrdinalIgnoreCase);
+                                var albumMatch = oldAlbum.Length > 0 && string.Equals(candidateAlbum, oldAlbum, StringComparison.OrdinalIgnoreCase);
+                                var folderMatch = string.Equals(Path.GetDirectoryName(path), oldFolder, StringComparison.OrdinalIgnoreCase);
+                                var sizeMatch = oldSize > 0 && DbLong(lr, 5) == oldSize;
+                                var modMatch = string.Equals(DbStr(lr, 6), oldMod, StringComparison.OrdinalIgnoreCase);
                                 var score = 0;
-                                if (string.Equals(Path.GetDirectoryName(path), oldFolder, StringComparison.OrdinalIgnoreCase)) score += 2;
+                                if (folderMatch) score += 2;
                                 if (stemMatch) score += 3;
                                 if (titleMatch) score += 3;
-                                if (string.Equals(DbStr(lr, 3), oldArtist, StringComparison.OrdinalIgnoreCase)) score += 2;
-                                if (string.Equals(DbStr(lr, 4), oldAlbum, StringComparison.OrdinalIgnoreCase)) score += 1;
-                                if (oldSize > 0 && DbLong(lr, 5) == oldSize) score += 4;
-                                if (string.Equals(DbStr(lr, 6), oldMod, StringComparison.OrdinalIgnoreCase)) score += 2;
-                                scored.Add((id, path, score));
+                                if (artistMatch) score += 2;
+                                if (albumMatch) score += 1;
+                                if (sizeMatch) score += 4;
+                                if (modMatch) score += 2;
+                                var anchors = (folderMatch ? 1 : 0) + (stemMatch ? 1 : 0) + (titleMatch ? 1 : 0)
+                                    + (artistMatch ? 1 : 0) + (albumMatch ? 1 : 0) + (sizeMatch ? 1 : 0) + (modMatch ? 1 : 0);
+                                // Linking two unrelated songs merges favorites and play counts
+                                // irreversibly, so only a strong, multi-signal match is adopted.
+                                var strong = (titleMatch && artistMatch) || (stemMatch && (sizeMatch || modMatch || artistMatch));
+                                if (strong)
+                                    scored.Add((id, path, score, anchors, strong));
                             }
                         }
                         var ranked = scored.OrderByDescending(s => s.Score).ThenByDescending(s => s.Id).ToList();
-                        if (ranked.Count > 0 && ranked[0].Score >= 5
-                            && (ranked.Count == 1 || ranked[0].Score > ranked[1].Score))
+                        if (ranked.Count > 0 && ranked[0].Score >= 8 && ranked[0].Anchors >= 3
+                            && (ranked.Count == 1 || ranked[0].Score >= ranked[1].Score + 2))
                         {
                             newId = ranked[0].Id;
                             newPath = ranked[0].Path;
@@ -1364,6 +1580,10 @@ WHERE $dur > 0 AND ABS(duration_seconds - $dur) < 2.0;";
             lock (_lock)
             {
                 using var conn = OpenConnection();
+                // Snapshot the library before a purge so the removed rows can be recovered from
+                // the backup if the folder change was a mistake. Abort rather than delete without one.
+                if (!BackupDatabaseFile(conn, "pre-purge"))
+                    throw new IOException("Could not create a safety backup before removing tracks: " + (LastBackupError ?? "unknown error"));
                 using var tx = conn.BeginTransaction();
                 var removed = 0;
 
@@ -1587,7 +1807,8 @@ LIMIT $limit;";
                     DateTime dt;
                     try { dt = ParseUtc(DbStr(reader, 0)).ToLocalTime(); }
                     catch (ArgumentOutOfRangeException) { continue; }
-                    if (dt.Year >= 1 && dt.Year <= 9998)
+                    // Year 1970 is the fallback for an unparsable timestamp, not a real play.
+                    if (dt.Year > 1970 && dt.Year <= 9998)
                         years.Add(dt.Year);
                 }
             }
@@ -2069,7 +2290,9 @@ WHERE NOT EXISTS (SELECT 1 FROM track_overrides WHERE track_path = $path COLLATE
             lock (_lock)
             {
                 using var conn = OpenConnection();
+                using var tx = conn.BeginTransaction();
                 using var cmd = conn.CreateCommand();
+                cmd.Transaction = tx;
                 cmd.CommandText = @"UPDATE track_overrides
 SET title = CASE WHEN $t THEN NULL ELSE title END,
     artist = CASE WHEN $a THEN NULL ELSE artist END,
@@ -2086,9 +2309,11 @@ WHERE track_path = $path COLLATE UNICASE;";
                 cmd.ExecuteNonQuery();
 
                 using var prune = conn.CreateCommand();
+                prune.Transaction = tx;
                 prune.CommandText = "DELETE FROM track_overrides WHERE track_path = $path COLLATE UNICASE AND title IS NULL AND artist IS NULL AND album IS NULL AND track_number IS NULL AND cover_path IS NULL;";
                 prune.Parameters.AddWithValue("$path", trackPath ?? string.Empty);
                 prune.ExecuteNonQuery();
+                tx.Commit();
             }
         }
 
@@ -2278,6 +2503,6 @@ ON CONFLICT(key) DO UPDATE SET value = excluded.value;";
         private static DateTime ParseUtc(string text) =>
             DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var dt)
                 ? dt
-                : DateTime.UtcNow;
+                : DateTime.UnixEpoch;
     }
 }
